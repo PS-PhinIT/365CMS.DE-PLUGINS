@@ -1,5 +1,14 @@
 # Changelog – CMS Booking
 
+## 4.1.2 - 2026-12-13
+
+Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).
+
+- Geprüft: Alle genutzten Core-Klassen (`CMS\…`) und Hooks sind in 365CMS 4.2.24 vorhanden.
+- Geprüft: Änderungen aus 365CMS 4.2.21 bis 4.2.24 (Editor.js-Blöcke Zeitleiste und Vorfallsanzeige, Rechtstexte). Das Plugin rendert keine Editor.js-Inhalte und greift nicht auf Seiten oder Rechtstexte zu.
+- PHP-Syntax aller Dateien geprüft.
+- Keine Codeänderung nötig.
+
 ## 4.1.1 – 2026-11-17
 
 - Öffentliche Buchungsseiten nutzen die Inhaltsbreite des Themes statt fest 1100 px.

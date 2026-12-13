@@ -1,6 +1,6 @@
 {
   "version": "2",
-  "updated": "2026-11-15",
+  "updated": "2026-12-13",
   "requires_cms": "4.0.0",
   "plugins": [
     {
@@ -36,8 +36,10 @@
     {
       "slug": "cms-forum",
       "name": "CMS Forum",
-      "description": "Nicht mehr in diesem Repository enthalten (Ordner am 14.11.2026 entfernt) und nicht für 365CMS 4.0.0 freigegeben.",
-      "install_supported": false
+      "description": "Forum mit Kategorien, Themen, Antworten, Reaktionen und Moderation. Seit 365CMS 4.2.0 Teil des Cores (Modul Community, öffentlich unter /forum). Daten aus dem Plugin werden nicht übernommen.",
+      "integrated_in_core": "4.2.0",
+      "install_supported": false,
+      "core_route": "/admin/community"
     },
     {
       "slug": "cms-contact",

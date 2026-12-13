@@ -1,8 +1,8 @@
 # CMS Booking – Universelles Buchungssystem
 
-> **Version:** 3.0.6
+> **Version:** 4.1.2  
 > **Autor:** 365 Network  
-> **Abhängigkeiten:** 365CMS Core ≥ 2.0  
+> **Abhängigkeiten:** 365CMS ≥ 4.0.0 (getestet mit 4.2.24), PHP ≥ 8.4.1  
 > **Optionale Integration:** cms-contact, cms-experts, cms-speakers, cms-events, cms-companies
 
 ---

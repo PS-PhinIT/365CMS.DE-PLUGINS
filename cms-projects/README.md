@@ -2,7 +2,8 @@
 
 `cms-projects` ist ein 365CMS-Plugin für JIRA-ähnliche Projektsteuerung mit Projekt-Dashboards, Boards, Tickets und Widgets.
 
-- **Voraussetzungen:** 365CMS 4.0.0, PHP 8.4.1
+- **Version:** 4.0.3
+- **Voraussetzungen:** 365CMS 4.0.0 (getestet mit 4.2.24), PHP 8.4.1
 - **Admin:** `/admin/plugins/cms-projects` (Übersicht, Projekte mit Reitern Stammdaten/Boards/Widgets/Tickets, Audit-Log, Einstellungen)
 - **Technische Dokumentation:** [DOC/README.md](DOC/README.md)
 

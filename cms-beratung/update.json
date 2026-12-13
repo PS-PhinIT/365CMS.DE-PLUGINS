@@ -1,13 +1,14 @@
 {
   "slug": "cms-beratung",
   "name": "CMS Beratung",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "requires": "4.0.0",
-  "tested": "4.1.8",
+  "tested": "4.2.24",
   "author": "365 Network",
   "description": "Spezialisierter 365CMS Landingpage Builder für Microsoft 365, Copilot, KI, Security, Compliance und IT Consulting Beratungsleistungen.",
   "download_url": "PLUGINS/cms-beratung/cms-beratung.zip",
   "changelog": {
+    "3.1.2": "Getestet mit 365CMS 4.2.24, weiterhin lauffähig ab 4.0.0. Geprüft: genutzte Core-Klassen und Hooks, die Änderungen aus 365CMS 4.2.21 bis 4.2.24 (Editor.js-Blöcke Zeitleiste und Vorfallsanzeige, Rechtstexte) und die PHP-Syntax. Landingpages nutzen den eigenen Bereichs-Baukasten statt Editor.js und sind von den neuen Blöcken nicht betroffen. Keine Codeänderung nötig.",
     "3.1.1": "Inhaltsbreite folgt dem Theme (0 = Breite des aktiven Themes, eigene Werte 720–1920 px statt höchstens 1160); Abschnitte nutzen standardmäßig die Seitenbreite statt fest 1200 px; DB-Version 4 stellt den alten Standard 1160 einmalig auf „Theme“ um; neue globale Einstellung „Fallback-Inhaltsbreite“ (Standard 1200 px), gilt nur, wenn das Theme keine Breite liefert.",
     "3.1.0": "Plugin-Audit 365CMS 4.1 – Medien-Verwendungsnachweis für Landingpages; SVG-Upload prüft die ganze Datei und erkennt <svg/onload=…>; HTML-Filter entfernt Event-Handler ohne Leerzeichen und kodierte javascript:-Links; mögliche Endlosrekursion bei der Erstinstallation behoben; flache Core-Flächen statt Verläufe im Editor; Editor und Presets prüfen das Schema nur noch bei Versionswechsel.",
     "3.0.3": "Funktions-Audit: Sammelaktion für Formular-Anfragen (Status setzen, löschen; Alle auswählen).",
@@ -113,5 +114,5 @@
   "requires_cms": "4.0.0",
   "min_php": "8.4.1",
   "requires_php": "8.4.1",
-  "last_updated": "2026-11-17"
+  "last_updated": "2026-12-13"
 }
