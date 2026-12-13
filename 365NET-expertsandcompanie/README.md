@@ -1,12 +1,12 @@
 # 365CMS | Experts & Companies
 
-Version: 2.0.2
+Version: 2.1.2 (getestet mit 365CMS 4.2.24)
 
 Kombi-Plugin für Experts und Companies mit gemeinsamer Public-Übersicht, eigenen Verzeichnissen und Detailseiten.
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer
+- 365CMS 4.0.0 oder neuer (getestet mit 4.2.24)
 - PHP 8.4.1 oder neuer
 - Optional: Plugin „Events & Speaker“ (Verknüpfung von Experts/Companies mit Speakern)
 

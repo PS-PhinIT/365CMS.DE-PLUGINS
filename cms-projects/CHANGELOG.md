@@ -1,5 +1,14 @@
 # Changelog – CMS Projects
 
+## 4.0.3 - 2026-12-13
+
+Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).
+
+- Geprüft: Alle genutzten Core-Klassen (`CMS\…`) und Hooks sind in 365CMS 4.2.24 vorhanden.
+- Geprüft: Änderungen aus 365CMS 4.2.21 bis 4.2.24 (Editor.js-Blöcke Zeitleiste und Vorfallsanzeige, Rechtstexte). Der Filter `content_render` ersetzt nur die Shortcodes `[cms_projects]` und `[cms_projects_widget]`; Seiten mit Zeitleiste oder Vorfallsanzeige bleiben unverändert.
+- PHP-Syntax aller Dateien geprüft.
+- Keine Codeänderung nötig.
+
 ## 4.0.2 – 2026-11-16
 
 Plugin-Audit gegen 365CMS 4.1.8 (getestet auf 4.1.8, weiterhin lauffähig ab 4.0.0).

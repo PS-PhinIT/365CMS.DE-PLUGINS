@@ -1,5 +1,14 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.1.2 - 2026-12-13
+
+Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).
+
+- Geprüft: Alle genutzten Core-Klassen (`CMS\…`) und Hooks sind in 365CMS 4.2.24 vorhanden.
+- Geprüft: Änderungen aus 365CMS 4.2.21 bis 4.2.24 (Editor.js-Blöcke Zeitleiste und Vorfallsanzeige, Rechtstexte). Event-Beschreibungen und Speaker-Bios nutzen Editor und Renderer des Cores ohne eigene Blockliste. Zeitleiste und Vorfallsanzeige stehen damit ohne Anpassung zur Verfügung; Stylesheet und Skript der Blöcke lädt der Core.
+- PHP-Syntax aller Dateien geprüft.
+- Keine Codeänderung nötig.
+
 ## 4.1.1 – 2026-11-17
 
 - Containerbreite folgt dem Theme: 0 = Breite des aktiven Themes (bisher fest 1160 px). Der alte Standard 1160 wird beim Update einmalig auf 0 gesetzt; eigene Werte bis 1920 px.

@@ -2,6 +2,15 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.1.2 - 2026-12-13
+
+Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).
+
+- Geprüft: Alle genutzten Core-Klassen (`CMS\…`) und Hooks sind in 365CMS 4.2.24 vorhanden.
+- Geprüft: Änderungen aus 365CMS 4.2.21 bis 4.2.24 (Editor.js-Blöcke Zeitleiste und Vorfallsanzeige, Rechtstexte). Landingpages nutzen den eigenen Bereichs-Baukasten statt Editor.js und sind von den neuen Blöcken nicht betroffen.
+- PHP-Syntax aller Dateien geprüft.
+- Keine Codeänderung nötig.
+
 ## 3.1.1 – 2026-11-17
 
 - Inhaltsbreite folgt dem Theme: 0 = Breite des aktiven Themes (--tv4-max bzw. --container-max-width). Die feste Obergrenze von 1160 px entfällt, eigene Werte 720–1920 px.
