@@ -27,7 +27,7 @@ $renderEditor = static function (mixed $json, mixed $fallback): string {
 };
 
 $speakerName = (string) ($speaker->display_name ?? '');
-$speakerInitial = strtoupper(substr($speakerName !== '' ? $speakerName : 'S', 0, 1));
+$speakerInitial = mb_strtoupper(mb_substr($speakerName !== '' ? $speakerName : 'S', 0, 1, 'UTF-8'), 'UTF-8');
 $profileImageUrl = trim((string) ($speaker->avatar_url ?? ''));
 $profileImageAlt = trim((string) (($speaker->avatar_alt ?? '') ?: $speakerName));
 $themeImageUrl = trim((string) ($speaker->theme_image_url ?? ''));
@@ -76,6 +76,12 @@ if ($speakerAward !== '') {
 if (!empty($speaker->speaker_type)) {
     $detailRows[] = ['label' => 'Typ', 'value' => (string) $speaker->speaker_type];
 }
+if (!empty($speaker->specializations)) {
+    $detailRows[] = ['label' => 'Spezialisierung', 'value' => (string) $speaker->specializations];
+}
+if (!empty($speaker->tags)) {
+    $detailRows[] = ['label' => 'Tags', 'value' => (string) $speaker->tags];
+}
 if (!empty($speaker->languages)) {
     $detailRows[] = ['label' => 'Sprachen', 'value' => (string) $speaker->languages];
 }
@@ -95,22 +101,7 @@ if ($detailRows === []) {
 $sidebarPrimaryLink = trim((string) ($speaker->website ?? ''));
 $sidebarPrimaryLabel = 'Zur Website';
 
-$sidebarContactLink = '';
-$sidebarContactIcon = '✉';
-$sidebarContactEmail = trim((string) (($speaker->contact_email ?? '') ?: ($speaker->email ?? '')));
-if ($sidebarContactEmail !== '' && filter_var($sidebarContactEmail, FILTER_VALIDATE_EMAIL)) {
-    $sidebarContactLink = 'mailto:' . $sidebarContactEmail;
-} else {
-    $sidebarContactPhoneRaw = trim((string) (($speaker->contact_phone ?? '') ?: ($speaker->phone ?? '')));
-    if ($sidebarContactPhoneRaw !== '') {
-        $sidebarContactPhone = preg_replace('/[^\d+]/', '', $sidebarContactPhoneRaw);
-        if (is_string($sidebarContactPhone) && $sidebarContactPhone !== '') {
-            $sidebarContactLink = 'tel:' . $sidebarContactPhone;
-            $sidebarContactIcon = '☎';
-        }
-    }
-}
-
+// E-Mail und Telefon sind im Admin als „nicht öffentlich“ gekennzeichnet und erscheinen hier nie.
 $sidebarSocialLinks = [];
 $sidebarSocialMap = [
     ['field' => 'linkedin_url', 'label' => 'LinkedIn', 'icon' => 'in'],
@@ -134,10 +125,10 @@ foreach ($sidebarSocialMap as $sidebarSocial) {
     ];
 }
 
-$hasSidebarPrimaryActions = $sidebarContactLink !== '' || $sidebarPrimaryLink !== '';
+$hasSidebarPrimaryActions = $sidebarPrimaryLink !== '';
 $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
 ?>
-<main class="cms-events-public cms-events-detail cms-speaker-detail">
+<div class="cms-events-public cms-events-detail cms-speaker-detail">
     <div class="cms-events-container">
         <nav class="cms-events-breadcrumb">
             <a href="<?= htmlspecialchars($base . '/speakers', ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) ($settings['speaker_archive_title'] ?? 'Speaker'), ENT_QUOTES, 'UTF-8') ?></a>
@@ -201,12 +192,6 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
                             <div class="cms-events-sidecard cms-events-sidecard--links">
                                 <?php if ($hasSidebarPrimaryActions): ?>
                                     <div class="cms-events-side-actions cms-events-side-actions--primary-row">
-                                        <?php if ($sidebarContactLink !== ''): ?>
-                                            <a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars($sidebarContactLink, ENT_QUOTES, 'UTF-8') ?>" aria-label="Kontakt" title="Kontakt">
-                                                <span class="cms-events-side-action__icon"><?= htmlspecialchars($sidebarContactIcon, ENT_QUOTES, 'UTF-8') ?></span>
-                                                <span class="cms-events-side-action__label">Kontakt</span>
-                                            </a>
-                                        <?php endif; ?>
                                         <?php if ($sidebarPrimaryLink !== ''): ?>
                                             <a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars($sidebarPrimaryLink, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= htmlspecialchars($sidebarPrimaryLabel, ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars($sidebarPrimaryLabel, ENT_QUOTES, 'UTF-8') ?>">
                                                 <span class="cms-events-side-action__icon">🌐</span>
@@ -267,7 +252,7 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
                                     <span>
                                         <strong><?= htmlspecialchars((string) $event->title, ENT_QUOTES, 'UTF-8') ?></strong>
                                         <small>
-                                            <?= htmlspecialchars((string) ($event->date_label ?? ''), ENT_QUOTES, 'UTF-8') ?>
+                                            <?= htmlspecialchars(CMS_365NET_Events_Database::eventDateLabel($event) ?: 'Termin offen', ENT_QUOTES, 'UTF-8') ?>
                                             <?= !empty($event->location) ? ' · ' . htmlspecialchars((string) $event->location, ENT_QUOTES, 'UTF-8') : '' ?>
                                         </small>
                                     </span>
@@ -280,4 +265,4 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
 
         </article>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

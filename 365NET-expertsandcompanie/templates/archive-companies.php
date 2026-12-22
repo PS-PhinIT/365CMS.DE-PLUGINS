@@ -96,21 +96,7 @@ $companyCardExcerpt = static function (object $company): string {
 };
 
 $companyInitials = static function (object $company): string {
-    $name = trim((string) ($company->name ?? ''));
-    if ($name === '') {
-        return 'CO';
-    }
-
-    $parts = preg_split('/\s+/', $name) ?: [];
-    $letters = '';
-    foreach ($parts as $part) {
-        $letters .= strtoupper(substr((string) $part, 0, 1));
-        if (strlen($letters) >= 2) {
-            break;
-        }
-    }
-
-    return $letters !== '' ? substr($letters, 0, 2) : 'CO';
+    return CMS_365NET_Experts_And_Companie::initials((string) ($company->name ?? ''), 'CO');
 };
 
 $partnerLabel = static function (object $company): string {
@@ -128,7 +114,7 @@ $partnerLabel = static function (object $company): string {
 };
 ?>
 
-<main class="cms-excomp-public cms-excomp-archive cms-excomp-archive--companies">
+<div class="cms-excomp-public cms-excomp-archive cms-excomp-archive--companies">
     <div class="cms-excomp-container">
         <section class="cms-excomp-hero cms-excomp-hero--compact cms-excomp-hero--companies<?= $companiesHeaderButtons !== [] ? ' cms-excomp-hero--has-actions' : '' ?><?= !$companiesHeaderHasTextContent ? ' cms-excomp-hero--no-text' : '' ?><?= $companiesHeaderKickerOnly ? ' cms-excomp-hero--kicker-only' : '' ?>" aria-label="Companies">
             <?php if ($companiesHeaderTextEnabled): ?>
@@ -281,4 +267,4 @@ $partnerLabel = static function (object $company): string {
             <?php endif; ?>
         <?php endif; ?>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

@@ -19,19 +19,36 @@ final class CMS_365NET_Experts_And_Companie_Database
 {
     private static ?self $instance = null;
 
-    public const SCHEMA_VERSION = '2.1.0';
+    public const SCHEMA_VERSION = '2.2.0';
 
     /** Core-Option mit der installierten Schema-Version (Autoload, keine Abfrage je Anfrage). */
     public const SCHEMA_OPTION = 'cms_365netexpertsandcompanie_db_version';
+
+    /** Autoload-Option: Hauptmenü-Link an ('1') oder aus ('0'); erspart die Einstellungsabfrage auf jeder Seite. */
+    private const NAV_OPTION = 'cms_365netexpertsandcompanie_nav_link';
+
+    /** Option des Plugins „Events & Speaker“ mit dessen Schema-Version ('' = Tabellen nicht angelegt). */
+    private const EVENTS_SCHEMA_OPTION = 'cms_365neteventsandspeaker_db_version';
+
     private const TABLE_EXPERTS = '365net_excomp_experts';
     private const TABLE_COMPANIES = '365net_excomp_companies';
     private const TABLE_SETTINGS = '365net_excomp_settings';
+    private const TABLE_SPEAKERS = '365net_event_speakers';
+
+    /** Zeile der Einstellungstabelle: alle je eingespielten Seed-Schlüssel (JSON); gelöschte Seeds bleiben so gelöscht. */
+    private const SEED_KEYS_SETTING = 'known_seed_keys';
 
     /** @var array<string, array<int, string>> */
     private array $tableColumnsCache = [];
 
     /** @var array<string, bool> */
     private array $tableExistsCache = [];
+
+    /** true während der Migration: Spalten aus der Datenbank lesen statt aus den Konstanten. */
+    private bool $migrating = false;
+
+    /** @var list<string> Felder, deren neuer Wert beim letzten Teil-Update ungültig war (alter Wert blieb) */
+    private array $ignoredFields = [];
 
     /** @var array<string, string>|null Einstellungen je Anfrage (eine Abfrage) */
     private ?array $settingsCache = null;
@@ -51,6 +68,9 @@ final class CMS_365NET_Experts_And_Companie_Database
         'parent_company_id', 'linked_expert_id', 'linked_speaker_id', 'is_partner', 'is_top_partner', 'is_sponsor',
         'status', 'created_at', 'updated_at',
     ];
+
+    /** Von diesem Plugin gelesene/geschriebene Spalten der Speaker-Tabelle (Plugin „Events & Speaker“). */
+    private const SPEAKER_COLUMNS = ['id', 'display_name', 'slug', 'topic', 'status', 'linked_expert_id', 'linked_company_id'];
 
     /** Einstellungen, die nur intern gepflegt werden (nicht über das Einstellungsformular). */
     private const INTERNAL_SETTINGS = ['schema_version'];
@@ -85,44 +105,52 @@ final class CMS_365NET_Experts_And_Companie_Database
      */
     public function ensureSchema(bool $forceSeed = false): void
     {
-        $this->tableExistsCache = [];
-        $this->tableColumnsCache = [];
-        $this->createFallbackTables();
-        $this->tableExistsCache = [];
-        $this->tableColumnsCache = [];
-        $this->ensureIndexes();
-        $this->seedDefaults($forceSeed);
-        $this->syncExistingSpeakerLinks();
-        // 2.1.0: Die Content-Breite folgt standardmäßig dem Theme. Der bisherige Standard 1160px wird einmalig
-        // geleert; bewusst gesetzte andere Werte bleiben erhalten.
-        if (($this->getSettings()['layout_content_max_width'] ?? '') === '1160px') {
-            $this->saveSetting('layout_content_max_width', '');
+        $this->migrating = true;
+        try {
+            $this->tableExistsCache = [];
+            $this->tableColumnsCache = [];
+            $this->createFallbackTables();
+            $this->tableExistsCache = [];
+            $this->tableColumnsCache = [];
+            $this->ensureIndexes();
+            $previousVersion = $this->storedSchemaVersion() ?: self::storedOption(self::SCHEMA_OPTION);
+            $this->seedDefaults($forceSeed, $previousVersion !== '');
+            $this->syncExistingSpeakerLinks();
+            // 2.1.0: Die Content-Breite folgt standardmäßig dem Theme. Der bisherige Standard 1160px wird beim Update von
+            // einer älteren Version einmalig geleert; später bewusst gesetzte Werte (auch 1160px) bleiben erhalten.
+            if (version_compare($previousVersion, '2.1.0', '<') && ($this->getSettings()['layout_content_max_width'] ?? '') === '1160px') {
+                $this->saveSetting('layout_content_max_width', '');
+            }
+            $this->saveSetting('schema_version', self::SCHEMA_VERSION);
+            self::storeOption(self::NAV_OPTION, ($this->getSettings()['show_nav_link'] ?? '0') === '1' ? '1' : '0');
+            self::storeOption(self::SCHEMA_OPTION, self::SCHEMA_VERSION);
+        } finally {
+            $this->migrating = false;
+            $this->tableColumnsCache = [];
         }
-        $this->saveSetting('schema_version', self::SCHEMA_VERSION);
-        self::storeSchemaOption(self::SCHEMA_VERSION);
     }
 
     /** true, wenn Tabellen fehlen oder die gespeicherte Schema-Version nicht passt (eine gebündelte Abfrage je Anfrage). */
     public function needsSchemaUpgrade(): bool
     {
-        if (self::storedSchemaOption() === self::SCHEMA_VERSION) {
+        if (self::storedOption(self::SCHEMA_OPTION) === self::SCHEMA_VERSION) {
             return false;
         }
         $current = ($this->getSettings()['schema_version'] ?? '') === self::SCHEMA_VERSION;
         if ($current) {
             // Bestehende Installationen (vor 2.0.1): Version einmalig in die Autoload-Option übernehmen.
-            self::storeSchemaOption(self::SCHEMA_VERSION);
+            self::storeOption(self::SCHEMA_OPTION, self::SCHEMA_VERSION);
         }
 
         return !$current;
     }
 
-    /** Schema-Version aus den Autoload-Optionen des Cores (OptionStore, keine eigene Abfrage). */
-    private static function storedSchemaOption(): string
+    /** Wert aus den Autoload-Optionen des Cores (OptionStore, keine eigene Abfrage). */
+    private static function storedOption(string $name): string
     {
         try {
             if (class_exists('CMS\\Services\\OptionStore')) {
-                return (string) CMS\Services\OptionStore::getInstance()->get(self::SCHEMA_OPTION, '');
+                return (string) CMS\Services\OptionStore::getInstance()->get($name, '');
             }
         } catch (Throwable) {
         }
@@ -130,31 +158,50 @@ final class CMS_365NET_Experts_And_Companie_Database
         return '';
     }
 
-    private static function storeSchemaOption(string $version): void
+    private static function storeOption(string $name, string $value): void
     {
         try {
             if (function_exists('update_option')) {
-                update_option(self::SCHEMA_OPTION, $version);
+                update_option($name, $value);
             }
         } catch (Throwable) {
         }
     }
 
-    private static function deleteSchemaOption(): void
+    private static function deleteOptions(): void
     {
         try {
             $db = CMS\Database::instance();
-            $db->prepare('DELETE FROM ' . $db->prefix() . 'settings WHERE option_name = ?')->execute([self::SCHEMA_OPTION]);
+            $db->prepare('DELETE FROM ' . $db->prefix() . 'settings WHERE option_name IN (?, ?)')->execute([self::SCHEMA_OPTION, self::NAV_OPTION]);
         } catch (Throwable) {
         }
     }
 
+    /** Hauptmenü-Link eingeschaltet? Aus der Autoload-Option; ohne Option (vor der Migration) aus den Einstellungen. */
+    public function isNavLinkEnabled(): bool
+    {
+        $stored = self::storedOption(self::NAV_OPTION);
+
+        return $stored !== '' ? $stored === '1' : ($this->getSettings()['show_nav_link'] ?? '0') === '1';
+    }
+
+    /** Sind alle eigenen Tabellen vorhanden? Fragt information_schema, daher nur im Admin und bei Fehlern verwenden. */
+    public function tablesPresent(): bool
+    {
+        foreach ([self::TABLE_EXPERTS, self::TABLE_COMPANIES, self::TABLE_SETTINGS] as $table) {
+            if (!$this->tableExists($table)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /** Für das Admin-Dashboard: Tabellen und Seeds auf dem Stand dieses Plugins? */
     public function isSchemaCurrent(): bool
     {
         try {
-            return !$this->needsSchemaUpgrade();
+            return !$this->needsSchemaUpgrade() && $this->tablesPresent();
         } catch (Throwable) {
             return false;
         }
@@ -174,7 +221,7 @@ final class CMS_365NET_Experts_And_Companie_Database
         foreach ([self::TABLE_EXPERTS, self::TABLE_COMPANIES, self::TABLE_SETTINGS] as $table) {
             $pdo->exec('DROP TABLE IF EXISTS `' . $db->prefix() . $table . '`');
         }
-        self::deleteSchemaOption();
+        self::deleteOptions();
         $this->settingsCache = null;
         $this->tableExistsCache = [];
         $this->tableColumnsCache = [];
@@ -209,12 +256,12 @@ final class CMS_365NET_Experts_And_Companie_Database
 
         $db = CMS\Database::instance();
         // Vor der ersten Installation fehlt die Tabelle: Standardwerte ohne Abfrage (sonst protokolliert der Core einen SQL-Fehler).
-        if (self::storedSchemaOption() === '' && !$this->tableExists(self::TABLE_SETTINGS)) {
+        if (self::storedOption(self::SCHEMA_OPTION) === '' && !$this->tableExists(self::TABLE_SETTINGS)) {
             return $defaults;
         }
         try {
-            $stmt = $db->prepare('SELECT setting_key, setting_value FROM ' . $db->prefix() . self::TABLE_SETTINGS);
-            $stmt->execute([]);
+            $stmt = $db->prepare('SELECT setting_key, setting_value FROM ' . $db->prefix() . self::TABLE_SETTINGS . ' WHERE setting_key <> ?');
+            $stmt->execute([self::SEED_KEYS_SETTING]);
             foreach ($stmt->fetchAll() ?: [] as $row) {
                 if (!is_object($row) || !isset($row->setting_key)) {
                     continue;
@@ -350,6 +397,7 @@ final class CMS_365NET_Experts_And_Companie_Database
                 $this->saveSetting($key, $value);
             }
         }
+        self::storeOption(self::NAV_OPTION, !empty($data['show_nav_link']) ? '1' : '0');
 
         return $rejected;
     }
@@ -621,9 +669,15 @@ final class CMS_365NET_Experts_And_Companie_Database
     /** Wie getLinkedSpeaker(), aber nur veröffentlichte Speaker (öffentliche Seiten). */
     public function getPublishedLinkedSpeaker(?int $speakerId): ?object
     {
-        $row = $this->getLinkedSpeaker($speakerId);
+        $row = self::eventsPluginActive() ? $this->getLinkedSpeaker($speakerId) : null;
 
         return $row !== null && $this->isPublicRow($row) ? $row : null;
+    }
+
+    /** Nur mit aktivem Plugin „Events & Speaker“ gibt es die Seiten /speakers/…, auf die öffentliche Links zeigen. */
+    private static function eventsPluginActive(): bool
+    {
+        return defined('CMS_365NET_EVENTS_VERSION');
     }
 
     /** Öffentlich sichtbar: Speaker „published“, Experts/Companies „active“; Zeilen ohne Status gelten als sichtbar. */
@@ -643,7 +697,7 @@ final class CMS_365NET_Experts_And_Companie_Database
 
     public function getSpeakerByLinkedExpert(int $expertId): ?object
     {
-        if ($expertId <= 0 || !$this->tableExists('365net_event_speakers')) {
+        if ($expertId <= 0 || !self::eventsPluginActive() || !$this->tableExists('365net_event_speakers')) {
             return null;
         }
 
@@ -682,7 +736,7 @@ final class CMS_365NET_Experts_And_Companie_Database
 
         $db = CMS\Database::instance();
         $limit = max(1, min(20, $limit));
-        $stmt = $db->prepare('SELECT ' . $select . ' FROM ' . $db->prefix() . $table . ' WHERE linked_company_id = ?' . $whereStatus . ' ORDER BY updated_at DESC LIMIT ' . $limit);
+        $stmt = $db->prepare('SELECT ' . $select . ' FROM ' . $db->prefix() . $table . ' WHERE linked_company_id = ?' . $whereStatus . ' ORDER BY updated_at DESC, id DESC LIMIT ' . $limit);
         $stmt->execute($params);
 
         return $stmt->fetchAll() ?: [];
@@ -691,7 +745,7 @@ final class CMS_365NET_Experts_And_Companie_Database
     /** @return array<int, object> */
     public function getSpeakersByLinkedCompany(int $companyId, int $limit = 4): array
     {
-        if ($companyId <= 0 || !$this->tableExists('365net_event_speakers')) {
+        if ($companyId <= 0 || !self::eventsPluginActive() || !$this->tableExists('365net_event_speakers')) {
             return [];
         }
 
@@ -714,7 +768,13 @@ final class CMS_365NET_Experts_And_Companie_Database
         return $stmt->fetchAll() ?: [];
     }
 
-    public function saveExpert(array $data): int|false
+    /**
+     * Expert speichern. Fehlt eine Verknüpfung in $data (z. B. gesperrtes Auswahlfeld), bleibt sie unverändert.
+     *
+     * @param array<string, mixed> $data
+     * @param list<string>|null $onlyFields nur diese Felder eines vorhandenen Eintrags ändern (CSV-Import); null = alle
+     */
+    public function saveExpert(array $data, ?array $onlyFields = null): int|false
     {
         $table = $this->resolveTable('experts');
         $columns = $this->getExistingColumns($table);
@@ -724,30 +784,29 @@ final class CMS_365NET_Experts_And_Companie_Database
 
         $id = max(0, (int) ($data['id'] ?? 0));
         $existing = $id > 0 ? $this->getExpertById($id) : null;
+        if ($id > 0 && $existing === null) {
+            return false; // inzwischen gelöscht: nicht als gespeichert melden
+        }
+        $previousCompanyId = $this->cleanPositiveInt($existing->linked_company_id ?? null);
+        $previousSpeakerId = $this->cleanPositiveInt($existing->linked_speaker_id ?? null);
         $firstName = $this->cleanText((string) ($data['first_name'] ?? ''), 120);
         $lastName = $this->cleanText((string) ($data['last_name'] ?? ''), 120);
         if ($firstName === '' || $lastName === '') {
             return false;
         }
 
-        $linkedCompanyId = $this->cleanPositiveInt($data['linked_company_id'] ?? null);
+        $linkedCompanyId = array_key_exists('linked_company_id', $data) ? $this->cleanPositiveInt($data['linked_company_id']) : $previousCompanyId;
         if ($linkedCompanyId !== null && $this->getCompanyById($linkedCompanyId) === null) {
             $linkedCompanyId = null;
         }
 
-        $linkedSpeakerId = $this->cleanPositiveInt($data['linked_speaker_id'] ?? null);
-        if ($linkedSpeakerId !== null && $this->getLinkedSpeaker($linkedSpeakerId) === null) {
-            $linkedSpeakerId = null;
-        }
+        $linkedSpeakerId = $this->resolveSpeakerId($data, $previousSpeakerId);
 
         $biographyJson = $this->cleanEditorJson((string) ($data['biography_json'] ?? ''));
-        $biography = $this->cleanTextarea((string) ($data['biography'] ?? ''), 10000);
-        if ($biographyJson !== null) {
-            $biographyFromEditorJson = $this->editorJsonToFallbackText($biographyJson, 10000);
-            if ($biographyFromEditorJson !== '') {
-                $biography = $biographyFromEditorJson;
-            }
-        }
+        // Text bleibt wie eingegeben, auch kurz oder leer; der Klartext folgt immer dem Editor-Inhalt.
+        $biography = $biographyJson !== null
+            ? $this->editorJsonToFallbackText($biographyJson, 10000)
+            : $this->cleanLongText((string) ($data['biography'] ?? ''), 10000);
 
         $payload = [
             'first_name' => $firstName,
@@ -773,7 +832,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             'certifications' => $this->cleanTextarea((string) ($data['certifications'] ?? ''), 2000),
             'linked_company_id' => $linkedCompanyId,
             'linked_speaker_id' => $linkedSpeakerId,
-            'status' => in_array((string) ($data['status'] ?? 'active'), ['active', 'inactive'], true) ? (string) $data['status'] : 'active',
+            'status' => (string) ($data['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active',
         ];
 
         if ($linkedCompanyId !== null && trim((string) $payload['company']) === '') {
@@ -783,27 +842,15 @@ final class CMS_365NET_Experts_And_Companie_Database
             }
         }
 
-        if ($this->wordCount((string) $payload['biography']) < 250) {
-            $payload['biography'] = $this->buildLongExpertBiography([
-                'first_name' => $firstName,
-                'last_name' => $lastName,
-                'company' => (string) $payload['company'],
-                'position' => (string) $payload['position'],
-                'biography' => (string) $payload['biography'],
-                'website' => (string) $payload['website'],
-                'skills_general' => (string) $payload['skills_general'],
-                'skills_tech' => (string) $payload['skills_tech'],
-                'skills_soft' => (string) $payload['skills_soft'],
-                'awards' => (string) $payload['awards'],
-                'certifications' => (string) $payload['certifications'],
-                'city' => (string) $payload['city'],
-                'country' => (string) $payload['country'],
-            ]);
-        }
-
-        $payload = $this->filterPayloadByColumns($payload, $columns);
+        $payload = $this->filterPayloadByColumns($this->limitToFields($payload, $data, $id > 0 ? $onlyFields : null), $columns);
         if ($payload === []) {
-            return false;
+            return $id > 0 ? $id : false;
+        }
+        if (!array_key_exists('linked_company_id', $payload)) {
+            $linkedCompanyId = $previousCompanyId;
+        }
+        if (!array_key_exists('linked_speaker_id', $payload)) {
+            $linkedSpeakerId = $previousSpeakerId;
         }
 
         $savedId = $this->saveRecord($table, $payload, $id);
@@ -811,13 +858,19 @@ final class CMS_365NET_Experts_And_Companie_Database
             return false;
         }
 
-        $previousLinkedSpeakerId = $existing !== null ? $this->cleanPositiveInt($existing->linked_speaker_id ?? null) : null;
-        $this->syncSpeakerLinkForExpert((int) $savedId, $linkedSpeakerId, $linkedCompanyId, $previousLinkedSpeakerId);
+        $this->releaseExpertFromOtherCompanies((int) $savedId, $linkedCompanyId, $previousCompanyId);
+        $this->syncSpeakerLinkForExpert((int) $savedId, $linkedSpeakerId, $linkedCompanyId, $previousSpeakerId, $previousCompanyId);
 
         return $savedId;
     }
 
-    public function saveCompany(array $data): int|false
+    /**
+     * Company speichern; Parameter wie saveExpert().
+     *
+     * @param array<string, mixed> $data
+     * @param list<string>|null $onlyFields
+     */
+    public function saveCompany(array $data, ?array $onlyFields = null): int|false
     {
         $table = $this->resolveTable('companies');
         $columns = $this->getExistingColumns($table);
@@ -827,29 +880,28 @@ final class CMS_365NET_Experts_And_Companie_Database
 
         $id = max(0, (int) ($data['id'] ?? 0));
         $existing = $id > 0 ? $this->getCompanyById($id) : null;
+        if ($id > 0 && $existing === null) {
+            return false; // inzwischen gelöscht: nicht als gespeichert melden
+        }
+        $previousExpertId = $this->cleanPositiveInt($existing->linked_expert_id ?? null);
+        $previousSpeakerId = $this->cleanPositiveInt($existing->linked_speaker_id ?? null);
         $name = $this->cleanText((string) ($data['name'] ?? ''), 255);
         if ($name === '') {
             return false;
         }
 
-        $linkedExpertId = $this->cleanPositiveInt($data['linked_expert_id'] ?? null);
+        $linkedExpertId = array_key_exists('linked_expert_id', $data) ? $this->cleanPositiveInt($data['linked_expert_id']) : $previousExpertId;
         if ($linkedExpertId !== null && $this->getExpertById($linkedExpertId) === null) {
             $linkedExpertId = null;
         }
 
-        $linkedSpeakerId = $this->cleanPositiveInt($data['linked_speaker_id'] ?? null);
-        if ($linkedSpeakerId !== null && $this->getLinkedSpeaker($linkedSpeakerId) === null) {
-            $linkedSpeakerId = null;
-        }
+        $linkedSpeakerId = $this->resolveSpeakerId($data, $previousSpeakerId);
 
         $descriptionJson = $this->cleanEditorJson((string) ($data['description_json'] ?? ''));
-        $description = $this->cleanTextarea((string) ($data['description'] ?? ''), 12000);
-        if ($descriptionJson !== null) {
-            $descriptionFromEditorJson = $this->editorJsonToFallbackText($descriptionJson, 12000);
-            if ($descriptionFromEditorJson !== '') {
-                $description = $descriptionFromEditorJson;
-            }
-        }
+        // Text bleibt wie eingegeben, auch kurz oder leer; der Klartext folgt immer dem Editor-Inhalt.
+        $description = $descriptionJson !== null
+            ? $this->editorJsonToFallbackText($descriptionJson, 12000)
+            : $this->cleanLongText((string) ($data['description'] ?? ''), 12000);
 
         $payload = [
             'name' => $name,
@@ -873,10 +925,10 @@ final class CMS_365NET_Experts_And_Companie_Database
             'is_partner' => !empty($data['is_partner']) ? 1 : 0,
             'is_top_partner' => !empty($data['is_top_partner']) ? 1 : 0,
             'is_sponsor' => !empty($data['is_sponsor']) ? 1 : 0,
-            'status' => in_array((string) ($data['status'] ?? 'active'), ['active', 'inactive'], true) ? (string) $data['status'] : 'active',
+            'status' => (string) ($data['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active',
         ];
 
-        $parentCompanyId = $this->cleanPositiveInt($data['parent_company_id'] ?? null);
+        $parentCompanyId = $this->cleanPositiveInt(array_key_exists('parent_company_id', $data) ? $data['parent_company_id'] : ($existing->parent_company_id ?? null));
         if ($parentCompanyId !== null) {
             if ($id > 0 && $parentCompanyId === $id) {
                 $parentCompanyId = null;
@@ -886,23 +938,15 @@ final class CMS_365NET_Experts_And_Companie_Database
         }
         $payload['parent_company_id'] = $parentCompanyId;
 
-        if ($this->wordCount((string) $payload['description']) < 250) {
-            $payload['description'] = $this->buildLongCompanyDescription([
-                'name' => $name,
-                'industry' => (string) $payload['industry'],
-                'company_size' => (string) $payload['company_size'],
-                'description' => (string) $payload['description'],
-                'website' => (string) $payload['website'],
-                'city' => (string) $payload['city'],
-                'country' => (string) $payload['country'],
-                'employee_count' => (string) ($payload['employee_count'] ?? ''),
-                'founded_year' => (string) ($payload['founded_year'] ?? ''),
-            ]);
-        }
-
-        $payload = $this->filterPayloadByColumns($payload, $columns);
+        $payload = $this->filterPayloadByColumns($this->limitToFields($payload, $data, $id > 0 ? $onlyFields : null), $columns);
         if ($payload === []) {
-            return false;
+            return $id > 0 ? $id : false;
+        }
+        if (!array_key_exists('linked_expert_id', $payload)) {
+            $linkedExpertId = $previousExpertId;
+        }
+        if (!array_key_exists('linked_speaker_id', $payload)) {
+            $linkedSpeakerId = $previousSpeakerId;
         }
 
         $savedId = $this->saveRecord($table, $payload, $id);
@@ -910,12 +954,78 @@ final class CMS_365NET_Experts_And_Companie_Database
             return false;
         }
 
-        $previousLinkedExpertId = $existing !== null ? $this->cleanPositiveInt($existing->linked_expert_id ?? null) : null;
-        $previousLinkedSpeakerId = $existing !== null ? $this->cleanPositiveInt($existing->linked_speaker_id ?? null) : null;
-        $this->syncExpertLinkForCompany((int) $savedId, $linkedExpertId, $previousLinkedExpertId);
-        $this->syncSpeakerLinkForCompany((int) $savedId, $linkedSpeakerId, $linkedExpertId, $previousLinkedSpeakerId);
+        $this->syncExpertLinkForCompany((int) $savedId, $linkedExpertId, $previousExpertId);
+        $this->syncSpeakerLinkForCompany((int) $savedId, $linkedSpeakerId, $linkedExpertId, $previousSpeakerId, $previousExpertId);
 
         return $savedId;
+    }
+
+    /**
+     * Speaker-ID aus den Formular-/Importdaten. Ohne Angabe oder ohne Speaker-Tabelle (Events & Speaker entfernt)
+     * bleibt die bisherige Verknüpfung stehen.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function resolveSpeakerId(array $data, ?int $previousSpeakerId): ?int
+    {
+        if (!array_key_exists('linked_speaker_id', $data)) {
+            return $previousSpeakerId;
+        }
+        $speakerId = $this->cleanPositiveInt($data['linked_speaker_id']);
+        if ($speakerId === null || ($speakerId === $previousSpeakerId && !$this->tableExists(self::TABLE_SPEAKERS))) {
+            return $speakerId;
+        }
+
+        return $this->getLinkedSpeaker($speakerId) !== null ? $speakerId : null;
+    }
+
+    /**
+     * Payload auf die angegebenen Felder beschränken. Ist ein angegebener Wert ungültig (unbekannte ID, fehlerhafte
+     * Adresse), bleibt der bisherige stehen; das Feld steht danach in ignoredFields().
+     *
+     * @param array<string, mixed> $payload
+     * @param array<string, mixed> $data
+     * @param list<string>|null $onlyFields
+     * @return array<string, mixed>
+     */
+    private function limitToFields(array $payload, array $data, ?array $onlyFields): array
+    {
+        $this->ignoredFields = [];
+        if ($onlyFields === null) {
+            return $payload;
+        }
+
+        $limited = [];
+        $companions = ['city' => 'location_city', 'biography' => 'biography_json', 'description' => 'description_json'];
+        foreach ($onlyFields as $field) {
+            if (!array_key_exists($field, $payload)) {
+                continue;
+            }
+            if (in_array($payload[$field], [null, ''], true) && trim((string) ($data[$field] ?? '')) !== '') {
+                $this->ignoredFields[] = $field;
+                continue;
+            }
+            $limited[$field] = $payload[$field];
+            if (isset($companions[$field])) {
+                $limited[$companions[$field]] = $payload[$companions[$field]];
+            }
+        }
+
+        return $limited;
+    }
+
+    /** @return list<string> Felder, deren Wert beim letzten Teil-Update ungültig war und nicht übernommen wurde */
+    public function ignoredFields(): array
+    {
+        return $this->ignoredFields;
+    }
+
+    /** Vorlagentext für Importe ohne Biografie bzw. Beschreibung. @param array<string, mixed> $row */
+    public function generatedText(string $entity, array $row): string
+    {
+        $row = array_map('strval', array_filter($row, 'is_scalar'));
+
+        return $entity === 'companies' ? $this->buildLongCompanyDescription($row) : $this->buildLongExpertBiography($row);
     }
 
     /* ---------------------------------------------------------------------
@@ -946,7 +1056,7 @@ final class CMS_365NET_Experts_And_Companie_Database
      */
     public function getSpeakersByIds(array $ids): array
     {
-        if (!$this->tableExists('365net_event_speakers')) {
+        if (!self::eventsPluginActive() || !$this->tableExists('365net_event_speakers')) {
             return [];
         }
 
@@ -962,7 +1072,7 @@ final class CMS_365NET_Experts_And_Companie_Database
     public function getSpeakersByLinkedExpertIds(array $expertIds): array
     {
         $expertIds = $this->positiveIds($expertIds);
-        if ($expertIds === [] || !$this->tableExists('365net_event_speakers')) {
+        if ($expertIds === [] || !self::eventsPluginActive() || !$this->tableExists('365net_event_speakers')) {
             return [];
         }
         $columns = $this->getExistingColumns('365net_event_speakers');
@@ -1023,7 +1133,7 @@ final class CMS_365NET_Experts_And_Companie_Database
     public function getSpeakersByLinkedCompanyIds(array $companyIds, int $perCompany = 3): array
     {
         $companyIds = $this->positiveIds($companyIds);
-        if ($companyIds === [] || !$this->tableExists('365net_event_speakers')) {
+        if ($companyIds === [] || !self::eventsPluginActive() || !$this->tableExists('365net_event_speakers')) {
             return [];
         }
         $columns = $this->getExistingColumns('365net_event_speakers');
@@ -1191,6 +1301,18 @@ final class CMS_365NET_Experts_And_Companie_Database
         return max(0, (int) $stmt->rowCount());
     }
 
+    /** Speaker wurde im Plugin „Events & Speaker“ gelöscht: Verweise darauf lösen. */
+    public function clearSpeakerLinks(int $speakerId): void
+    {
+        if ($speakerId <= 0) {
+            return;
+        }
+        $db = CMS\Database::instance();
+        foreach ([self::TABLE_EXPERTS, self::TABLE_COMPANIES] as $table) {
+            $db->prepare('UPDATE ' . $db->prefix() . $table . ' SET linked_speaker_id = NULL WHERE linked_speaker_id = ?')->execute([$speakerId]);
+        }
+    }
+
     /**
      * Status mehrerer Einträge setzen (active/inactive).
      *
@@ -1265,8 +1387,11 @@ final class CMS_365NET_Experts_And_Companie_Database
     public function existingIds(string $entity, array $ids): array
     {
         $map = [];
-        foreach ($this->fetchByIds($this->resolveTable($entity), $ids, ['id']) as $id => $_row) {
-            $map[(int) $id] = true;
+        // Blockweise: fetchByIds() berücksichtigt höchstens 1000 IDs; ab der 1001. Zeile entstünden sonst Dubletten.
+        foreach (array_chunk($ids, 500) as $chunk) {
+            foreach ($this->fetchByIds($this->resolveTable($entity), $chunk, ['id']) as $id => $_row) {
+                $map[(int) $id] = true;
+            }
         }
 
         return $map;
@@ -1318,7 +1443,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             : ['id', 'name', 'industry', 'description', 'location_city', 'updated_at'];
         $db = CMS\Database::instance();
         $limit = max(1, min(50, $limit));
-        $order = in_array('updated_at', $columns, true) ? 'updated_at DESC' : 'id DESC';
+        $order = in_array('updated_at', $columns, true) ? 'updated_at DESC, id DESC' : 'id DESC';
         $stmt = $db->prepare('SELECT ' . $this->buildSelect($columns, $select) . ' FROM ' . $db->prefix() . $table . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $order . ' LIMIT ' . $limit);
         $stmt->execute($params);
 
@@ -1380,24 +1505,36 @@ final class CMS_365NET_Experts_And_Companie_Database
 
     /**
      * DSGVO-Löschung: Expert-Profile mit dieser Adresse löschen; bei Companies nur die Kontaktdaten (E-Mail, Telefon)
-     * entfernen – das Unternehmen selbst ist kein personenbezogenes Datum.
+     * entfernen – das Unternehmen selbst ist kein personenbezogenes Datum. Ins Plugin hochgeladene Profilbilder werden
+     * mit gelöscht, außer ein anderer Eintrag oder Inhalt nutzt dieselbe Datei (`photos_kept`).
      *
-     * @return array{experts:int,companies:int}
+     * @return array{experts:int,companies:int,photos:int,photos_kept:int}
      */
     public function deletePersonalData(string $email): array
     {
         $email = strtolower(trim($email));
-        $result = ['experts' => 0, 'companies' => 0];
+        $result = ['experts' => 0, 'companies' => 0, 'photos' => 0, 'photos_kept' => 0];
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             return $result;
         }
 
         $db = CMS\Database::instance();
         if (in_array('email', $this->getExistingColumns(self::TABLE_EXPERTS), true)) {
-            $stmt = $db->prepare('SELECT id FROM ' . $db->prefix() . self::TABLE_EXPERTS . ' WHERE LOWER(email) = ? LIMIT 100');
+            $stmt = $db->prepare('SELECT id, photo_url FROM ' . $db->prefix() . self::TABLE_EXPERTS . ' WHERE LOWER(email) = ? LIMIT 100');
             $stmt->execute([$email]);
-            $ids = array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN) ?: []);
+            $photos = [];
+            $ids = [];
+            foreach ($stmt->fetchAll() ?: [] as $row) {
+                $ids[] = (int) $row->id;
+                $photos[] = (string) ($row->photo_url ?? '');
+            }
             $result['experts'] = $this->deleteExperts($ids);
+            foreach (array_unique($photos) as $photo) {
+                $deleted = $this->deleteUnusedPhoto($photo);
+                if ($deleted !== null) {
+                    $result[$deleted ? 'photos' : 'photos_kept']++;
+                }
+            }
         }
 
         $companyColumns = $this->getExistingColumns(self::TABLE_COMPANIES);
@@ -1409,6 +1546,39 @@ final class CMS_365NET_Experts_And_Companie_Database
         }
 
         return $result;
+    }
+
+    /** Profilbild aus /uploads/experts-companie löschen. null = keine Datei dieses Plugins, false = noch verwendet/nicht löschbar. */
+    private function deleteUnusedPhoto(string $url): ?bool
+    {
+        $path = (string) parse_url($this->cleanMediaUrl($url), PHP_URL_PATH);
+        if (preg_match('#^/uploads/(experts-companie/[a-z0-9][a-z0-9_.-]*)$#i', $path, $match) !== 1
+            || !defined('UPLOAD_PATH') || !is_file(rtrim((string) UPLOAD_PATH, '/\\') . '/' . $match[1])) {
+            return null;
+        }
+
+        try {
+            $db = CMS\Database::instance();
+            // Nur der Dateiname: In Editor-JSON kann der Schrägstrich maskiert sein (experts-companie\/…).
+            $like = '%' . $this->escapeLike(basename($match[1])) . '%';
+            $stmt = $db->prepare('SELECT 1 FROM ' . $db->prefix() . self::TABLE_EXPERTS . ' WHERE photo_url LIKE ? OR biography_json LIKE ? LIMIT 1');
+            $stmt->execute([$like, $like]);
+            $used = (bool) $stmt->fetch();
+            $stmt = $db->prepare('SELECT 1 FROM ' . $db->prefix() . self::TABLE_COMPANIES . ' WHERE logo_url LIKE ? OR description_json LIKE ? LIMIT 1');
+            $stmt->execute([$like, $like]);
+            if ($used || $stmt->fetch() || !class_exists('CMS\\Services\\MediaService')) {
+                return false;
+            }
+            if (class_exists('CMS\\Services\\Media\\MediaUsageIndex')
+                && array_filter(CMS\Services\Media\MediaUsageIndex::getInstance()->usageMap([$match[1]])) !== []) {
+                return false;
+            }
+
+            return CMS\Services\MediaService::getInstance()->deleteItem($match[1]) === true;
+        } catch (Throwable $e) {
+            error_log('CMS 365NET Experts & Companies [deleteUnusedPhoto]: ' . $e->getMessage());
+            return false;
+        }
     }
 
     private function escapeLike(string $value): string
@@ -1545,8 +1715,17 @@ final class CMS_365NET_Experts_And_Companie_Database
         $this->ensureColumn(self::TABLE_COMPANIES, 'logo_url', 'logo_url VARCHAR(600) DEFAULT NULL');
     }
 
-    private function seedDefaults(bool $force): void
+    /**
+     * Seeds einspielen: bei der ersten Installation alle, danach nur über „Seed neu einspielen“ und nur Einträge, die es
+     * in dieser Installation noch nie gab. Gelöschte Seeds (auch nach DSGVO-Löschung) kommen nie zurück.
+     */
+    private function seedDefaults(bool $force, bool $installedBefore): void
     {
+        $known = $this->knownSeedKeys();
+        if ($known !== null && $known !== [] && !$force) {
+            return;
+        }
+
         $seedFile = CMS_365NET_EXCOMP_PLUGIN_DIR . 'defaults/seed-data.php';
         if (!is_file($seedFile)) {
             return;
@@ -1556,23 +1735,62 @@ final class CMS_365NET_Experts_And_Companie_Database
         $seed = require $seedFile;
         $experts = is_array($seed['experts'] ?? null) ? $seed['experts'] : [];
         $companies = is_array($seed['companies'] ?? null) ? $seed['companies'] : [];
+        $allKeys = [...array_map([$this, 'expertSeedKey'], $experts), ...array_map([$this, 'companySeedKey'], $companies)];
+        if ($allKeys === []) {
+            return;
+        }
 
-        $this->seedExperts($experts, $force);
-        $this->seedCompanies($companies, $force);
+        if ($known === null) {
+            // Bestehende Installation (vor 2.2.0): gilt als vollständig eingespielt; was fehlt, wurde gelöscht.
+            $known = $installedBefore || $this->countTableRows(self::TABLE_EXPERTS) > 0 || $this->countTableRows(self::TABLE_COMPANIES) > 0
+                ? $allKeys
+                : [];
+            $this->saveSetting(self::SEED_KEYS_SETTING, (string) json_encode($known));
+        }
+
+        $lookup = array_fill_keys($known, true);
+        $this->seedExperts(array_values(array_filter($experts, fn (array $row): bool => !isset($lookup[$this->expertSeedKey($row)]))));
+        $this->seedCompanies(array_values(array_filter($companies, fn (array $row): bool => !isset($lookup[$this->companySeedKey($row)]))));
+        $this->saveSetting(self::SEED_KEYS_SETTING, (string) json_encode(array_values(array_unique([...$known, ...$allKeys]))));
+    }
+
+    /** @return list<string>|null null = noch nie vermerkt */
+    private function knownSeedKeys(): ?array
+    {
+        $db = CMS\Database::instance();
+        $stmt = $db->prepare('SELECT setting_value FROM ' . $db->prefix() . self::TABLE_SETTINGS . ' WHERE setting_key = ? LIMIT 1');
+        $stmt->execute([self::SEED_KEYS_SETTING]);
+        $value = $stmt->fetchColumn();
+        $keys = is_string($value) ? json_decode($value, true) : null;
+
+        return is_array($keys) ? array_values(array_filter($keys, 'is_string')) : null;
+    }
+
+    /** @param array<string, string> $row */
+    private function expertSeedKey(array $row): string
+    {
+        $firstName = $this->cleanText((string) ($row['first_name'] ?? ''), 120);
+        $lastName = $this->cleanText((string) ($row['last_name'] ?? ''), 120);
+
+        return 'expert-' . substr(hash('sha256', $firstName . '|' . $lastName . '|' . (string) ($row['company'] ?? '')), 0, 40);
+    }
+
+    /** @param array<string, string> $row */
+    private function companySeedKey(array $row): string
+    {
+        $name = $this->cleanText((string) ($row['name'] ?? ''), 255);
+
+        return 'company-' . substr(hash('sha256', $name . '|' . (string) ($row['website'] ?? '')), 0, 40);
     }
 
     /** @param array<int, array<string, string>> $rows */
-    private function seedExperts(array $rows, bool $force): void
+    private function seedExperts(array $rows): void
     {
         if ($rows === []) {
             return;
         }
 
         $table = $this->resolveTable('experts');
-        if (!$force && $this->countTableRows($table) > 0) {
-            return;
-        }
-
         $columns = $this->getExistingColumns($table);
         if ($columns === []) {
             return;
@@ -1593,7 +1811,7 @@ final class CMS_365NET_Experts_And_Companie_Database
                 'email' => $this->cleanEmail((string) ($row['email'] ?? '')),
                 'company' => $this->cleanText((string) ($row['company'] ?? ''), 255),
                 'position' => $this->cleanText((string) ($row['position'] ?? ''), 255),
-                'biography' => $this->buildLongExpertBiography($row),
+                'biography' => $this->cleanLongText((string) ($row['biography'] ?? ''), 10000) ?: $this->buildLongExpertBiography($row),
                 'website' => $this->cleanUrl((string) ($row['website'] ?? '')),
                 'city' => $this->cleanText((string) ($row['city'] ?? ''), 120),
                 'location_city' => $this->cleanText((string) ($row['city'] ?? ''), 120),
@@ -1611,7 +1829,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             ];
 
             if ($seedKeySupported) {
-                $payload['seed_key'] = 'expert-' . substr(hash('sha256', $firstName . '|' . $lastName . '|' . (string) ($row['company'] ?? '')), 0, 40);
+                $payload['seed_key'] = $this->expertSeedKey($row);
             }
 
             $payload = $this->filterPayloadByColumns($payload, $columns);
@@ -1624,17 +1842,13 @@ final class CMS_365NET_Experts_And_Companie_Database
     }
 
     /** @param array<int, array<string, string>> $rows */
-    private function seedCompanies(array $rows, bool $force): void
+    private function seedCompanies(array $rows): void
     {
         if ($rows === []) {
             return;
         }
 
         $table = $this->resolveTable('companies');
-        if (!$force && $this->countTableRows($table) > 0) {
-            return;
-        }
-
         $columns = $this->getExistingColumns($table);
         if ($columns === []) {
             return;
@@ -1654,7 +1868,7 @@ final class CMS_365NET_Experts_And_Companie_Database
                 'phone' => $this->cleanText((string) ($row['phone'] ?? ''), 80),
                 'industry' => $this->cleanText((string) ($row['industry'] ?? ''), 255),
                 'company_size' => $this->cleanText((string) ($row['company_size'] ?? ''), 120),
-                'description' => $this->buildLongCompanyDescription($row),
+                'description' => $this->cleanLongText((string) ($row['description'] ?? ''), 12000) ?: $this->buildLongCompanyDescription($row),
                 'website' => $this->cleanUrl((string) ($row['website'] ?? '')),
                 'city' => $this->cleanText((string) ($row['city'] ?? ''), 120),
                 'location_city' => $this->cleanText((string) ($row['city'] ?? ''), 120),
@@ -1669,7 +1883,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             ];
 
             if ($seedKeySupported) {
-                $payload['seed_key'] = 'company-' . substr(hash('sha256', $name . '|' . (string) ($row['website'] ?? '')), 0, 40);
+                $payload['seed_key'] = $this->companySeedKey($row);
             }
 
             $payload = $this->filterPayloadByColumns($payload, $columns);
@@ -1791,6 +2005,10 @@ final class CMS_365NET_Experts_And_Companie_Database
                     $orderBy = 'first_name ASC';
                 }
             }
+        }
+        // Eindeutige Reihenfolge: Bei gleichem Datum/Namen würden Einträge sonst auf zwei Seiten oder gar nicht erscheinen.
+        if (preg_match('/\bid (?:ASC|DESC)$/', $orderBy) !== 1) {
+            $orderBy .= ', id DESC';
         }
         $limit = max(1, min(500, $limit));
         $offset = max(0, $offset);
@@ -1934,6 +2152,10 @@ final class CMS_365NET_Experts_And_Companie_Database
             $orderBy = 'updated_at DESC';
         }
 
+        // Eindeutige Reihenfolge: Bei gleichem Datum/Namen würden Einträge sonst auf zwei Seiten oder gar nicht erscheinen.
+        if (preg_match('/\bid (?:ASC|DESC)$/', $orderBy) !== 1) {
+            $orderBy .= ', id DESC';
+        }
         $limit = max(1, min(500, $limit));
         $offset = max(0, $offset);
 
@@ -2021,6 +2243,19 @@ final class CMS_365NET_Experts_And_Companie_Database
             return $this->tableColumnsCache[$table];
         }
 
+        // Aktuelles Schema: feste Spaltenlisten statt SHOW COLUMNS je Anfrage (gelesen wird nur bei der Migration).
+        if (!$this->migrating) {
+            $known = match ($table) {
+                self::TABLE_EXPERTS => self::storedOption(self::SCHEMA_OPTION) === self::SCHEMA_VERSION ? self::EXPERT_COLUMNS : null,
+                self::TABLE_COMPANIES => self::storedOption(self::SCHEMA_OPTION) === self::SCHEMA_VERSION ? self::COMPANY_COLUMNS : null,
+                self::TABLE_SPEAKERS => $this->speakersTableInstalled() ? self::SPEAKER_COLUMNS : null,
+                default => null,
+            };
+            if ($known !== null) {
+                return $this->tableColumnsCache[$table] = $known;
+            }
+        }
+
         try {
             $db = CMS\Database::instance();
             $stmt = $db->prepare('SHOW COLUMNS FROM ' . $db->prefix() . $table);
@@ -2053,10 +2288,19 @@ final class CMS_365NET_Experts_And_Companie_Database
         unset($this->tableColumnsCache[$table]);
     }
 
+    /** Events & Speaker aktiv und dessen Tabellen laut Schema-Option angelegt (ohne Abfrage). */
+    private function speakersTableInstalled(): bool
+    {
+        return self::eventsPluginActive() && self::storedOption(self::EVENTS_SCHEMA_OPTION) !== '';
+    }
+
     private function tableExists(string $table): bool
     {
         if (isset($this->tableExistsCache[$table])) {
             return $this->tableExistsCache[$table];
+        }
+        if ($table === self::TABLE_SPEAKERS && !$this->migrating && $this->speakersTableInstalled()) {
+            return $this->tableExistsCache[$table] = true;
         }
 
         try {
@@ -2360,6 +2604,16 @@ final class CMS_365NET_Experts_And_Companie_Database
         return function_exists('mb_substr') ? (string) mb_substr($value, 0, $maxLen, 'UTF-8') : substr($value, 0, $maxLen);
     }
 
+    /** Mehrabsatz-Text: Tags entfernen, Leerraum glätten, Zeilenumbrüche und Absätze erhalten. */
+    private function cleanLongText(string $value, int $maxLen): string
+    {
+        $value = str_replace(["\r\n", "\r"], "\n", strip_tags($value));
+        $value = preg_replace(['/[^\S\n]+/u', '/ ?\n ?/u', '/\n{3,}/'], [' ', "\n", "\n\n"], $value) ?? $value;
+        $value = trim($value);
+
+        return function_exists('mb_substr') ? (string) mb_substr($value, 0, $maxLen, 'UTF-8') : substr($value, 0, $maxLen);
+    }
+
     private function cleanEditorJson(string $value): ?string
     {
         $value = trim($value);
@@ -2386,7 +2640,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             return '';
         }
 
-        $allowedTextKeys = ['text', 'content', 'caption', 'title', 'message', 'quote', 'code', 'html', 'description'];
+        $allowedTextKeys = ['text', 'content', 'items', 'caption', 'title', 'message', 'quote', 'code', 'html', 'description'];
         $ignoredExactValues = ['left', 'right', 'center', 'justify', 'normal', 'small', 'medium', 'large', 'ordered', 'unordered', 'checklist', 'info', 'success', 'warning', 'danger'];
         $chunks = [];
 
@@ -2422,7 +2676,8 @@ final class CMS_365NET_Experts_And_Companie_Database
             }
 
             foreach ($value as $key => $item) {
-                $nextKey = is_string($key) ? strtolower(trim($key)) : null;
+                // Listen ohne Schlüssel (Tabellenzeilen, einfache Aufzählungen) gehören zum umgebenden Feld.
+                $nextKey = is_string($key) ? strtolower(trim($key)) : $currentKey;
                 if (is_string($item) || is_array($item)) {
                     $collect($item, $nextKey);
                 }
@@ -2453,7 +2708,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             }
         }
 
-        return $this->cleanTextarea(implode("\n\n", $deduplicated), $maxLength);
+        return $this->cleanLongText(implode("\n\n", $deduplicated), $maxLength);
     }
 
     private function cleanUrl(string $value): string
@@ -2514,156 +2769,162 @@ final class CMS_365NET_Experts_And_Companie_Database
         return $int !== null && $int > 0 ? $int : null;
     }
 
-    private function syncSpeakerLinkForExpert(int $expertId, ?int $speakerId, ?int $companyId, ?int $previousSpeakerId = null): void
+    /** Expert hat die Company gewechselt: Andere Companies führen ihn nicht mehr als verknüpften Expert. */
+    private function releaseExpertFromOtherCompanies(int $expertId, ?int $companyId, ?int $previousCompanyId): void
     {
-        if ($expertId <= 0 || !$this->tableExists('365net_event_speakers')) {
+        if ($expertId <= 0 || $companyId === $previousCompanyId) {
             return;
         }
 
-        $speakerColumns = $this->getExistingColumns('365net_event_speakers');
-        if (!in_array('linked_expert_id', $speakerColumns, true)) {
+        try {
+            $db = CMS\Database::instance();
+            $db->prepare('UPDATE ' . $db->prefix() . self::TABLE_COMPANIES . ' SET linked_expert_id = NULL WHERE linked_expert_id = ? AND id <> ?')
+                ->execute([$expertId, $companyId ?? 0]);
+        } catch (Throwable $e) {
+            $this->logLinkError('releaseExpertFromOtherCompanies', $e);
+        }
+    }
+
+    /**
+     * Verknüpfung Expert → Speaker auf der Speaker-Seite nachziehen. Die Company des Speakers wird nur ergänzt oder,
+     * wenn sie vom bisherigen Unternehmen des Experts stammt, mit umgezogen; eine eigene Company bleibt erhalten.
+     */
+    private function syncSpeakerLinkForExpert(int $expertId, ?int $speakerId, ?int $companyId, ?int $previousSpeakerId, ?int $previousCompanyId): void
+    {
+        if ($expertId <= 0 || !$this->speakerLinkColumnsReady()) {
             return;
         }
 
         $db = CMS\Database::instance();
-        $table = $db->prefix() . '365net_event_speakers';
+        $speakers = $db->prefix() . self::TABLE_SPEAKERS;
 
         try {
-            if ($previousSpeakerId !== null && $previousSpeakerId > 0 && $previousSpeakerId !== $speakerId) {
-                if (in_array('linked_company_id', $speakerColumns, true)) {
-                    $clearStmt = $db->prepare('UPDATE ' . $table . ' SET linked_expert_id = NULL, linked_company_id = NULL WHERE id = ? AND linked_expert_id = ?');
-                    $clearStmt->execute([$previousSpeakerId, $expertId]);
-                } else {
-                    $clearStmt = $db->prepare('UPDATE ' . $table . ' SET linked_expert_id = NULL WHERE id = ? AND linked_expert_id = ?');
-                    $clearStmt->execute([$previousSpeakerId, $expertId]);
-                }
+            if ($previousSpeakerId !== null && $previousSpeakerId !== $speakerId) {
+                $db->prepare('UPDATE ' . $speakers . ' SET linked_expert_id = NULL WHERE id = ? AND linked_expert_id = ?')->execute([$previousSpeakerId, $expertId]);
             }
 
-            if ($speakerId === null || $speakerId <= 0) {
+            $speaker = $speakerId !== null ? $this->getLinkedSpeaker($speakerId) : null;
+            if ($speaker === null) {
                 return;
             }
 
-            $currentSpeaker = $this->getLinkedSpeaker($speakerId);
-            if ($currentSpeaker !== null) {
-                $otherExpertId = $this->cleanPositiveInt($currentSpeaker->linked_expert_id ?? null);
-                if ($otherExpertId !== null && $otherExpertId !== $expertId) {
-                    $expertColumns = $this->getExistingColumns(self::TABLE_EXPERTS);
-                    if (in_array('linked_speaker_id', $expertColumns, true)) {
-                        $clearOther = $db->prepare('UPDATE ' . $db->prefix() . self::TABLE_EXPERTS . ' SET linked_speaker_id = NULL WHERE id = ? AND linked_speaker_id = ?');
-                        $clearOther->execute([$otherExpertId, $speakerId]);
-                    }
+            $otherExpertId = $this->cleanPositiveInt($speaker->linked_expert_id ?? null);
+            if ($otherExpertId !== null && $otherExpertId !== $expertId) {
+                if ($previousSpeakerId === $speakerId) {
+                    return; // Speaker wurde inzwischen anderweitig verknüpft: nicht zurückholen
                 }
+                $db->prepare('UPDATE ' . $db->prefix() . self::TABLE_EXPERTS . ' SET linked_speaker_id = NULL WHERE id = ? AND linked_speaker_id = ?')->execute([$otherExpertId, $speakerId]);
             }
 
-            if (in_array('linked_company_id', $speakerColumns, true)) {
-                $linkStmt = $db->prepare('UPDATE ' . $table . ' SET linked_expert_id = ?, linked_company_id = ? WHERE id = ?');
-                $linkStmt->execute([$expertId, $companyId, $speakerId]);
-            } else {
-                $linkStmt = $db->prepare('UPDATE ' . $table . ' SET linked_expert_id = ? WHERE id = ?');
-                $linkStmt->execute([$expertId, $speakerId]);
-            }
-        } catch (Throwable) {
+            $speakerCompanyId = $this->followedLink(
+                $this->cleanPositiveInt($speaker->linked_company_id ?? null),
+                $companyId,
+                $previousCompanyId,
+                fn (int $id): bool => (int) ($this->getCompanyById($id)->linked_speaker_id ?? 0) === $speakerId
+            );
+            $db->prepare('UPDATE ' . $speakers . ' SET linked_expert_id = ?, linked_company_id = ? WHERE id = ?')->execute([$expertId, $speakerCompanyId, $speakerId]);
+        } catch (Throwable $e) {
+            $this->logLinkError('syncSpeakerLinkForExpert', $e);
         }
     }
 
-    private function syncExpertLinkForCompany(int $companyId, ?int $expertId, ?int $previousExpertId = null): void
+    private function syncExpertLinkForCompany(int $companyId, ?int $expertId, ?int $previousExpertId): void
     {
         if ($companyId <= 0) {
             return;
         }
 
-        $expertColumns = $this->getExistingColumns(self::TABLE_EXPERTS);
-        if (!in_array('linked_company_id', $expertColumns, true)) {
-            return;
-        }
-
         $db = CMS\Database::instance();
         $expertsTable = $db->prefix() . self::TABLE_EXPERTS;
-        $companiesColumns = $this->getExistingColumns(self::TABLE_COMPANIES);
-        $companiesTable = $db->prefix() . self::TABLE_COMPANIES;
 
         try {
-            if ($previousExpertId !== null && $previousExpertId > 0 && $previousExpertId !== $expertId) {
-                $clearPrevious = $db->prepare('UPDATE ' . $expertsTable . ' SET linked_company_id = NULL WHERE id = ? AND linked_company_id = ?');
-                $clearPrevious->execute([$previousExpertId, $companyId]);
+            if ($previousExpertId !== null && $previousExpertId !== $expertId) {
+                $db->prepare('UPDATE ' . $expertsTable . ' SET linked_company_id = NULL WHERE id = ? AND linked_company_id = ?')->execute([$previousExpertId, $companyId]);
             }
 
-            if ($expertId === null || $expertId <= 0) {
+            $expert = $expertId !== null ? $this->getExpertById($expertId) : null;
+            if ($expert === null) {
                 return;
             }
 
-            $currentExpert = $this->getExpertById($expertId);
-            if ($currentExpert !== null) {
-                $otherCompanyId = $this->cleanPositiveInt($currentExpert->linked_company_id ?? null);
-                if (
-                    $otherCompanyId !== null
-                    && $otherCompanyId !== $companyId
-                    && in_array('linked_expert_id', $companiesColumns, true)
-                ) {
-                    $clearOther = $db->prepare('UPDATE ' . $companiesTable . ' SET linked_expert_id = NULL WHERE id = ? AND linked_expert_id = ?');
-                    $clearOther->execute([$otherCompanyId, $expertId]);
+            $otherCompanyId = $this->cleanPositiveInt($expert->linked_company_id ?? null);
+            if ($otherCompanyId !== null && $otherCompanyId !== $companyId) {
+                if ($previousExpertId === $expertId) {
+                    return; // Expert ist inzwischen gewechselt: Speichern dieser Company holt ihn nicht zurück
                 }
+                $db->prepare('UPDATE ' . $db->prefix() . self::TABLE_COMPANIES . ' SET linked_expert_id = NULL WHERE id = ? AND linked_expert_id = ?')->execute([$otherCompanyId, $expertId]);
             }
 
-            $linkStmt = $db->prepare('UPDATE ' . $expertsTable . ' SET linked_company_id = ? WHERE id = ?');
-            $linkStmt->execute([$companyId, $expertId]);
-        } catch (Throwable) {
+            $db->prepare('UPDATE ' . $expertsTable . ' SET linked_company_id = ? WHERE id = ?')->execute([$companyId, $expertId]);
+        } catch (Throwable $e) {
+            $this->logLinkError('syncExpertLinkForCompany', $e);
         }
     }
 
-    private function syncSpeakerLinkForCompany(int $companyId, ?int $speakerId, ?int $expertId = null, ?int $previousSpeakerId = null): void
+    /** Gegenstück zu syncSpeakerLinkForExpert() für das Company-Formular. */
+    private function syncSpeakerLinkForCompany(int $companyId, ?int $speakerId, ?int $expertId, ?int $previousSpeakerId, ?int $previousExpertId): void
     {
-        if ($companyId <= 0 || !$this->tableExists('365net_event_speakers')) {
-            return;
-        }
-
-        $speakerColumns = $this->getExistingColumns('365net_event_speakers');
-        if (!in_array('linked_company_id', $speakerColumns, true)) {
+        if ($companyId <= 0 || !$this->speakerLinkColumnsReady()) {
             return;
         }
 
         $db = CMS\Database::instance();
-        $speakersTable = $db->prefix() . '365net_event_speakers';
-        $companiesColumns = $this->getExistingColumns(self::TABLE_COMPANIES);
-        $companiesTable = $db->prefix() . self::TABLE_COMPANIES;
+        $speakers = $db->prefix() . self::TABLE_SPEAKERS;
 
         try {
-            if ($previousSpeakerId !== null && $previousSpeakerId > 0 && $previousSpeakerId !== $speakerId) {
-                if (in_array('linked_expert_id', $speakerColumns, true)) {
-                    $clearPrevious = $db->prepare('UPDATE ' . $speakersTable . ' SET linked_company_id = NULL, linked_expert_id = NULL WHERE id = ? AND linked_company_id = ?');
-                    $clearPrevious->execute([$previousSpeakerId, $companyId]);
-                } else {
-                    $clearPrevious = $db->prepare('UPDATE ' . $speakersTable . ' SET linked_company_id = NULL WHERE id = ? AND linked_company_id = ?');
-                    $clearPrevious->execute([$previousSpeakerId, $companyId]);
-                }
+            if ($previousSpeakerId !== null && $previousSpeakerId !== $speakerId) {
+                $db->prepare('UPDATE ' . $speakers . ' SET linked_company_id = NULL WHERE id = ? AND linked_company_id = ?')->execute([$previousSpeakerId, $companyId]);
             }
 
-            if ($speakerId === null || $speakerId <= 0) {
+            $speaker = $speakerId !== null ? $this->getLinkedSpeaker($speakerId) : null;
+            if ($speaker === null) {
                 return;
             }
 
-            $currentSpeaker = $this->getLinkedSpeaker($speakerId);
-            if ($currentSpeaker !== null) {
-                $otherCompanyId = $this->cleanPositiveInt($currentSpeaker->linked_company_id ?? null);
-                if (
-                    $otherCompanyId !== null
-                    && $otherCompanyId !== $companyId
-                    && in_array('linked_speaker_id', $companiesColumns, true)
-                ) {
-                    $clearOther = $db->prepare('UPDATE ' . $companiesTable . ' SET linked_speaker_id = NULL WHERE id = ? AND linked_speaker_id = ?');
-                    $clearOther->execute([$otherCompanyId, $speakerId]);
+            $otherCompanyId = $this->cleanPositiveInt($speaker->linked_company_id ?? null);
+            if ($otherCompanyId !== null && $otherCompanyId !== $companyId) {
+                if ($previousSpeakerId === $speakerId) {
+                    return; // Speaker wurde inzwischen anderweitig verknüpft: nicht zurückholen
                 }
+                $db->prepare('UPDATE ' . $db->prefix() . self::TABLE_COMPANIES . ' SET linked_speaker_id = NULL WHERE id = ? AND linked_speaker_id = ?')->execute([$otherCompanyId, $speakerId]);
             }
 
-            if (in_array('linked_expert_id', $speakerColumns, true)) {
-                $linkStmt = $db->prepare('UPDATE ' . $speakersTable . ' SET linked_company_id = ?, linked_expert_id = ? WHERE id = ?');
-                $linkStmt->execute([$companyId, $expertId, $speakerId]);
-            } else {
-                $linkStmt = $db->prepare('UPDATE ' . $speakersTable . ' SET linked_company_id = ? WHERE id = ?');
-                $linkStmt->execute([$companyId, $speakerId]);
-            }
-        } catch (Throwable) {
+            $speakerExpertId = $this->followedLink(
+                $this->cleanPositiveInt($speaker->linked_expert_id ?? null),
+                $expertId,
+                $previousExpertId,
+                fn (int $id): bool => (int) ($this->getExpertById($id)->linked_speaker_id ?? 0) === $speakerId
+            );
+            $db->prepare('UPDATE ' . $speakers . ' SET linked_company_id = ?, linked_expert_id = ? WHERE id = ?')->execute([$companyId, $speakerExpertId, $speakerId]);
+        } catch (Throwable $e) {
+            $this->logLinkError('syncSpeakerLinkForCompany', $e);
         }
+    }
+
+    /**
+     * Zweite Verknüpfung eines Speakers: leer → neuer Wert; stammt sie vom bisherigen Wert des gespeicherten Eintrags und
+     * ist dort nicht selbst gesetzt → neuer Wert; sonst unverändert.
+     *
+     * @param callable(int):bool $isOwnLink
+     */
+    private function followedLink(?int $current, ?int $new, ?int $previous, callable $isOwnLink): ?int
+    {
+        if ($current === null) {
+            return $new;
+        }
+
+        return $current === $previous && $previous !== $new && !$isOwnLink($current) ? $new : $current;
+    }
+
+    private function speakerLinkColumnsReady(): bool
+    {
+        return $this->tableExists(self::TABLE_SPEAKERS)
+            && array_diff(['linked_expert_id', 'linked_company_id'], $this->getExistingColumns(self::TABLE_SPEAKERS)) === [];
+    }
+
+    private function logLinkError(string $area, Throwable $e): void
+    {
+        error_log('CMS 365NET Experts & Companies [' . $area . ']: ' . $e->getMessage());
     }
 
     private function syncExistingSpeakerLinks(): void
@@ -2753,7 +3014,14 @@ final class CMS_365NET_Experts_And_Companie_Database
             return null;
         }
 
-        $normalized = str_replace(',', '.', $string);
+        // Deutsche Schreibweise: Punkt als Tausendertrenner („1.200“, „1.200,50“), Komma als Dezimalzeichen.
+        $normalized = preg_replace('/[\s€]+/u', '', $string) ?? $string;
+        if (preg_match('/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/', $normalized) === 1) {
+            $normalized = str_replace('.', '', $normalized);
+        } elseif (preg_match('/^-?\d{1,3}(?:,\d{3})+\.\d+$/', $normalized) === 1) { // englisch: „1,200.50“
+            $normalized = str_replace(',', '', $normalized);
+        }
+        $normalized = str_replace(',', '.', $normalized);
         if (!is_numeric($normalized)) {
             return null;
         }

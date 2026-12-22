@@ -52,7 +52,7 @@ final class CMS_Booking_Providers
             (int)    $data['source_id']
         );
 
-        $slug = $this->generate_slug($data['display_name'], $existing ? (int) $existing['id'] : 0);
+        $slug = $existing ? (string) $existing['slug'] : $this->generate_slug((string) $data['display_name']);
 
         $fields = [
             'user_id'         => isset($data['user_id'])         ? (int) $data['user_id']                      : null,
@@ -300,9 +300,9 @@ final class CMS_Booking_Providers
             if ($existing === null) {
                 throw new \InvalidArgumentException('Anbieter nicht gefunden.');
             }
-            if ((string) $existing['source_plugin'] === self::MANUAL_SOURCE) {
-                $fields['slug'] = $this->generate_slug($name, $id);
-            } else {
+            // Der Slug bleibt beim Umbenennen stehen: er ist die öffentliche Buchungsadresse, die auf Webseiten,
+            // in Mails und Lesezeichen steckt (bisher führte jede Namenskorrektur dort zu einem 404).
+            if ((string) $existing['source_plugin'] !== self::MANUAL_SOURCE) {
                 // Name/Biografie/Bild stammen aus dem Quell-Plugin und werden dort gepflegt.
                 unset($fields['display_name'], $fields['bio'], $fields['avatar_url']);
             }
@@ -326,6 +326,20 @@ final class CMS_Booking_Providers
         \CMS_Booking_Media_Usage::touch('booking_provider', $newId);
 
         return $newId;
+    }
+
+    /** Gültige Zeitzone eines Anbieters, sonst die Standard-Zeitzone aus den Einstellungen. */
+    public static function resolve_timezone(string $timezone): string
+    {
+        static $known = null;
+        $known ??= array_fill_keys(timezone_identifiers_list(), true);
+        foreach ([$timezone, (string) (CMS_Booking_Installer::read_settings()['default_timezone'] ?? '')] as $candidate) {
+            if ($candidate !== '' && isset($known[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        return 'Europe/Berlin';
     }
 
     /** Anzahl Anbieter je Status (Kennzahlen). */
@@ -357,8 +371,14 @@ final class CMS_Booking_Providers
         $slug = trim($slug, '-');
         $slug = (string) preg_replace('/-{2,}/', '-', $slug);
 
+        // Spalte VARCHAR(150), mit Platz für den Zähler.
+        $slug = rtrim(substr($slug, 0, 140), '-');
         if ($slug === '') {
             $slug = 'provider';
+        }
+        // /booking/confirm/… und /booking/ical/… sind feste Adressen des Plugins.
+        if (in_array($slug, ['confirm', 'ical'], true)) {
+            $slug .= '-anbieter';
         }
 
         $db   = \CMS\Database::instance();

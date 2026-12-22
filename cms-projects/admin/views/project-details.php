@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
 }
 
 $e = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
-$values = $project ?? $service->getProjectDefaults();
+$values = array_merge($project ?? $service->getProjectDefaults(), CMS_Projects_Admin::takeFormInput('save_project', (int) ($project['id'] ?? 0)));
 $projectStatuses = $service->getProjectStatuses();
 $projectVisibilities = $service->getProjectVisibilities();
 ?>

@@ -16,6 +16,9 @@ final class CMS_Promos_Installer
     /** Option (Core-Tabelle `settings`) mit der installierten Schema-Version. */
     public const DB_VERSION_OPTION = 'cms_promos_db_version';
 
+    /** Option mit dem Zeitpunkt der letzten Laufzeitprüfung (Cron). */
+    public const WINDOW_CHECK_OPTION = 'cms_promos_window_check_at';
+
     /** @var list<string> */
     private const TABLES = ['promos', 'promo_placements', 'promo_settings'];
 
@@ -128,8 +131,8 @@ final class CMS_Promos_Installer
                 $db->query("DROP TABLE IF EXISTS {$prefix}{$table}");
             }
 
-            $stmt = $db->prepare("DELETE FROM {$prefix}settings WHERE option_name = ?");
-            $stmt->execute([self::DB_VERSION_OPTION]);
+            $stmt = $db->prepare("DELETE FROM {$prefix}settings WHERE option_name IN (?, ?)");
+            $stmt->execute([self::DB_VERSION_OPTION, self::WINDOW_CHECK_OPTION]);
         } catch (\Throwable $e) {
             error_log('[cms-promos] Deinstallation fehlgeschlagen: ' . $e->getMessage());
         }
@@ -149,8 +152,13 @@ final class CMS_Promos_Installer
         $placements = "{$prefix}promo_placements";
         $promos = "{$prefix}promos";
 
-        self::ensure_column($db, $placements, 'theme_hook', "ALTER TABLE {$placements} ADD COLUMN theme_hook VARCHAR(50) NOT NULL DEFAULT 'manual' AFTER status");
+        $hookColumnAdded = self::ensure_column($db, $placements, 'theme_hook', "ALTER TABLE {$placements} ADD COLUMN theme_hook VARCHAR(50) NOT NULL DEFAULT 'manual' AFTER status");
         self::ensure_column($db, $placements, 'hook_priority', "ALTER TABLE {$placements} ADD COLUMN hook_priority INT NOT NULL DEFAULT 10 AFTER theme_hook");
+
+        if ($hookColumnAdded) {
+            // Nur beim ersten Anlegen der Spalte: Eine später bewusst auf „manual“ gestellte Platzierung bleibt so.
+            CMS_Promos_Repository::instance()->assign_default_theme_hooks();
+        }
 
         $columns = [
             'title_en' => "VARCHAR(180) NOT NULL DEFAULT '' AFTER title",
@@ -176,14 +184,17 @@ final class CMS_Promos_Installer
         self::ensure_index($db, $promos, 'idx_priority', "ALTER TABLE {$promos} ADD KEY idx_priority (priority, updated_at)");
     }
 
-    private static function ensure_column(\CMS\Database $db, string $table, string $column, string $ddl): void
+    private static function ensure_column(\CMS\Database $db, string $table, string $column, string $ddl): bool
     {
         // SHOW COLUMNS akzeptiert bei nativen Prepared Statements keine Platzhalter.
         $stmt = $db->prepare('SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1');
         $stmt->execute([$table, $column]);
-        if ($stmt->fetch(\PDO::FETCH_ASSOC) === false) {
-            $db->query($ddl);
+        if ($stmt->fetch(\PDO::FETCH_ASSOC) !== false) {
+            return false;
         }
+        $db->query($ddl);
+
+        return true;
     }
 
     private static function ensure_index(\CMS\Database $db, string $table, string $index, string $ddl): void

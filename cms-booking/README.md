@@ -1,9 +1,9 @@
 # CMS Booking – Universelles Buchungssystem
 
-> **Version:** 4.1.2  
+> **Version:** 4.2.0  
 > **Autor:** 365 Network  
-> **Abhängigkeiten:** 365CMS ≥ 4.0.0 (getestet mit 4.2.24), PHP ≥ 8.4.1  
-> **Optionale Integration:** cms-contact, cms-experts, cms-speakers, cms-events, cms-companies
+> **Abhängigkeiten:** 365CMS ≥ 4.0.0 (getestet mit 4.3.1), PHP ≥ 8.4.1  
+> **Optionale Integration:** 365NET Events & Speaker, 365NET Experts & Companies
 
 ---
 
@@ -17,57 +17,40 @@ Benachrichtigungen zentral.
 
 - **Provider-Architektur**: Jede Person / jedes Unternehmen wird als „Anbieter" geführt und kann mehrere buchbare Leistungen anbieten
 - **Hook-basierte Integration**: `booking_register_providers` erlaubt externen Plugins, eigene Anbietertypen zu registrieren
-- **Automatische Plugin-Erkennung**: cms-experts, cms-speakers, cms-events und cms-companies werden automatisch als Anbietertypen registriert
+- **Automatische Plugin-Erkennung**: 365NET Events & Speaker und 365NET Experts & Companies (sowie die älteren Einzel-Plugins cms-experts, cms-speakers, cms-events, cms-companies) werden als Anbietertypen registriert; angelegt werden Anbieter per `CMS_Booking_Integration::sync_provider()`
 - **Verfügbarkeits-Engine**: Wochenplan, Datums-Overrides, Slot-Berechnung mit Pufferzeiten
 - **Buchungsworkflow**: Ausstehend → Bestätigt → Abgeschlossen / Storniert / Nicht-Erschienen
-- **E-Mail-Benachrichtigungen**: 5 vordefinierte E-Mail-Templates (Kunden- und Anbieter-Seite)
+- **E-Mail-Benachrichtigungen**: 6 E-Mail-Vorlagen (Eingang, Statusänderung, Erinnerung, Anbieter, Stornierung, Admin); Kundenmails auf Deutsch oder Englisch
 - **Kalender-Integration**: iCal-Export (.ics) und Google-Kalender-Link
 - **DSGVO-konform**: Export- und Löschungs-Hooks für personenbezogene Daten
-- **Kontaktformular-Vorlagen**: 4 Booking-Templates in cms-contact projiziert
+- **Gruppentermine**: „Parallele Buchungen“ legt fest, wie viele Kunden sich ein Zeitfenster teilen
 
 ## Verzeichnisstruktur
 
 ```
 cms-booking/
-├── cms-booking.php              ← Hauptdatei (Singleton, Hooks, Loader)
-├── update.json                  ← Versions-Info für Auto-Updater
-├── CHANGELOG.md
-├── README.md
+├── cms-booking.php                    ← Hauptdatei (Hooks, Assets, Member-Bereich, Lebenszyklus)
+├── plugin.json · update.json          ← Manifest und Versions-Info
 ├── includes/
-│   ├── class-installer.php      ← DB-Migration (6 Tabellen)
-│   ├── class-providers.php      ← Anbieter-CRUD + Upsert
-│   ├── class-services.php       ← Leistungen-CRUD
-│   ├── class-availability.php   ← Wochenplan, Overrides, Slot-Engine
-│   ├── class-bookings.php       ← Buchungs-CRUD, Status-Workflow
-│   ├── class-notifications.php  ← E-Mail-Templates
-│   ├── class-calendar-export.php← iCal + Google-Kalender
-│   ├── class-integration.php    ← Provider-Type-Registry + Buttons
-│   └── class-frontend.php       ← Routen und Frontend-Rendering
+│   ├── class-installer.php            ← Tabellen (6), Migration, Einstellungen
+│   ├── class-providers.php            ← Anbieter
+│   ├── class-services.php             ← Leistungen
+│   ├── class-availability.php         ← Wochenplan, Abwesenheiten, Zeitfenster
+│   ├── class-bookings.php             ← Buchungen, Statuswechsel, Export, DSGVO
+│   ├── class-notifications.php        ← E-Mails und Erinnerungen
+│   ├── class-privacy.php              ← Auskunftsdateien
+│   ├── class-media-usage.php          ← Medien-Verwendungsnachweis
+│   ├── class-media-usage-extractor.php
+│   ├── class-calendar-export.php      ← iCal und Google Kalender
+│   ├── class-integration.php          ← Anbietertypen, Button und Widget für andere Plugins
+│   └── class-frontend.php             ← öffentliche Routen
 ├── admin/
-│   ├── class-admin-menu.php     ← Admin-Menü (5 Einträge)
-│   ├── class-admin-pages.php    ← Trait-Loader
-│   ├── modules/
-│   │   ├── trait-page-dashboard.php
-│   │   ├── trait-page-bookings.php
-│   │   ├── trait-page-providers.php
-│   │   ├── trait-page-services.php
-│   │   └── trait-page-settings.php
-│   └── views/
-│       ├── dashboard.php
-│       ├── bookings.php
-│       ├── providers.php
-│       ├── services.php
-│       └── settings.php
-├── templates/
-│   ├── page-provider.php        ← Provider-Übersicht
-│   ├── page-booking.php         ← Buchungsformular mit Kalender
-│   └── page-confirmation.php    ← Bestätigungsseite
-└── assets/
-    ├── css/
-    │   ├── booking-public.css
-    │   └── booking-admin.css
-    └── js/
-        └── booking-public.js     ← Kalender, Slots, Stepper
+│   ├── class-admin-menu.php
+│   ├── class-admin-pages.php
+│   └── views/                         ← availability, booking-detail, bookings, providers, services, settings
+├── templates/                         ← page-provider, page-booking, page-confirmation
+├── assets/                            ← css/ und js/, je public und admin
+└── DOC/                               ← README, DATABASE, HOOKS, API
 ```
 
 ## Schnellstart

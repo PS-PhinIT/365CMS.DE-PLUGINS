@@ -82,13 +82,7 @@ if ($startDate instanceof DateTimeImmutable) {
 }
 
 $metaInfo = [];
-$dateMeta = $dateLabelRaw;
-$isSameDateRange = $startDate instanceof DateTimeImmutable
-    && $endDate instanceof DateTimeImmutable
-    && $startDate->format('Y-m-d') === $endDate->format('Y-m-d');
-if ($dateMeta !== '' && $endDateLabelRaw !== '' && $endDateLabelRaw !== $dateMeta && !$isSameDateRange) {
-    $dateMeta .= ' – ' . $endDateLabelRaw;
-}
+$dateMeta = CMS_365NET_Events_Database::eventDateLabel($event);
 if ($dateMeta !== '') {
     $metaInfo[] = $dateMeta;
 }
@@ -134,8 +128,18 @@ $headerInlineStyle = $headerImageBgColor !== ''
     ? ' style="--cms-events-event-image-bg:' . htmlspecialchars($headerImageBgColor, ENT_QUOTES, 'UTF-8') . '"'
     : '';
 
-$sidebarPrimaryLink = trim((string) (($event->website ?? '') ?: ($event->registration_url ?? '') ?: ($event->ticket_url ?? '')));
-$sidebarPrimaryLabel = 'Zur Eventseite';
+// Registrierung, Tickets und Website je als eigener Button; doppelte Adressen nur einmal.
+$sidebarPrimaryLinks = [];
+foreach ([
+    'registration_url' => ['label' => (string) ($settings['detail_register_label'] ?? '') ?: 'Registrieren', 'icon' => '📝'],
+    'ticket_url' => ['label' => 'Tickets', 'icon' => '🎟️'],
+    'website' => ['label' => (string) ($settings['detail_website_label'] ?? '') ?: 'Website öffnen', 'icon' => '🌐'],
+] as $linkField => $linkConfig) {
+    $linkUrl = trim((string) ($event->{$linkField} ?? ''));
+    if ($linkUrl !== '' && !isset($sidebarPrimaryLinks[$linkUrl])) {
+        $sidebarPrimaryLinks[$linkUrl] = $linkConfig;
+    }
+}
 $sidebarContactLink = '';
 $sidebarContactEmail = trim((string) (($event->contact_email ?? '') ?: ($event->contact_mail ?? '') ?: ($event->email ?? '')));
 if ($sidebarContactEmail !== '' && filter_var($sidebarContactEmail, FILTER_VALIDATE_EMAIL)) {
@@ -160,7 +164,7 @@ foreach ($sidebarSocialMap as $sidebarSocial) {
         'icon' => (string) ($sidebarSocial['icon'] ?? '↗'),
     ];
 }
-$hasSidebarLinks = $sidebarPrimaryLink !== '' || $sidebarContactLink !== '' || $sidebarSocialLinks !== [];
+$hasSidebarLinks = $sidebarPrimaryLinks !== [] || $sidebarContactLink !== '' || $sidebarSocialLinks !== [];
 
 $addressRows = [];
 $addressLocation = trim((string) ($event->location ?? ''));
@@ -217,7 +221,8 @@ if ($detailStartTime !== '') {
     $detailTimeLabel = $detailEndTime;
 }
 if ($detailTimeLabel !== '') {
-    $detailRows[] = ['label' => 'Uhrzeit', 'value' => $detailTimeLabel];
+    $detailTimezone = trim((string) ($event->timezone ?? ''));
+    $detailRows[] = ['label' => 'Uhrzeit', 'value' => $detailTimeLabel . ($detailTimezone !== '' ? ' (' . $detailTimezone . ')' : '')];
 }
 
 if ($tags !== []) {
@@ -341,11 +346,20 @@ if ($detailCostStatus !== '') {
         'class' => $detailCostClass,
     ];
 }
+if (!empty($event->early_bird_until)) {
+    $detailRows[] = ['label' => 'Frühbucher bis', 'value' => date('d.m.Y', (int) strtotime((string) $event->early_bird_until))];
+}
 if (!empty($event->capacity)) {
     $detailRows[] = ['label' => 'Kapazität', 'value' => (int) $event->capacity . ' Personen'];
 }
+foreach (['sponsors' => 'Sponsoren / Partner', 'accessibility' => 'Barrierefreiheit'] as $textField => $textLabel) {
+    $textValue = trim((string) preg_replace('/\s*\n\s*/u', ', ', trim(html_entity_decode(strip_tags((string) preg_replace('/<(?:br|\/p|\/li|\/div)\b[^>]*>/i', "\n", (string) ($event->{$textField} ?? ''))), ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
+    if ($textValue !== '') {
+        $detailRows[] = ['label' => $textLabel, 'value' => $textValue];
+    }
+}
 ?>
-<main class="cms-events-public cms-events-detail">
+<div class="cms-events-public cms-events-detail">
     <div class="cms-events-container">
         <nav class="cms-events-breadcrumb"><a href="<?= htmlspecialchars($base . '/events', ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) ($settings['detail_back_events_label'] ?? 'Events'), ENT_QUOTES, 'UTF-8') ?></a><span>/</span><span><?= htmlspecialchars((string) ($event->title ?? ''), ENT_QUOTES, 'UTF-8') ?></span></nav>
         <article class="cms-events-detail-layout">
@@ -364,7 +378,7 @@ if (!empty($event->capacity)) {
                     </div>
                     <?php if (!empty($event->excerpt)): ?><p class="cms-events-detail-header__lead"><?= htmlspecialchars((string) $event->excerpt, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                 </div>
-                <?php if ($hasHeaderImage): ?><figure class="cms-events-detail-header__media"><img src="<?= htmlspecialchars((string) $event->image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($event->image_alt ?? $event->title ?? ''), ENT_QUOTES, 'UTF-8') ?>" loading="eager"></figure><?php endif; ?>
+                <?php if ($hasHeaderImage): ?><figure class="cms-events-detail-header__media"><img src="<?= htmlspecialchars((string) $event->image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) (($event->image_alt ?? '') ?: ($event->title ?? '')), ENT_QUOTES, 'UTF-8') ?>" loading="eager"></figure><?php endif; ?>
             </header>
             <div class="cms-events-detail-layout__body">
                 <section class="cms-events-detail-main">
@@ -389,7 +403,7 @@ if (!empty($event->capacity)) {
                                 <?php endforeach; ?>
                             </dl>
                         </div>
-                        <?php if ($hasSidebarLinks): ?><div class="cms-events-sidecard cms-events-sidecard--links"><?php if ($sidebarPrimaryLink !== '' || $sidebarContactLink !== ''): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><?php if ($sidebarPrimaryLink !== ''): ?><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars((string) $sidebarPrimaryLink, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= htmlspecialchars($sidebarPrimaryLabel, ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars($sidebarPrimaryLabel, ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-side-action__icon">🌐</span><span class="cms-events-side-action__label"><?= htmlspecialchars($sidebarPrimaryLabel, ENT_QUOTES, 'UTF-8') ?></span></a><?php endif; ?><?php if ($sidebarContactLink !== ''): ?><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars($sidebarContactLink, ENT_QUOTES, 'UTF-8') ?>" aria-label="Kontakt" title="Kontakt"><span class="cms-events-side-action__icon">✉</span><span class="cms-events-side-action__label">Kontakt</span></a><?php endif; ?></div><?php endif; ?><?php if ($sidebarSocialLinks !== []): ?><div class="cms-events-side-actions cms-events-side-actions--social"><?php foreach ($sidebarSocialLinks as $sidebarSocialLink): ?><a class="cms-events-side-action cms-events-side-action--icon-only" href="<?= htmlspecialchars((string) $sidebarSocialLink['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-side-action__icon"><?= htmlspecialchars((string) $sidebarSocialLink['icon'], ENT_QUOTES, 'UTF-8') ?></span></a><?php endforeach; ?></div><?php endif; ?></div><?php endif; ?>
+                        <?php if ($hasSidebarLinks): ?><div class="cms-events-sidecard cms-events-sidecard--links"><?php foreach ($sidebarPrimaryLinks as $linkUrl => $linkConfig): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars((string) $linkUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><span class="cms-events-side-action__icon" aria-hidden="true"><?= $linkConfig['icon'] ?></span><span class="cms-events-side-action__label"><?= htmlspecialchars($linkConfig['label'], ENT_QUOTES, 'UTF-8') ?></span></a></div><?php endforeach; ?><?php if ($sidebarContactLink !== ''): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars($sidebarContactLink, ENT_QUOTES, 'UTF-8') ?>" aria-label="Kontakt" title="Kontakt"><span class="cms-events-side-action__icon">✉</span><span class="cms-events-side-action__label">Kontakt</span></a></div><?php endif; ?><?php if ($sidebarSocialLinks !== []): ?><div class="cms-events-side-actions cms-events-side-actions--social"><?php foreach ($sidebarSocialLinks as $sidebarSocialLink): ?><a class="cms-events-side-action cms-events-side-action--icon-only" href="<?= htmlspecialchars((string) $sidebarSocialLink['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-side-action__icon"><?= htmlspecialchars((string) $sidebarSocialLink['icon'], ENT_QUOTES, 'UTF-8') ?></span></a><?php endforeach; ?></div><?php endif; ?></div><?php endif; ?>
                     </div>
                     <?php if ($addressRows !== []): ?><section class="cms-events-address-block" aria-label="Adresse"><ul class="cms-events-address-block__list"><?php foreach ($addressRows as $addressRow): ?><li><span><?= htmlspecialchars((string) ($addressRow['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span><strong><?= htmlspecialchars((string) ($addressRow['value'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></li><?php endforeach; ?></ul></section><?php endif; ?>
                     <?php if (!empty($linkedCompany) || !empty($linkedExpert)): ?><div class="cms-events-sidecard"><h2>365CMS-Verknüpfung</h2><div class="cms-events-socials">
@@ -414,7 +428,7 @@ if (!empty($event->capacity)) {
                                     <?php if ($speakerAvatarUrl !== ''): ?>
                                         <img class="cms-speaker-photo cms-speaker-photo--event" src="<?= htmlspecialchars($speakerAvatarUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($speakerAvatarAlt, ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
                                     <?php else: ?>
-                                        <span class="cms-speaker-avatar"><?= htmlspecialchars(strtoupper(substr((string) ($speaker->display_name ?? 'S'), 0, 1)), ENT_QUOTES, 'UTF-8') ?></span>
+                                        <span class="cms-speaker-avatar"><?= htmlspecialchars(mb_strtoupper(mb_substr((string) (($speaker->display_name ?? '') ?: 'S'), 0, 1, 'UTF-8'), 'UTF-8'), ENT_QUOTES, 'UTF-8') ?></span>
                                     <?php endif; ?>
                                     <span><strong><?= htmlspecialchars((string) $speaker->display_name, ENT_QUOTES, 'UTF-8') ?></strong><?php if (!empty($speaker->relation_topic) || !empty($speaker->topic)): ?><small><?= htmlspecialchars((string) ($speaker->relation_topic ?: $speaker->topic), ENT_QUOTES, 'UTF-8') ?></small><?php endif; ?></span>
                                 </a>
@@ -425,4 +439,4 @@ if (!empty($event->capacity)) {
             </section>
         </article>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

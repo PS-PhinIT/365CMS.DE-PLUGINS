@@ -3,7 +3,7 @@
  * Plugin Name: CMS Promos
  * Plugin URI: https://365network.de/cms-promos
  * Description: Promo- und Kampagnenverwaltung für Banner, Teaserflächen, Platzierungen und klickbare Aktionsboxen im 365CMS.
- * Version: 4.1.2
+ * Version: 4.2.0
  * Author: 365 Network
  * Author URI: https://365network.de
  * Requires CMS: 4.0.0
@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-defined('CMS_PROMOS_VERSION') || define('CMS_PROMOS_VERSION', '4.1.2');
+defined('CMS_PROMOS_VERSION') || define('CMS_PROMOS_VERSION', '4.2.0');
 defined('CMS_PROMOS_DB_VERSION') || define('CMS_PROMOS_DB_VERSION', '1.2.0');
 defined('CMS_PROMOS_PLUGIN_DIR') || define('CMS_PROMOS_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_PROMOS_PLUGIN_URL') || define('CMS_PROMOS_PLUGIN_URL', '/plugins/cms-promos/');
@@ -73,6 +73,7 @@ if (!class_exists('CMS_Promos', false)) {
             \CMS\Hooks::addAction('register_routes', [CMS_Promos_Public_Controller::instance(), 'register_routes'], 10);
             \CMS\Hooks::addAction('head', [$this, 'enqueue_styles'], 20);
             \CMS\Hooks::addFilter('cms_sitemap_entries', [$this, 'sitemap_entries'], 10);
+            \CMS\Hooks::addAction('cms_cron_hourly', [$this, 'check_promo_windows'], 47);
         }
 
         public function init_plugin(): void
@@ -109,6 +110,33 @@ if (!class_exists('CMS_Promos', false)) {
         }
 
         /**
+         * Start oder Ende einer Laufzeit ist kein Speichervorgang: Ohne neue Inhaltsversion bekämen wiederkehrende
+         * Besucher über das unveränderte ETag weiter 304 mit der abgelaufenen (bzw. ohne die gestartete) Promo.
+         */
+        public function check_promo_windows(): void
+        {
+            if (!function_exists('get_option') || !function_exists('update_option')) {
+                return;
+            }
+
+            try {
+                $now = date('Y-m-d H:i:s');
+                $last = (string) get_option(CMS_Promos_Installer::WINDOW_CHECK_OPTION, '');
+                if ($last !== '' && CMS_Promos_Repository::instance()->has_window_change($last, $now)) {
+                    if (method_exists('CMS\\CacheManager', 'bumpSiteContentVersion')) {
+                        \CMS\CacheManager::bumpSiteContentVersion();
+                    }
+                    if (class_exists('CMS\\Services\\SEOService')) {
+                        \CMS\Services\SEOService::getInstance()->invalidateSavedSitemaps();
+                    }
+                }
+                update_option(CMS_Promos_Installer::WINDOW_CHECK_OPTION, $now);
+            } catch (\Throwable $e) {
+                error_log('[cms-promos] Laufzeitprüfung fehlgeschlagen: ' . $e->getMessage());
+            }
+        }
+
+        /**
          * Öffentliche Archivseiten der Promos für plugins.xml melden.
          *
          * @param mixed $entries
@@ -134,7 +162,7 @@ if (!class_exists('CMS_Promos', false)) {
          */
         public function enqueue_styles(): void
         {
-            if ($this->is_admin_request()) {
+            if ($this->is_admin_request() || !CMS_Promos_Public_Controller::is_public_theme_page()) {
                 return;
             }
 

@@ -1,5 +1,27 @@
 # Changelog – CMS Booking
 
+## 4.2.0 - 2026-12-22
+
+Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Fix: Öffentliche Buchung wieder möglich. Ein JavaScript-Fehler verhinderte seit 3.0 das Laden der Zeitfenster nach der Datumswahl.
+- Fix: Buchungsseiten zeigen Kopf- und Fußbereich des Themes nur noch einmal (vorher dreifach, vier Dokumentköpfe).
+- Sicherheit: Buchungsformular, Bestätigungsseite, iCal-Datei und Slot-API werden nicht mehr in gemeinsamen Caches abgelegt (Formular-Token und Kundendaten).
+- Datenschutz: E-Mail und Telefon des Anbieters (nur für Benachrichtigungen) stehen nicht mehr auf der öffentlichen Anbieterseite; Anonymisierung und DSGVO-Löschung entfernen auch die interne Notiz.
+- Fix: Der Meeting-Link erscheint erst nach der Bestätigung und steht dann auch in der Bestätigungsmail.
+- Fix: Kalender, Slot-API und Absenden prüfen dieselben Vorlaufregeln; bisher wurden nicht buchbare Tage und Zeiten angeboten.
+- Fix: iCal, Google Kalender und Erinnerungen beachten die Zeitzone des Anbieters; iCal meldet offene und stornierte Termine mit passendem Status.
+- Fix: Preise auf den Buchungsseiten in der Währung des Anbieters statt immer in EUR.
+- Fix: „Parallele Buchungen“ wirkt jetzt (Gruppentermine); der eigene Puffer wird auch gegen den nächsten Termin geprüft.
+- Fix: Umbenennen von Anbietern und Leistungen ändert die öffentliche Buchungsadresse nicht mehr; „confirm“ und „ical“ sind als Anbieter-Adresse gesperrt.
+- Fix: Sofort bestätigte Termine lösen nur noch eine Kundenmail aus; die Buchungsart „Anfrage“ verlangt immer eine Freigabe.
+- Fix: Nach einem Eingabefehler bleiben Datum und Uhrzeit gewählt; ein Datumswechsel verwirft die alte Uhrzeit.
+- Fix: Ungültige Datumsangaben in der Slot-API ergeben HTTP 400 statt 500; zu lange Namen und Telefonnummern führen nicht mehr zu einem Speicherfehler.
+- Fix: CSV-Export enthält alle Buchungen (vorher Abbruch nach 5000 Zeilen).
+- Neu: Kundenmails auf Englisch für Buchungen über /en/booking; Absendername und Stornofrist aus den Einstellungen erscheinen in den Nachrichten; Anbieterbild auf der Anbieterseite.
+- Neu: 365NET Events & Speaker und Experts & Companies sind als Anbietertypen registriert (die bisherigen Tabellennamen gab es nicht mehr).
+- Speed: Sperre je Anbieter endet vor dem Mailversand; Tageslimits werden mit einer Abfrage je Kalender geprüft statt mit bis zu drei je Tag.
+
 ## 4.1.2 - 2026-12-13
 
 Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).

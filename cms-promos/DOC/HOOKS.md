@@ -8,7 +8,8 @@
 | `cms_admin_menu` | Action | Menü `365CMS \| Promos` und Unterseiten |
 | `register_routes` | Action | `/promos`, `/promos/placement/:slug`, `/promo/click/:slug` (+ `/en/…`) |
 | `head` | Action | öffentliches CSS (nur Promo-Routen oder aktive Hook-Platzierungen) |
-| `body_start`, `after_header`, `home_content`, `before_footer` | Action | automatische Ausspielung der Platzierungen |
+| `body_start`, `after_header`, `home_content`, `before_footer` | Action | automatische Ausspielung der Platzierungen; `home_content` nur mit Themes, die diesen Hook auslösen; `body_start` nicht im Mitgliederbereich und nicht in `/embed` |
+| `cms_cron_hourly` | Action | Laufzeitbeginn/-ende erkennen: `CacheManager::bumpSiteContentVersion()` und Sitemap verwerfen |
 | `cms_sitemap_entries` | Filter | `/promos`, `/en/promos`; nach Speichern/Löschen von Promos und Platzierungen wird das gespeicherte Sitemap-Bundle verworfen (`SEOService::invalidateSavedSitemaps()`) |
 
 Außerdem: `AdminNoticeService::registerCheck('cms_promos_expired', …)`.
@@ -17,7 +18,7 @@ Außerdem: `AdminNoticeService::registerCheck('cms_promos_expired', …)`.
 
 ### `cms_promos_click_export` (Action)
 
-Wird bei jedem gültigen Klick über `/promo/click/<slug>` ausgelöst – unabhängig vom Webhook.
+Wird bei jedem gezählten Klick über `/promo/click/<slug>` ausgelöst – unabhängig vom Webhook. Bots, HEAD- und Prefetch-Aufrufe werden weitergeleitet, aber weder gezählt noch gemeldet. Der Callback läuft vor der Weiterleitung und sollte daher schnell sein; der eingebaute Webhook wird erst nach der Antwort gesendet.
 
 ```php
 \CMS\Hooks::addAction('cms_promos_click_export', static function (array $payload): void {

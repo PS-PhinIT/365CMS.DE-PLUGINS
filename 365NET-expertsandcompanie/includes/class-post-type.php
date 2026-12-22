@@ -22,7 +22,6 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         'gif' => ['image/gif'],
         'webp' => ['image/webp'],
         'avif' => ['image/avif'],
-        'svg' => ['image/svg+xml', 'image/svg', 'text/xml', 'application/xml', 'text/plain', 'text/html'],
     ];
 
     private static ?self $instance = null;
@@ -127,17 +126,18 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
 
     public function addMenuItem(): void
     {
-        $settings = CMS_365NET_Experts_And_Companie_Database::instance()->getSettings();
-        if (($settings['show_nav_link'] ?? '0') !== '1') {
+        $db = CMS_365NET_Experts_And_Companie_Database::instance();
+        if (!$db->isNavLinkEnabled()) {
             return;
         }
+        $settings = $db->getSettings();
 
         $label = trim((string) ($settings['nav_label'] ?? 'Experts & Companies'));
         if ($label === '') {
             $label = 'Experts & Companies';
         }
 
-        $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+        $path = CMS_365NET_Experts_And_Companie::instance()->requestPath();
         $isActive = str_starts_with($path, '/experts')
             || str_starts_with($path, '/companies')
             || str_starts_with($path, '/experts-companie')
@@ -149,20 +149,44 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
 
     public function expertsPage(): void
     {
-        $this->renderPublicByType('experts', 'archive-experts');
+        $this->guarded(fn () => $this->renderPublicByType('experts', 'archive-experts'));
     }
 
     public function companiesPage(): void
     {
-        $this->renderPublicByType('companies', 'archive-companies');
+        $this->guarded(fn () => $this->renderPublicByType('companies', 'archive-companies'));
     }
 
     public function archivePage(): void
     {
-        $this->renderPublicByType('all', 'archive-experts-companie');
+        $this->guarded(fn () => $this->renderPublicByType('all', 'archive-experts-companie'));
     }
 
     public function singleExpert(string $id = ''): void
+    {
+        $this->guarded(fn () => $this->renderExpert($id));
+    }
+
+    public function singleCompany(string $id = ''): void
+    {
+        $this->guarded(fn () => $this->renderCompany($id));
+    }
+
+    /** Fehlende eigene Tabelle (unvollständige Wiederherstellung) als Hinweis zeigen; andere Fehler behandelt der Core. */
+    private function guarded(callable $render): void
+    {
+        try {
+            $render();
+        } catch (\RuntimeException $e) { // PDOException oder deren Umhüllung in Database::prepare()
+            if (CMS_365NET_Experts_And_Companie_Database::instance()->tablesPresent()) {
+                throw $e;
+            }
+            error_log('CMS 365NET Experts & Companies [public]: ' . $e->getMessage());
+            $this->renderSimpleError('Die Daten sind derzeit nicht verfügbar.', 503, 'Derzeit nicht verfügbar');
+        }
+    }
+
+    private function renderExpert(string $id): void
     {
         $expertId = $this->parsePositiveId($id);
         if ($expertId <= 0) {
@@ -191,27 +215,19 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         if ($linkedSpeaker === null) {
             $linkedSpeaker = $db->getSpeakerByLinkedExpert($expertId);
         }
-        if ($linkedSpeaker === null && $linkedCompanyId > 0) {
-            $companySpeakers = $db->getSpeakersByLinkedCompany($linkedCompanyId, 1);
-            if ($companySpeakers !== []) {
-                $linkedSpeaker = $companySpeakers[0];
-            }
-        }
-        if ($linkedSpeaker === null && $linkedCompany !== null) {
-            $companyLinkedSpeakerId = (int) ($linkedCompany->linked_speaker_id ?? 0);
-            if ($companyLinkedSpeakerId > 0) {
-                $linkedSpeaker = $db->getPublishedLinkedSpeaker($companyLinkedSpeakerId);
-            }
-        }
 
         $fullName = trim((string) ($expert->first_name ?? '') . ' ' . (string) ($expert->last_name ?? ''));
         $this->setMeta(
             $fullName . (trim((string) ($expert->position ?? '')) !== '' ? ' – ' . trim((string) $expert->position) : ''),
             (string) ($expert->biography ?? ''),
-            '/experts/' . $expertId,
-            true,
-            'Person'
+            '/experts/' . $expertId
         );
+        $worksFor = trim((string) ($linkedCompany->name ?? '')) ?: trim((string) ($expert->company ?? ''));
+        $this->addStructuredData('Person', $fullName, '/experts/' . $expertId, $expert, [
+            'image' => self::absoluteMediaUrl((string) ($expert->photo_url ?? '')),
+            'jobTitle' => trim((string) ($expert->position ?? '')),
+            'worksFor' => $worksFor !== '' ? ['@type' => 'Organization', 'name' => $worksFor] : null,
+        ]);
 
         $theme = CMS\ThemeManager::instance();
         $theme->getHeader();
@@ -224,7 +240,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         $theme->getFooter();
     }
 
-    public function singleCompany(string $id = ''): void
+    private function renderCompany(string $id): void
     {
         $companyId = $this->parsePositiveId($id);
         if ($companyId <= 0) {
@@ -283,7 +299,13 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             }
         }
 
-        $this->setMeta((string) ($company->name ?? 'Company'), (string) ($company->description ?? ''), '/companies/' . $companyId, true, 'Organization');
+        $parentCompany = $db->getCompanyPublicById((int) ($company->parent_company_id ?? 0));
+
+        $this->setMeta((string) ($company->name ?? 'Company'), (string) ($company->description ?? ''), '/companies/' . $companyId);
+        $this->addStructuredData('Organization', trim((string) ($company->name ?? '')), '/companies/' . $companyId, $company, [
+            'logo' => self::absoluteMediaUrl((string) ($company->logo_url ?? '')),
+            'sameAs' => trim((string) ($company->website ?? '')),
+        ]);
 
         $theme = CMS\ThemeManager::instance();
         $theme->getHeader();
@@ -293,6 +315,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             'linkedSpeaker' => $linkedSpeaker,
             'linkedExperts' => $linkedExperts,
             'linkedSpeakers' => $linkedSpeakers,
+            'parentCompany' => $parentCompany,
             'settings' => $db->getSettings(),
         ]);
         $theme->getFooter();
@@ -319,6 +342,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
 
         $experts = [];
         $companies = [];
+        $totals = ['experts' => 0, 'companies' => 0];
         $pagination = [
             'current' => 1,
             'total' => 0,
@@ -346,6 +370,8 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             }
 
             $experts = $db->getExpertsPublic($search, $city, $expertsLimit, $expertsOffset);
+            // Der Hub zeigt höchstens $expertsLimit Karten: Gesamtzahl nur zählen, wenn die Grenze erreicht ist.
+            $totals['experts'] = count($experts) < $expertsLimit ? count($experts) : $db->countExpertsPublic($search, $city);
 
             // Verknüpfungen gebündelt laden (statt bis zu drei Abfragen je Karte).
             $speakerIds = [];
@@ -388,6 +414,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             }
 
             $companies = $db->getCompaniesPublic($search, $city, $companiesLimit, $companiesOffset);
+            $totals['companies'] = count($companies) < $companiesLimit ? count($companies) : $db->countCompaniesPublic($search, $city);
 
             $companyIds = [];
             $expertIds = [];
@@ -422,6 +449,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             'experts' => $experts,
             'companies' => $companies,
             'pagination' => $pagination,
+            'totals' => $totals,
             'settings' => $settings,
             'filters' => [
                 'q' => $search,
@@ -445,7 +473,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
 
     /**
      * Bild-Upload für Profilbilder/Logos (Admin + CSRF `editorjs_media`). Prüft Endung, finfo-MIME passend zur
-     * Endung, Bildinhalt (Raster) bzw. aktive Inhalte (SVG), Größe; Dateiname mit Zufallsanteil.
+     * Endung, Bildinhalt und Größe; Dateiname mit Zufallsanteil. SVG ist wie im Core gesperrt (aktive Inhalte).
      */
     public function adminMediaUpload(): void
     {
@@ -481,15 +509,15 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             $extension = 'jpg';
         }
         if (!isset(self::UPLOAD_MIME[$extension])) {
-            $this->jsonResponse(['success' => 0, 'message' => 'Erlaubt sind JPG, PNG, GIF, WebP, AVIF und SVG.'], 400);
+            $this->jsonResponse(['success' => 0, 'message' => 'Erlaubt sind JPG, PNG, GIF, WebP und AVIF.'], 400);
         }
 
         $mime = $this->detectMime($tmpName);
         if ($mime === '' || !in_array($mime, self::UPLOAD_MIME[$extension], true)) {
             $this->jsonResponse(['success' => 0, 'message' => 'Dateiinhalt passt nicht zur Endung .' . $extension . '.'], 400);
         }
-        if ($extension === 'svg' ? !$this->svgUploadIsSafe($tmpName) : @getimagesize($tmpName) === false) {
-            $this->jsonResponse(['success' => 0, 'message' => $extension === 'svg' ? 'SVG enthält nicht erlaubte aktive Inhalte.' : 'Die Datei ist kein gültiges Bild.'], 400);
+        if (@getimagesize($tmpName) === false) {
+            $this->jsonResponse(['success' => 0, 'message' => 'Die Datei ist kein gültiges Bild.'], 400);
         }
 
         $targetDir = rtrim((string) UPLOAD_PATH, '/\\') . DIRECTORY_SEPARATOR . 'experts-companie';
@@ -524,30 +552,6 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($tmpName);
 
         return is_string($mime) ? strtolower($mime) : '';
-    }
-
-    private function svgUploadIsSafe(string $tmpName): bool
-    {
-        $content = (string) @file_get_contents($tmpName, false, null, 0, self::UPLOAD_MAX_BYTES);
-        if ($content === '' || stripos($content, '<svg') === false) {
-            return false;
-        }
-        $checks = [
-            '#<(script|foreignObject|iframe|object|embed|form|input|button|textarea|select|link|meta|base|audio|video|animate|set|handler|listener)\\b#i',
-            '/<!ENTITY|<!DOCTYPE[^>]*\\[/i',                            // XXE / Entity-Expansion
-            '/<\\?xml-stylesheet/i',
-            '/\\son[a-z]+\\s*=/i',                                       // Event-Handler
-            '/(javascript|vbscript)\\s*:/i',
-            "/(?:href|xlink:href|src)\\s*=\\s*[\"']\\s*(?!#|data:image\\/(?:png|jpe?g|gif|webp);)[a-z][a-z0-9+.-]*:/i", // externe/aktive URLs
-            '/@import|url\\(\\s*[\"\']?\\s*(?!#|data:image\\/)[a-z][a-z0-9+.-]*:/i',
-        ];
-        foreach ($checks as $pattern) {
-            if (preg_match($pattern, $content) === 1) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private function sanitizeUploadBasename(string $baseName): string
@@ -632,8 +636,45 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         $this->setMeta($title, (string) ($settings[$descKey] ?? ''), $path, !$filtered);
     }
 
+    /**
+     * JSON-LD der Detailseite im Seitenkopf (Hook `head`). Der SEOService des Cores kennt nur Seitentypen (WebPage, Article …)
+     * und würde Person ignorieren bzw. bei Organization die eigene Website ausgeben. Nur Angaben, die auch auf der Seite stehen;
+     * Datenblock ohne Nonce und mit JSON_HEX_TAG wie im Core (SeoSchemaRenderer).
+     *
+     * @param array<string, mixed> $properties
+     */
+    private function addStructuredData(string $type, string $name, string $path, object $row, array $properties): void
+    {
+        $address = array_filter([
+            'addressLocality' => trim((string) ($row->location_city ?? $row->city ?? '')),
+            'addressCountry' => trim((string) ($row->country ?? '')),
+        ]);
+        $data = array_filter([
+            '@context' => 'https://schema.org',
+            '@type' => $type,
+            'name' => $name,
+            'mainEntityOfPage' => rtrim((string) SITE_URL, '/') . $path,
+            'address' => $address !== [] ? ['@type' => 'PostalAddress'] + $address : null,
+        ] + $properties);
+        $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($name === '' || !is_string($json)) {
+            return;
+        }
+
+        CMS\Hooks::addAction('head', static function () use ($json): void {
+            echo '<script type="application/ld+json">' . $json . '</script>' . "\n";
+        }, 20);
+    }
+
+    private static function absoluteMediaUrl(string $url): string
+    {
+        $url = CMS_365NET_Experts_And_Companie::normalizeMediaUrl($url);
+
+        return str_starts_with($url, '/') ? rtrim((string) SITE_URL, '/') . $url : $url;
+    }
+
     /** Titel, Beschreibung, Canonical und Robots der Plugin-Seite (SEOService, falls vorhanden). */
-    private function setMeta(string $title, string $description, string $path, bool $index = true, string $schemaType = ''): void
+    private function setMeta(string $title, string $description, string $path, bool $index = true): void
     {
         if (!class_exists('CMS\\Services\\SEOService')) {
             return;
@@ -646,30 +687,26 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
                 'robots_index' => $index,
                 'robots_follow' => true,
             ];
-            if ($schemaType !== '') {
-                $meta['schema_type'] = $schemaType;
-                $meta['og_type'] = $schemaType === 'Person' ? 'profile' : 'website';
-            }
             CMS\Services\SEOService::getInstance()->setRequestMeta($meta);
         } catch (\Throwable $e) {
             error_log('CMS 365NET Experts & Companies [SEO]: ' . $e->getMessage());
         }
     }
 
-    private function renderSimpleError(string $message): void
+    private function renderSimpleError(string $message, int $status = 404, string $title = 'Nicht gefunden'): void
     {
         if (!headers_sent()) {
-            http_response_code(404);
+            http_response_code($status);
         }
         if (class_exists('CMS\\Services\\SEOService')) {
             try {
-                CMS\Services\SEOService::getInstance()->setRequestMeta(['title' => 'Nicht gefunden', 'robots_index' => false, 'robots_follow' => false]);
+                CMS\Services\SEOService::getInstance()->setRequestMeta(['title' => $title, 'robots_index' => false, 'robots_follow' => false]);
             } catch (\Throwable) {
             }
         }
         $theme = CMS\ThemeManager::instance();
         $theme->getHeader();
-        echo '<main class="cms-excomp-public"><div class="cms-excomp-container"><div class="cms-excomp-empty"><h2>Hinweis</h2><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></div></div></main>';
+        echo '<div class="cms-excomp-public"><div class="cms-excomp-container"><div class="cms-excomp-empty"><h2>Hinweis</h2><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></div></div></div>';
         $theme->getFooter();
     }
 }

@@ -75,7 +75,7 @@ if ($industry !== '') {
     $detailRows[] = ['label' => 'Branche', 'value' => $industry];
 }
 if ($city !== '') {
-    $detailRows[] = ['label' => 'Ort', 'value' => $city];
+    $detailRows[] = ['label' => 'Ort', 'value' => trim(trim((string) ($company->zip ?? '')) . ' ' . $city)];
 }
 if ($country !== '') {
     $detailRows[] = ['label' => 'Land', 'value' => $country];
@@ -83,20 +83,18 @@ if ($country !== '') {
 if ($companySize !== '') {
     $detailRows[] = ['label' => 'Größe', 'value' => $companySize];
 }
+if ((int) ($company->employee_count ?? 0) > 0) {
+    $detailRows[] = ['label' => 'Mitarbeitende', 'value' => number_format((int) $company->employee_count, 0, ',', '.')];
+}
+if ((int) ($company->founded_year ?? 0) > 0) {
+    $detailRows[] = ['label' => 'Gegründet', 'value' => (string) (int) $company->founded_year];
+}
+if (is_object($parentCompany ?? null) && trim((string) ($parentCompany->name ?? '')) !== '') {
+    $detailRows[] = ['label' => 'Mutterfirma', 'value' => trim((string) $parentCompany->name)];
+}
 $detailRows[] = ['label' => 'Status', 'value' => $partnerLabel];
 
-$companyInitials = 'CO';
-$parts = preg_split('/\s+/', $name) ?: [];
-$letters = '';
-foreach ($parts as $part) {
-    $letters .= strtoupper(substr((string) $part, 0, 1));
-    if (strlen($letters) >= 2) {
-        break;
-    }
-}
-if ($letters !== '') {
-    $companyInitials = substr($letters, 0, 2);
-}
+$companyInitials = CMS_365NET_Experts_And_Companie::initials($name, 'CO');
 
 $sidebarContactLink = '';
 if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -106,7 +104,7 @@ if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
 $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
 ?>
 
-<main class="cms-excomp-public cms-excomp-detail cms-excomp-detail--company">
+<div class="cms-excomp-public cms-excomp-detail cms-excomp-detail--company">
     <div class="cms-excomp-container">
         <nav class="cms-excomp-breadcrumb">
             <a href="<?= $e($base . '/companies') ?>">Companies</a>
@@ -257,4 +255,4 @@ $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
             <?php endif; ?>
         </article>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

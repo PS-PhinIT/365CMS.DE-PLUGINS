@@ -31,6 +31,12 @@ if ($editId > 0) {
 $payloadJson = $editWidget !== null
     ? (string) json_encode($editWidget['payload_data'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
     : "{\n  \"items\": [\n    { \"label\": \"Fortschritt\", \"value\": \"68%\" }\n  ]\n}";
+$widgetValues = $editWidget ?? ['position' => count($projectWidgets), 'is_active' => 1];
+$formInput = CMS_Projects_Admin::takeFormInput('save_widget', $projectId, 'widget_id', (int) ($editWidget['id'] ?? 0));
+if ($formInput !== []) {
+    $widgetValues = array_merge($widgetValues, ['is_active' => 0], $formInput);
+    $payloadJson = (string) ($formInput['payload'] ?? $payloadJson);
+}
 ?>
 <div class="cp-split">
     <section class="admin-card">
@@ -73,13 +79,13 @@ $payloadJson = $editWidget !== null
             <input type="hidden" name="cms_projects_action" value="save_widget">
             <input type="hidden" name="project_id" value="<?php echo $projectId; ?>">
             <input type="hidden" name="widget_id" value="<?php echo (int) ($editWidget['id'] ?? 0); ?>">
-            <div class="form-group"><label class="form-label required" for="cp-widget-title">Titel</label><input id="cp-widget-title" class="form-control" type="text" name="title" maxlength="190" required placeholder="z. B. KPI Snapshot" value="<?php echo $e($editWidget['title'] ?? ''); ?>"></div>
+            <div class="form-group"><label class="form-label required" for="cp-widget-title">Titel</label><input id="cp-widget-title" class="form-control" type="text" name="title" maxlength="190" required placeholder="z. B. KPI Snapshot" value="<?php echo $e($widgetValues['title'] ?? ''); ?>"></div>
             <div class="cp-form-grid">
                 <div class="form-group">
                     <label class="form-label" for="cp-widget-type">Widget-Typ</label>
                     <select id="cp-widget-type" class="form-select" name="widget_type">
                         <?php foreach ($widgetTypes as $key => $config): ?>
-                            <option value="<?php echo $e($key); ?>" <?php echo (($editWidget['widget_type'] ?? 'text') === $key) ? 'selected' : ''; ?>><?php echo $e($config['label'] ?? $key); ?></option>
+                            <option value="<?php echo $e($key); ?>" <?php echo (($widgetValues['widget_type'] ?? 'text') === $key) ? 'selected' : ''; ?>><?php echo $e($config['label'] ?? $key); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -87,15 +93,15 @@ $payloadJson = $editWidget !== null
                     <label class="form-label" for="cp-widget-scope">Anzeige</label>
                     <select id="cp-widget-scope" class="form-select" name="scope">
                         <?php foreach ($widgetScopes as $key => $label): ?>
-                            <option value="<?php echo $e($key); ?>" <?php echo (($editWidget['scope'] ?? 'both') === $key) ? 'selected' : ''; ?>><?php echo $e($label); ?></option>
+                            <option value="<?php echo $e($key); ?>" <?php echo (($widgetValues['scope'] ?? 'both') === $key) ? 'selected' : ''; ?>><?php echo $e($label); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="form-group"><label class="form-label" for="cp-widget-position">Position</label><input id="cp-widget-position" class="form-control" type="number" name="position" min="0" max="9999" value="<?php echo (int) ($editWidget['position'] ?? count($projectWidgets)); ?>"></div>
+                <div class="form-group"><label class="form-label" for="cp-widget-position">Position</label><input id="cp-widget-position" class="form-control" type="number" name="position" min="0" max="9999" value="<?php echo (int) ($widgetValues['position'] ?? 0); ?>"></div>
             </div>
-            <div class="form-group"><label class="form-label" for="cp-widget-content">Text</label><textarea id="cp-widget-content" class="form-control" name="content" rows="4" maxlength="20000"><?php echo $e($editWidget['content'] ?? ''); ?></textarea></div>
+            <div class="form-group"><label class="form-label" for="cp-widget-content">Text</label><textarea id="cp-widget-content" class="form-control" name="content" rows="4" maxlength="20000"><?php echo $e($widgetValues['content'] ?? ''); ?></textarea></div>
             <div class="form-group"><label class="form-label" for="cp-widget-payload">Daten (JSON)</label><textarea id="cp-widget-payload" class="form-control cp-code-input" name="payload" rows="10" spellcheck="false" autocomplete="off"><?php echo $e($payloadJson); ?></textarea><div class="form-hint"><code>items</code>: checklist <code>{label, done}</code>, links <code>{label, url}</code> (nur http/https), stats <code>{label, value}</code>, timeline <code>{date, label}</code>.</div></div>
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="is_active" value="1" <?php echo $editWidget === null || !empty($editWidget['is_active']) ? 'checked' : ''; ?>> <span class="form-check-label">Widget aktiv</span></label>
+            <label class="form-check"><input class="form-check-input" type="checkbox" name="is_active" value="1" <?php echo !empty($widgetValues['is_active']) ? 'checked' : ''; ?>> <span class="form-check-label">Widget aktiv</span></label>
             <div class="cp-form-actions">
                 <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Widget speichern</button>
                 <?php if ($editWidget !== null): ?><a class="btn btn-link" href="<?php echo $e(CMS_Projects_Admin::projectUrl($projectId, 'widgets')); ?>">Neues Widget</a><?php endif; ?>

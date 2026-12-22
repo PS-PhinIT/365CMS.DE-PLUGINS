@@ -22,7 +22,7 @@
     }
   })();
 
-  const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'];
+  const ALLOWED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'];
   let activeInput = null;
   let modal = null;
   const mediaState = { loaded: false, items: [], query: '' };
@@ -213,7 +213,7 @@
     const maxSizeMb = Number(config.maxSizeMb || 10);
     const extension = text(file.name).split('.').pop().toLowerCase();
     if (!ALLOWED_EXTENSIONS.includes(extension)) {
-      showMessage('danger', 'Erlaubt sind JPG, PNG, GIF, WebP, AVIF und SVG.');
+      showMessage('danger', 'Erlaubt sind JPG, PNG, GIF, WebP und AVIF.');
       return;
     }
     if (file.size > maxSizeMb * 1024 * 1024) {

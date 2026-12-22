@@ -15,12 +15,28 @@ final class CMS_Promos_Repository
 
     private static ?self $instance = null;
 
+    /** Spaltenbreite von `target_url` und `image_url`. */
+    private const MAX_URL_LENGTH = 500;
+
+    private const MAX_CONTENT_LENGTH = 20000;
+
+    /**
+     * Interne Vorgabetexte der bis 4.1.2 angelegten Platzierungen; unverändert gehören sie nicht auf öffentliche Seiten.
+     *
+     * @var array<string,string>
+     */
+    private const INTERNAL_PLACEMENT_TEXTS = [
+        'Homepage Hero' => 'Prominente Hero-Fläche auf der Startseite.',
+        'Sidebar CTA' => 'Seitliche CTA-Boxen und Conversion-Elemente.',
+        'Home Content Highlights' => 'Promo-Karten im Inhaltsbereich der Startseite.',
+    ];
+
     /** @var array<string,string> */
     public const THEME_HOOK_OPTIONS = [
         'manual' => 'Nur manuell / Archiv',
         'body_start' => 'body_start – direkt nach <body>',
         'after_header' => 'after_header – unter dem Header',
-        'home_content' => 'home_content – im Startseiten-Content',
+        'home_content' => 'home_content – im Startseiten-Inhalt (nur wenn das Theme den Hook auslöst)',
         'before_footer' => 'before_footer – oberhalb des Footers',
     ];
 
@@ -85,14 +101,13 @@ final class CMS_Promos_Repository
 
         $placementStmt = $this->db->prepare("SELECT id FROM {$this->prefix}promo_placements LIMIT 1");
         $placementStmt->execute();
-        if ($placementStmt->fetchColumn() === false) {
+        // Nur bei der Erstinstallation: bewusst gelöschte Platzierungen kommen beim erneuten Aktivieren nicht zurück.
+        if (CMS_Promos_Installer::installed_version() === '' && $placementStmt->fetchColumn() === false) {
             $stmt = $this->db->prepare("INSERT INTO {$this->prefix}promo_placements (name, slug, description, status, theme_hook, hook_priority, max_items) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute(['Homepage Hero', 'homepage-hero', 'Prominente Hero-Fläche auf der Startseite.', 'active', 'after_header', 5, 1]);
-            $stmt->execute(['Sidebar CTA', 'sidebar-cta', 'Seitliche CTA-Boxen und Conversion-Elemente.', 'active', 'before_footer', 20, 3]);
-            $stmt->execute(['Home Content Highlights', 'home-content-highlights', 'Promo-Karten im Inhaltsbereich der Startseite.', 'active', 'home_content', 15, 2]);
+            $stmt->execute(['Aktuelle Aktionen', 'homepage-hero', '', 'active', 'after_header', 5, 1]);
+            $stmt->execute(['Empfehlungen', 'sidebar-cta', '', 'active', 'before_footer', 20, 3]);
+            $stmt->execute(['Highlights', 'home-content-highlights', '', 'active', 'home_content', 15, 2]);
         }
-
-        $this->assign_default_theme_hooks();
     }
 
     public function get_dashboard_stats(): array
@@ -187,7 +202,7 @@ final class CMS_Promos_Repository
                 $settings['default_button_label'] = self::DEFAULT_SETTINGS['default_button_label'];
             }
             if ($settings['click_export_enabled'] === '1' && $settings['click_export_webhook_url'] === '') {
-                return ['success' => false, 'error' => 'Für den Klick-Export wird eine gültige öffentliche https-Webhook-URL benötigt.'];
+                return ['success' => false, 'error' => 'Für den Klick-Export wird eine gültige öffentliche http(s)-Webhook-URL benötigt.'];
             }
 
             $this->write_settings($settings);
@@ -335,6 +350,9 @@ final class CMS_Promos_Repository
             if ($name === '') {
                 return ['success' => false, 'error' => 'Bitte einen Platzierungsnamen angeben.'];
             }
+            if (mb_strlen($name) > 180) {
+                return ['success' => false, 'error' => 'Der Platzierungsname darf höchstens 180 Zeichen lang sein.'];
+            }
 
             $slug = $this->ensure_unique_placement_slug($this->slugify(trim((string) ($post['slug'] ?? '')) !== '' ? (string) $post['slug'] : $name), $id);
             $status = ($post['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
@@ -417,7 +435,7 @@ final class CMS_Promos_Repository
             $sql .= ' AND p.slug = ?';
             $params[] = $placementSlug;
         }
-        $sql .= ' ORDER BY pr.is_featured DESC, pr.priority DESC, pr.updated_at DESC';
+        $sql .= ' ORDER BY pr.is_featured DESC, pr.priority DESC, pr.updated_at DESC, pr.id DESC';
         try {
             $stmt = $this->db->prepare($sql);
             $stmt->execute($params);
@@ -518,6 +536,11 @@ final class CMS_Promos_Repository
                 return ['success' => false, 'error' => 'Bitte einen Promo-Titel angeben.'];
             }
 
+            $lengthError = $this->validate_promo_lengths($post);
+            if ($lengthError !== '') {
+                return ['success' => false, 'error' => $lengthError];
+            }
+
             $slug = $this->ensure_unique_promo_slug($this->slugify(trim((string) ($post['slug'] ?? '')) !== '' ? (string) $post['slug'] : $title), $id);
             $status = (string) ($post['status'] ?? 'draft');
             if (!in_array($status, ['draft', 'active', 'paused', 'archived'], true)) {
@@ -592,6 +615,34 @@ final class CMS_Promos_Repository
         }
     }
 
+    /**
+     * Überlange Eingaben melden statt still zu kürzen bzw. am Datenbankfehler zu scheitern.
+     *
+     * @param array<string,mixed> $post
+     */
+    private function validate_promo_lengths(array $post): string
+    {
+        $limits = [
+            'title' => ['Titel', 180],
+            'title_en' => ['Titel (EN)', 180],
+            'teaser' => ['Teaser', 255],
+            'teaser_en' => ['Teaser (EN)', 255],
+            'button_label' => ['Button-Label', 80],
+            'button_label_en' => ['Button-Label (EN)', 80],
+            'target_url' => ['Ziel-URL', self::MAX_URL_LENGTH],
+            'image_url' => ['Bild-URL', self::MAX_URL_LENGTH],
+            'content_html' => ['Zusatztext', self::MAX_CONTENT_LENGTH],
+            'content_html_en' => ['Zusatztext (EN)', self::MAX_CONTENT_LENGTH],
+        ];
+        foreach ($limits as $field => [$label, $max]) {
+            if (mb_strlen(trim(str_replace("\r\n", "\n", (string) ($post[$field] ?? '')))) > $max) {
+                return sprintf('%s ist zu lang: erlaubt sind höchstens %s Zeichen.', $label, number_format($max, 0, ',', '.'));
+            }
+        }
+
+        return '';
+    }
+
     public function delete_promo(int $id): array
     {
         if ($id <= 0) {
@@ -654,10 +705,10 @@ final class CMS_Promos_Repository
     public function increment_click(int $id): void
     {
         try {
-            $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET click_count = click_count + 1 WHERE id = ?");
+            $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET click_count = click_count + 1, updated_at = updated_at WHERE id = ?");
             $stmt->execute([$id]);
-            // Zähler ändern weder Auswahl noch Reihenfolge: Lese-Caches behalten (sonst lud jeder
-            // weitere Theme-Hook derselben Seite Einstellungen, Platzierungen und Promos erneut).
+            // updated_at ausdrücklich beibehalten (Spalte hat ON UPDATE), sonst bestimmten Aufrufe die Reihenfolge.
+            // Damit ändern Zähler weder Auswahl noch Reihenfolge und die Lese-Caches bleiben gültig.
         } catch (\Throwable $e) {
             $this->log_error('Failed to increment click count', $e);
         }
@@ -666,10 +717,10 @@ final class CMS_Promos_Repository
     public function increment_impression(int $id): void
     {
         try {
-            $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET impression_count = impression_count + 1 WHERE id = ?");
+            $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET impression_count = impression_count + 1, updated_at = updated_at WHERE id = ?");
             $stmt->execute([$id]);
-            // Zähler ändern weder Auswahl noch Reihenfolge: Lese-Caches behalten (sonst lud jeder
-            // weitere Theme-Hook derselben Seite Einstellungen, Platzierungen und Promos erneut).
+            // updated_at ausdrücklich beibehalten (Spalte hat ON UPDATE), sonst bestimmten Aufrufe die Reihenfolge.
+            // Damit ändern Zähler weder Auswahl noch Reihenfolge und die Lese-Caches bleiben gültig.
         } catch (\Throwable $e) {
             $this->log_error('Failed to increment impression count', $e);
         }
@@ -687,10 +738,10 @@ final class CMS_Promos_Repository
 
         try {
             $placeholders = implode(', ', array_fill(0, count($ids), '?'));
-            $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET impression_count = impression_count + 1 WHERE id IN ({$placeholders})");
+            $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET impression_count = impression_count + 1, updated_at = updated_at WHERE id IN ({$placeholders})");
             $stmt->execute($ids);
-            // Zähler ändern weder Auswahl noch Reihenfolge: Lese-Caches behalten (sonst lud jeder
-            // weitere Theme-Hook derselben Seite Einstellungen, Platzierungen und Promos erneut).
+            // updated_at ausdrücklich beibehalten (Spalte hat ON UPDATE), sonst bestimmten Aufrufe die Reihenfolge.
+            // Damit ändern Zähler weder Auswahl noch Reihenfolge und die Lese-Caches bleiben gültig.
         } catch (\Throwable $e) {
             $this->log_error('Failed to increment impressions', $e);
         }
@@ -773,6 +824,19 @@ final class CMS_Promos_Repository
             $this->log_error('Failed to count expired promos', $e);
             return 0;
         }
+    }
+
+    /** true, wenn zwischen zwei Zeitpunkten die Laufzeit einer aktiven Promo begonnen oder geendet hat. */
+    public function has_window_change(string $since, string $until): bool
+    {
+        $value = $this->db->get_var(
+            "SELECT 1 FROM {$this->prefix}promos
+             WHERE status = 'active' AND ((start_at > ? AND start_at <= ?) OR (end_at >= ? AND end_at < ?))
+             LIMIT 1",
+            [$since, $until, $since, $until]
+        );
+
+        return $value !== null && $value !== false;
     }
 
     /** Aktuell ausgespielte Promos (aktiv und innerhalb der Laufzeit). */
@@ -867,10 +931,10 @@ final class CMS_Promos_Repository
     {
         try {
             if ($id > 0) {
-                $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET impression_count = 0, click_count = 0 WHERE id = ?");
+                $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET impression_count = 0, click_count = 0, updated_at = updated_at WHERE id = ?");
                 $stmt->execute([$id]);
             } else {
-                $this->db->query("UPDATE {$this->prefix}promos SET impression_count = 0, click_count = 0");
+                $this->db->query("UPDATE {$this->prefix}promos SET impression_count = 0, click_count = 0, updated_at = updated_at");
             }
             $this->invalidate_read_caches();
             return ['success' => true, 'message' => $id > 0 ? 'Statistik der Promo zurückgesetzt.' : 'Statistik aller Promos zurückgesetzt.'];
@@ -933,7 +997,7 @@ final class CMS_Promos_Repository
 
     private function clean_text(string $value): string
     {
-        return mb_substr(trim(strip_tags($value)), 0, 255);
+        return mb_substr(trim(strip_tags(str_replace("\r\n", "\n", $value))), 0, 255);
     }
 
     private function clean_textarea(string $value): string
@@ -943,16 +1007,38 @@ final class CMS_Promos_Repository
 
     private function clean_html(string $value): string
     {
+        return $this->sanitize_html($value);
+    }
+
+    /** Tag-Whitelist ohne Event- und Style-Attribute; Links nur mit erlaubtem Ziel (Speichern und Ausgabe). */
+    public function sanitize_html(string $value): string
+    {
         $html = trim(strip_tags($value, '<p><a><strong><em><ul><ol><li><br><h2><h3><h4><span>'));
         $html = preg_replace_callback('/<[a-z][^>]*>/i', static fn (array $tag): string => preg_replace('/(?<=[\s"\'\/])on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $tag[0]) ?? '', $html) ?? ''; // Event-Handler auch ohne Leerzeichen davor
         $html = preg_replace('/\s+style\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html) ?? '';
-        $html = preg_replace_callback('/(?:\s+|(?<=["\'])|(?<=\/))href\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', function (array $matches): string {
+
+        return preg_replace_callback('/(?:\s+|(?<=["\'])|(?<=\/))href\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', function (array $matches): string {
             $href = html_entity_decode((string) (($matches[2] ?? '') . ($matches[3] ?? '') . ($matches[4] ?? '')), ENT_QUOTES, 'UTF-8');
-            $safeHref = $this->clean_url($href);
+            $safeHref = $this->clean_content_href($href);
             return $safeHref !== '' ? ' href="' . htmlspecialchars($safeHref, ENT_QUOTES, 'UTF-8') . '"' : '';
         }, $html) ?? '';
+    }
 
-        return mb_substr($html, 0, 20000);
+    /** Linkziel im Zusatztext: interner absoluter Pfad, öffentliche http(s)-Adresse, mailto: oder tel:. */
+    private function clean_content_href(string $value): string
+    {
+        $url = trim($value);
+        if (str_starts_with($url, '/')) {
+            return \CMS\Security::safeLocalPath($url);
+        }
+        if (preg_match('/^mailto:([^?\s]+)(?:\?[^\s<>"\']*)?$/i', $url, $matches) === 1) {
+            return filter_var(rawurldecode($matches[1]), FILTER_VALIDATE_EMAIL) !== false ? $url : '';
+        }
+        if (preg_match('/^tel:\+?[0-9().\/-]{2,30}$/i', $url) === 1) {
+            return $url;
+        }
+
+        return $this->clean_url($url);
     }
 
     /**
@@ -968,6 +1054,23 @@ final class CMS_Promos_Repository
         }
 
         return $this->clean_url($url);
+    }
+
+    /**
+     * Name und Beschreibung einer Platzierung für öffentliche Seiten; unveränderte interne Vorgabetexte ergeben ''.
+     *
+     * @param array<string,mixed> $placement
+     * @return array{name:string,description:string}
+     */
+    public function public_placement_texts(array $placement): array
+    {
+        $name = trim((string) ($placement['name'] ?? ''));
+        $description = trim((string) ($placement['description'] ?? ''));
+
+        return [
+            'name' => array_key_exists($name, self::INTERNAL_PLACEMENT_TEXTS) ? '' : $name,
+            'description' => in_array($description, self::INTERNAL_PLACEMENT_TEXTS, true) ? '' : $description,
+        ];
     }
 
     private function clean_url(string $value): string
@@ -1025,7 +1128,15 @@ final class CMS_Promos_Repository
         $slug = mb_strtolower(trim(strip_tags($value)), 'UTF-8');
         $slug = strtr($slug, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss']);
         $slug = preg_replace('/[^a-z0-9\-]+/', '-', $slug) ?? '';
-        return mb_substr(trim($slug, '-') ?: 'promo', 0, 120);
+        // Erst kürzen, dann trimmen: Die öffentlichen Routen entfernen Bindestriche am Rand, sonst liefe der Link auf 404.
+        return trim(mb_substr(trim($slug, '-'), 0, 120), '-') ?: 'promo';
+    }
+
+    private function suffix_slug(string $base, int $number): string
+    {
+        $suffix = '-' . $number;
+
+        return rtrim(substr($base, 0, 120 - strlen($suffix)), '-') . $suffix;
     }
 
     private function ensure_unique_placement_slug(string $slug, int $ignoreId = 0): string
@@ -1038,12 +1149,13 @@ final class CMS_Promos_Repository
             if ($stmt->fetchColumn() === false) {
                 return $slug;
             }
-            $slug = $base . '-' . $i;
+            $slug = $this->suffix_slug($base, $i);
             $i++;
         }
     }
 
-    private function assign_default_theme_hooks(): void
+    /** Nur für Altbestände ohne Spalte `theme_hook` (siehe CMS_Promos_Installer::ensure_schema()). */
+    public function assign_default_theme_hooks(): void
     {
         $defaults = [
             'homepage-hero' => ['after_header', 5],
@@ -1067,7 +1179,7 @@ final class CMS_Promos_Repository
             if ($stmt->fetchColumn() === false) {
                 return $slug;
             }
-            $slug = $base . '-' . $i;
+            $slug = $this->suffix_slug($base, $i);
             $i++;
         }
     }

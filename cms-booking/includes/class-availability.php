@@ -179,15 +179,19 @@ final class CMS_Booking_Availability
      * @param  string  $date         Y-m-d
      * @param  int     $durationMin  Dauer je Slot in Minuten
      * @param  int     $bufferMin    Puffer danach
+     * @param  int     $serviceId    Leistung (nur für parallele Buchungen nötig)
+     * @param  int     $maxBookings  „Parallele Buchungen“ der Leistung: so viele Kunden teilen sich ein Zeitfenster
      * @return array   ['09:00', '10:15', …]
      */
     public function get_available_slots(
         int    $providerId,
         string $date,
         int    $durationMin = 60,
-        int    $bufferMin   = 15
+        int    $bufferMin   = 15,
+        int    $serviceId   = 0,
+        int    $maxBookings = 1
     ): array {
-        $slotCacheKey = implode('|', [$providerId, $date, $durationMin, $bufferMin]);
+        $slotCacheKey = implode('|', [$providerId, $date, $durationMin, $bufferMin, $serviceId, $maxBookings]);
         if (isset($this->slotCache[$slotCacheKey])) {
             return $this->slotCache[$slotCacheKey];
         }
@@ -224,16 +228,34 @@ final class CMS_Booking_Availability
         }
 
         // 4. Bereits gebuchte Zeiten subtrahieren
+        $sharedSlots = [];
         if (class_exists('CMS_Booking_Bookings')) {
             $booked = CMS_Booking_Bookings::instance()->get_booked_ranges($providerId, $date);
+
+            // Gruppentermine: Zeitfenster derselben Leistung bleiben buchbar, bis alle Plätze belegt sind.
+            $seats = [];
+            if ($serviceId > 0 && $maxBookings > 1) {
+                foreach ($booked as $b) {
+                    if ($b['service_id'] === $serviceId && $b['duration_min'] === $durationMin) {
+                        $seats[$b['start']] = ($seats[$b['start']] ?? 0) + 1;
+                    }
+                }
+            }
+            foreach ($seats as $start => $taken) {
+                if ($taken < $maxBookings && self::is_within_ranges($ranges, (string) $start, $durationMin)) {
+                    $sharedSlots[] = (string) $start;
+                }
+            }
+
             foreach ($booked as $b) {
-                $ranges = $this->subtract_range($ranges, $b['start'], $b['end']);
+                // Auch der Puffer der neuen Buchung muss vor dem nächsten Termin Platz haben.
+                $ranges = $this->subtract_range($ranges, self::minus_minutes($b['start'], $bufferMin), $b['end']);
             }
         }
 
         // 5. Slots generieren
-        $stepMin = $durationMin + $bufferMin;
-        $slots   = [];
+        $stepMin = max(5, $durationMin + $bufferMin);
+        $slots   = $sharedSlots;
 
         foreach ($ranges as $range) {
             $current = strtotime("{$date} {$range['start']}");
@@ -259,9 +281,11 @@ final class CMS_Booking_Availability
         string $date,
         string $startTime,
         int    $durationMin = 60,
-        int    $bufferMin   = 15
+        int    $bufferMin   = 15,
+        int    $serviceId   = 0,
+        int    $maxBookings = 1
     ): bool {
-        $available = $this->get_available_slots($providerId, $date, $durationMin, $bufferMin);
+        $available = $this->get_available_slots($providerId, $date, $durationMin, $bufferMin, $serviceId, $maxBookings);
         return in_array($startTime, $available, true);
     }
 
@@ -270,7 +294,14 @@ final class CMS_Booking_Availability
      *
      * @return array  ['2026-02-01', '2026-02-02', …]
      */
-    public function get_available_dates(int $providerId, int $durationMin = 60, int $days = 30): array
+    public function get_available_dates(
+        int $providerId,
+        int $durationMin = 60,
+        int $days = 30,
+        int $bufferMin = 0,
+        int $serviceId = 0,
+        int $maxBookings = 1
+    ): array
     {
         $dates = [];
         $start = new \DateTime('today');
@@ -294,7 +325,7 @@ final class CMS_Booking_Availability
 
         while ($start <= $end) {
             $date  = $start->format('Y-m-d');
-            $slots = $this->get_available_slots($providerId, $date, $durationMin, 0);
+            $slots = $this->get_available_slots($providerId, $date, $durationMin, $bufferMin, $serviceId, $maxBookings);
             if (!empty($slots)) {
                 $dates[] = $date;
             }
@@ -307,6 +338,32 @@ final class CMS_Booking_Availability
     /* ================================================================== */
     /*  Range-Arithmetik                                                   */
     /* ================================================================== */
+
+    /**
+     * Liegt ein Zeitfenster vollständig in den Arbeitszeiten (nach Abzug der Abwesenheiten)?
+     *
+     * @param array<int,array{start:string,end:string}> $ranges
+     */
+    private static function is_within_ranges(array $ranges, string $start, int $durationMin): bool
+    {
+        $end = ((int) substr($start, 0, 2)) * 60 + (int) substr($start, 3, 2) + $durationMin;
+        $endTime = sprintf('%02d:%02d', intdiv($end, 60), $end % 60);
+        foreach ($ranges as $range) {
+            if (substr((string) $range['start'], 0, 5) <= $start && substr((string) $range['end'], 0, 5) >= $endTime) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Uhrzeit (HH:MM) um Minuten zurücksetzen, höchstens bis 00:00. */
+    private static function minus_minutes(string $time, int $minutes): string
+    {
+        $total = max(0, ((int) substr($time, 0, 2)) * 60 + (int) substr($time, 3, 2) - max(0, $minutes));
+
+        return sprintf('%02d:%02d', intdiv($total, 60), $total % 60);
+    }
 
     /**
      * Subtrahiere einen Zeitraum von einer Liste an Ranges.

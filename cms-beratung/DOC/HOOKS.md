@@ -8,9 +8,9 @@
 | `cms_admin_menu` | Action | Menü `365CMS \| Beratung` mit Unterseiten |
 | `register_routes` (9) | Action | `POST /api/cms-beratung/media-upload` |
 | `register_routes` (10) | Action | `/beratung/:slug` (+ `/de`, `/en`), `/beratung-vorschau/:id` |
-| `head` (18/19) | Action | Frontend-CSS bzw. SEO-Head auf Landingpages |
+| `head` (18/19) | Action | Frontend-CSS bzw. strukturierte Daten (JSON-LD) auf Landingpages; Titel, Meta, Canonical, Robots und Open Graph gehen vorher über `SEOService::setRequestMeta()` an den Core |
 | `body_end` | Action | `frontend.js` auf Landingpages |
-| `body_class` | Filter | Klasse `cms-beratung-page` |
+| `body_class` | Filter | Klasse `cms-beratung-page` (wirkt nur, wenn das Theme diesen Filter ausführt; der Core löst ihn nicht aus) |
 | `cms_sitemap_entries` | Filter | veröffentlichte, indexierbare Landingpages; Speichern, Statuswechsel und Löschen verwerfen das gespeicherte Sitemap-Bundle (`SEOService::invalidateSavedSitemaps()`) |
 | `search_results` | Filter | Treffer vom Typ `beratung` |
 | `dsgvo_export_data`, `dsgvo_delete_data` (20) | Action | Auskunftsdatei schreiben bzw. Anfragen löschen (Abgleich über die E-Mail-Adresse) |

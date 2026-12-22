@@ -36,6 +36,12 @@ $showCompanies = in_array($type, ['all', 'companies'], true);
 
 $hubUrl = rtrim((string) SITE_URL, '/') . '/experts-companie';
 
+// Der Hub zeigt nur die ersten Karten je Bereich; vollständig (mit Seiten) sind die Verzeichnisse.
+$expertsTotal = max(count($experts), (int) ($totals['experts'] ?? 0));
+$companiesTotal = max(count($companies), (int) ($totals['companies'] ?? 0));
+$listQuery = http_build_query(array_filter(['q' => $q, 'city' => $city], static fn(string $value): bool => $value !== ''));
+$listUrl = static fn(string $path): string => rtrim((string) SITE_URL, '/') . $path . ($listQuery !== '' ? '?' . $listQuery : '');
+
 $e = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $mediaUrl = static fn(mixed $value): string => class_exists('CMS_365NET_Experts_And_Companie') ? CMS_365NET_Experts_And_Companie::normalizeMediaUrl((string) $value) : trim((string) $value);
 
@@ -68,8 +74,7 @@ for ($buttonIndex = 1; $buttonIndex <= 3; $buttonIndex++) {
 $expertInitials = static function (object $expert): string {
     $first = trim((string) ($expert->first_name ?? ''));
     $last = trim((string) ($expert->last_name ?? ''));
-    $letters = strtoupper(substr($first, 0, 1) . substr($last, 0, 1));
-    return $letters !== '' ? $letters : 'EX';
+    return CMS_365NET_Experts_And_Companie::initials(mb_substr($first, 0, 1, 'UTF-8') . ' ' . $last, 'EX');
 };
 
 $expertName = static function (object $expert): string {
@@ -80,21 +85,7 @@ $expertName = static function (object $expert): string {
 };
 
 $companyInitials = static function (object $company): string {
-    $name = trim((string) ($company->name ?? ''));
-    if ($name === '') {
-        return 'CO';
-    }
-
-    $parts = preg_split('/\s+/', $name) ?: [];
-    $letters = '';
-    foreach ($parts as $part) {
-        $letters .= strtoupper(substr((string) $part, 0, 1));
-        if (strlen($letters) >= 2) {
-            break;
-        }
-    }
-
-    return $letters !== '' ? substr($letters, 0, 2) : 'CO';
+    return CMS_365NET_Experts_And_Companie::initials((string) ($company->name ?? ''), 'CO');
 };
 
 $companyPartnerLabel = static function (object $company): string {
@@ -112,17 +103,13 @@ $companyPartnerLabel = static function (object $company): string {
 };
 ?>
 
-<main class="cms-excomp-public">
+<div class="cms-excomp-public">
     <div class="cms-excomp-container">
         <section class="cms-excomp-hero cms-excomp-hero--compact<?= $hubHeaderButtons !== [] ? ' cms-excomp-hero--has-actions' : '' ?><?= !$hubHeaderHasTextContent ? ' cms-excomp-hero--no-text' : '' ?>" aria-label="Experts and Companies Hub">
             <?php if ($hubHeaderTextEnabled): ?>
                 <span class="cms-excomp-kicker"><?= $e($setting('hub_archive_kicker', '365 Network Hub')) ?></span>
                 <h1><?= $e($setting('hub_archive_title', 'Experts & Companie')) ?></h1>
                 <p class="cms-excomp-hero__description"><?= $e($setting('hub_archive_description', 'Gemeinsame Übersicht im Event-&-Speaker-Stil: Experten in Orange, Firmen in Grün. Datenquelle ist vollständig die integrierte Plugin-Datenbank.')) ?></p>
-                <div class="cms-excomp-system-state">
-                    <span class="cms-excomp-pill is-on">Standalone aktiv</span>
-                    <span class="cms-excomp-pill is-on">Seed integriert</span>
-                </div>
             <?php endif; ?>
             <?php if ($hubHeaderButtons !== []): ?>
                 <div class="cms-excomp-hero__actions" aria-label="Header-Aktionen">
@@ -153,7 +140,7 @@ $companyPartnerLabel = static function (object $company): string {
             <section class="cms-excomp-section cms-excomp-section--experts" aria-label="Experts">
                 <header class="cms-excomp-section-head">
                     <h2>Experts</h2>
-                    <span><?= count($experts) ?> Treffer</span>
+                    <span><?= $expertsTotal ?> Treffer<?php if ($expertsTotal > count($experts)): ?> · <a href="<?= $e($listUrl('/experts')) ?>">Alle Experts anzeigen</a><?php endif; ?></span>
                 </header>
 
                 <?php if (empty($experts)): ?>
@@ -225,7 +212,7 @@ $companyPartnerLabel = static function (object $company): string {
             <section class="cms-excomp-section cms-excomp-section--companies" aria-label="Companies">
                 <header class="cms-excomp-section-head">
                     <h2>Firmen</h2>
-                    <span><?= count($companies) ?> Treffer</span>
+                    <span><?= $companiesTotal ?> Treffer<?php if ($companiesTotal > count($companies)): ?> · <a href="<?= $e($listUrl('/companies')) ?>">Alle Firmen anzeigen</a><?php endif; ?></span>
                 </header>
 
                 <?php if (empty($companies)): ?>
@@ -313,4 +300,4 @@ $companyPartnerLabel = static function (object $company): string {
             </section>
         <?php endif; ?>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

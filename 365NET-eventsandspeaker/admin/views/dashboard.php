@@ -24,7 +24,7 @@ if (!defined('ABSPATH')) {
             <?php foreach ($upcomingEvents as $event): ?>
                 <tr>
                     <td><strong><?= $this->e($event->title ?? '') ?></strong></td>
-                    <td><?= $this->e($event->date_label ?? '') ?><?= ($event->end_date_label ?? '') !== '' ? ' – ' . $this->e($event->end_date_label) : '' ?></td>
+                    <td><?= $this->e(CMS_365NET_Events_Database::eventDateLabel($event)) ?></td>
                     <td><?= $this->e($event->location ?? '') ?></td>
                     <td><?= $this->statusBadge((string) ($event->status ?? '')) ?></td>
                     <td class="cms365-row-actions"><a class="btn btn-sm btn-secondary" href="<?= $this->e(self::url(self::PAGE_EVENTS, ['action' => 'edit', 'id' => (int) ($event->id ?? 0)])) ?>" title="Bearbeiten"><i class="ti ti-pencil" aria-hidden="true"></i><span class="visually-hidden">Bearbeiten</span></a></td>

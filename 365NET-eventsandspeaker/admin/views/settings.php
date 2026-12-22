@@ -6,6 +6,7 @@
  * @var array<string, string> $settings
  * @var array{api_key_env:bool,api_key_stored:bool,cse_id_env:bool,cse_id:string,crypto:bool} $google
  * @var bool $googleConfigured
+ * @var list<array{name: string, size: int, created_at: string}> $privacyFiles
  * @package CMS_365NETEvents
  */
 
@@ -122,7 +123,7 @@ $this->flash();
         <?= $this->csrfField('365net_settings_backfill') ?>
         <input type="hidden" name="cms365_action" value="backfill_descriptions">
         <h3>Seed-Beschreibungen einspielen</h3>
-        <p class="cms365-muted">Übernimmt die mitgelieferten Beschreibungen anhand <code>NR/source_nr</code>, Titel, Datum und Ort in vorhandene Events (inkl. Kurzbeschreibung und SEO-Beschreibung).</p>
+        <p class="cms365-muted">Übernimmt die mitgelieferten Beschreibungen in die mitgelieferten Events (inkl. Kurzbeschreibung und SEO-Beschreibung). Eigene Events ändern sich nicht, auch wenn sie ähnlich heißen.</p>
         <button type="submit" class="btn btn-secondary"><i class="ti ti-file-text" aria-hidden="true"></i> Beschreibungen einspielen</button>
     </form>
     <form method="post" action="<?= $this->e(self::url(self::PAGE_SETTINGS)) ?>" class="admin-card cms365-section" data-cms-confirm="Speaker-Profile über die Google-Suche ergänzen? Es werden bis zu 25 Speaker je Lauf abgefragt.">
@@ -134,3 +135,42 @@ $this->flash();
         <?php if (!$googleConfigured): ?><p class="form-hint">Erst verfügbar, wenn API-Key und Suchmaschinen-ID hinterlegt sind (Abschnitt 6).</p><?php endif; ?>
     </form>
 </div>
+
+<section class="admin-card cms365-section">
+    <h3>DSGVO-Auskünfte</h3>
+    <p class="cms365-muted">Entstehen beim Abschließen einer Datenschutz-Anfrage, wenn Speaker-Profile oder Event-Kontakte mit der E-Mail-Adresse der Person vorhanden sind. Die Dateien liegen im geschützten Speicher und werden nach <?= CMS_365NET_Events_Privacy::KEEP_DAYS ?> Tagen automatisch gelöscht.</p>
+    <?php if ($privacyFiles === []): ?>
+        <p class="cms365-muted">Keine Auskunftsdateien vorhanden.</p>
+    <?php else: ?>
+        <?php
+        $downloadToken = CMS\Security::instance()->generateToken('365net_privacy_download');
+        $deleteToken = CMS\Security::instance()->generateToken('365net_privacy_delete');
+        ?>
+        <div class="users-table-container"><table class="users-table cms365-table">
+            <thead><tr><th scope="col">Datei</th><th scope="col">Erstellt</th><th scope="col">Größe</th><th scope="col"><span class="visually-hidden">Aktionen</span></th></tr></thead>
+            <tbody>
+            <?php foreach ($privacyFiles as $file): ?>
+                <tr>
+                    <td><code><?= $this->e($file['name']) ?></code></td>
+                    <td><?= $this->e($file['created_at']) ?></td>
+                    <td><?= $this->e(number_format($file['size'] / 1024, 1, ',', '.')) ?> KB</td>
+                    <td class="cms365-row-actions">
+                        <form method="post" action="<?= $this->e(self::url(self::PAGE_SETTINGS)) ?>">
+                            <input type="hidden" name="csrf_token" value="<?= $this->e($downloadToken) ?>">
+                            <input type="hidden" name="cms365_action" value="privacy_download">
+                            <input type="hidden" name="file" value="<?= $this->e($file['name']) ?>">
+                            <button type="submit" class="btn btn-sm btn-secondary" title="Herunterladen"><i class="ti ti-download" aria-hidden="true"></i><span class="visually-hidden">Herunterladen</span></button>
+                        </form>
+                        <form method="post" action="<?= $this->e(self::url(self::PAGE_SETTINGS)) ?>" data-cms-confirm="Auskunftsdatei endgültig löschen?">
+                            <input type="hidden" name="csrf_token" value="<?= $this->e($deleteToken) ?>">
+                            <input type="hidden" name="cms365_action" value="privacy_delete">
+                            <input type="hidden" name="file" value="<?= $this->e($file['name']) ?>">
+                            <button type="submit" class="btn btn-sm btn-danger" title="Löschen"><i class="ti ti-trash" aria-hidden="true"></i><span class="visually-hidden">Löschen</span></button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+    <?php endif; ?>
+</section>

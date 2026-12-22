@@ -81,8 +81,7 @@ final class CMS_365NET_Experts_And_Companie_Transfer
             foreach ($rows as $row) {
                 $line = [];
                 foreach (array_keys($map) as $column) {
-                    $value = $column === 'city' ? ($row->location_city ?? $row->city ?? '') : ($row->{$column} ?? '');
-                    $line[] = (string) $value;
+                    $line[] = self::exportValue($row, $column);
                 }
                 $this->writeRow($out, $line);
             }
@@ -91,6 +90,12 @@ final class CMS_365NET_Experts_And_Companie_Transfer
 
         fclose($out);
         exit;
+    }
+
+    /** Zellwert einer Spalte (Export; beim Import Vergleichswert für unveränderte Zellen). */
+    private static function exportValue(object $row, string $column): string
+    {
+        return (string) ($column === 'city' ? ($row->location_city ?? $row->city ?? '') : ($row->{$column} ?? ''));
     }
 
     /** Leere Vorlage (Kopfzeile + Beispielzeile). */
@@ -150,21 +155,32 @@ final class CMS_365NET_Experts_And_Companie_Transfer
 
     /**
      * @param array<string, mixed> $file Eintrag aus $_FILES
-     * @return array{ok:bool,created:int,updated:int,skipped:int,errors:list<string>}
+     * @return array{ok:bool,created:int,updated:int,unchanged:int,skipped:int,errors:list<string>}
      */
     public function import(string $entity, array $file, bool $updateExisting): array
     {
-        $entity = $entity === 'companies' ? 'companies' : 'experts';
-        $result = ['ok' => false, 'created' => 0, 'updated' => 0, 'skipped' => 0, 'errors' => []];
-
         $error = $this->validateUpload($file);
         if ($error !== null) {
-            $result['errors'][] = $error;
-            return $result;
+            return ['ok' => false, 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'errors' => [$error]];
         }
 
         $content = (string) file_get_contents((string) $file['tmp_name'], false, null, 0, self::MAX_BYTES + 1);
-        $rows = self::parseCsvString($content);
+
+        return $this->importRows($entity, self::parseCsvString($content), $updateExisting);
+    }
+
+    /**
+     * Zeilen übernehmen. Bei vorhandenen Einträgen ändern sich nur Zellen, die in der Datei stehen, nicht leer sind und
+     * vom gespeicherten Wert abweichen; alles andere (auch der formatierte Editor-Inhalt) bleibt unberührt.
+     *
+     * @param list<array<string, string>> $rows
+     * @return array{ok:bool,created:int,updated:int,unchanged:int,skipped:int,errors:list<string>}
+     */
+    public function importRows(string $entity, array $rows, bool $updateExisting): array
+    {
+        $entity = $entity === 'companies' ? 'companies' : 'experts';
+        $result = ['ok' => false, 'created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => 0, 'errors' => []];
+
         if ($rows === []) {
             $result['errors'][] = 'Die Datei enthält keine Datenzeilen.';
             return $result;
@@ -194,39 +210,60 @@ final class CMS_365NET_Experts_And_Companie_Transfer
 
         foreach ($rows as $index => $row) {
             $line = $index + 2;
+            $id = (int) ($row['id'] ?? 0);
+            $isUpdate = $id > 0 && isset($existing[$id]);
+            $current = $isUpdate ? ($entity === 'companies' ? $db->getCompanyById($id) : $db->getExpertById($id)) : null;
             $values = [];
             foreach ($map as $column => $field) {
-                if (array_key_exists($column, $row) && !in_array($column, self::IGNORED_ON_IMPORT, true)) {
-                    $values[$field] = self::unprotectCell((string) $row[$column]);
+                if (!array_key_exists($column, $row) || in_array($column, self::IGNORED_ON_IMPORT, true)) {
+                    continue;
                 }
+                $value = self::unprotectCell((string) $row[$column]);
+                if ($isUpdate && ($value === '' || ($current !== null && self::sameCell($value, self::exportValue($current, $column))))) {
+                    continue;
+                }
+                $values[$field] = $value;
             }
             foreach (self::BOOLEAN_FIELDS as $field) {
                 if (array_key_exists($field, $values)) {
                     $values[$field] = in_array(strtolower(trim((string) $values[$field])), ['1', 'ja', 'yes', 'true', 'x', 'wahr'], true) ? 1 : 0;
                 }
             }
-            if (array_key_exists('status', $values)) {
-                $status = strtolower(trim((string) $values['status']));
-                $values['status'] = in_array($status, ['inactive', 'inaktiv', '0', 'nein'], true) ? 'inactive' : 'active';
+            if (array_key_exists('status', $values) || !$isUpdate) {
+                $given = (string) ($values['status'] ?? '');
+                $status = self::normalizeStatus($given);
+                if ($status === null && $isUpdate) {
+                    unset($values['status']);
+                } else {
+                    // Leerer oder unbekannter Status veröffentlicht keinen neuen Eintrag.
+                    $values['status'] = $status ?? 'inactive';
+                }
+                if ($status === null && $given !== '') {
+                    self::addError($result, 'Zeile ' . $line . ': unbekannter Status „' . $given . '“ – ' . ($isUpdate ? 'bisheriger Status bleibt.' : 'Eintrag ist ausgeblendet (inaktiv).'));
+                }
+            }
+            if ($isUpdate && $values === []) {
+                $result['unchanged']++;
+                continue;
             }
 
-            $id = (int) ($row['id'] ?? 0);
-            $isUpdate = $id > 0 && isset($existing[$id]);
+            $ignored = [];
             try {
                 if ($isUpdate) {
-                    $current = $entity === 'companies' ? $db->getCompanyById($id) : $db->getExpertById($id);
-                    $payload = array_merge($this->currentPayload($entity, $current), $values, ['id' => $id]);
-                    if (array_key_exists('biography', $values)) {
-                        $payload['biography_json'] = '';
-                    }
-                    if (array_key_exists('description', $values)) {
-                        $payload['description_json'] = '';
-                    }
+                    $payload = array_merge($this->currentPayload($current), $values, ['id' => $id]);
+                    // Geänderter Klartext ersetzt den formatierten Editor-Inhalt.
+                    $payload[$entity === 'companies' ? 'description_json' : 'biography_json'] = '';
+                    $fields = array_keys($values);
+                    $saved = $entity === 'companies' ? $db->saveCompany($payload, $fields) : $db->saveExpert($payload, $fields);
+                    $ignored = $saved !== false ? $db->ignoredFields() : [];
                 } else {
-                    $payload = $values + ['id' => 0, 'status' => 'active'];
+                    $payload = ['id' => 0] + $values;
+                    $textField = $entity === 'companies' ? 'description' : 'biography';
+                    if (trim((string) ($payload[$textField] ?? '')) === '') {
+                        $payload[$textField] = $db->generatedText($entity, $payload);
+                    }
+                    $saved = $entity === 'companies' ? $db->saveCompany($payload) : $db->saveExpert($payload);
                 }
-
-                $saved = $entity === 'companies' ? $db->saveCompany($payload) : $db->saveExpert($payload);
             } catch (\Throwable $e) {
                 error_log('CMS 365NET Experts & Companies [import]: ' . $e->getMessage());
                 $saved = false;
@@ -234,17 +271,46 @@ final class CMS_365NET_Experts_And_Companie_Transfer
 
             if ($saved === false) {
                 $result['skipped']++;
-                if (count($result['errors']) < 50) {
-                    $result['errors'][] = 'Zeile ' . $line . ': nicht übernommen (' . ($entity === 'companies' ? 'Name fehlt oder ungültig' : 'Vor- oder Nachname fehlt') . ').';
-                }
+                self::addError($result, 'Zeile ' . $line . ': nicht übernommen (' . ($entity === 'companies' ? 'Name fehlt oder ungültig' : 'Vor- oder Nachname fehlt') . ').');
                 continue;
+            }
+            if ($ignored !== []) {
+                self::addError($result, 'Zeile ' . $line . ': ungültiger Wert in ' . strtoupper(implode(', ', $ignored)) . ' – bisheriger Wert bleibt.');
             }
             $isUpdate ? $result['updated']++ : $result['created']++;
         }
 
-        $result['ok'] = ($result['created'] + $result['updated']) > 0;
+        $result['ok'] = ($result['created'] + $result['updated'] + $result['unchanged']) > 0;
 
         return $result;
+    }
+
+    /** @param array{errors:list<string>} $result */
+    private static function addError(array &$result, string $message): void
+    {
+        if (count($result['errors']) < 50) {
+            $result['errors'][] = $message;
+        }
+    }
+
+    /** Zelle unverändert gegenüber dem Export? Leerraum/Zeilenumbrüche zählen nicht (Tabellenprogramme ändern sie). */
+    private static function sameCell(string $imported, string $stored): bool
+    {
+        $normalize = static fn (string $value): string => trim((string) preg_replace('/\s+/u', ' ', $value));
+
+        return $normalize($imported) === $normalize($stored);
+    }
+
+    /** Status aus der CSV; null = leer oder unbekannt. */
+    private static function normalizeStatus(string $value): ?string
+    {
+        $value = function_exists('mb_strtolower') ? mb_strtolower(trim($value), 'UTF-8') : strtolower(trim($value));
+
+        return match (true) {
+            in_array($value, ['active', 'aktiv', '1', 'ja', 'yes', 'true', 'wahr', 'x', 'published', 'veröffentlicht'], true) => 'active',
+            in_array($value, ['inactive', 'inaktiv', '0', 'nein', 'no', 'false', 'falsch', 'draft', 'entwurf'], true) => 'inactive',
+            default => null,
+        };
     }
 
     /** @param array<string, mixed> $file */
@@ -277,7 +343,7 @@ final class CMS_365NET_Experts_And_Companie_Transfer
     }
 
     /** @param object|null $row @return array<string, mixed> Bisherige Werte im Payload-Format (Aktualisieren) */
-    private function currentPayload(string $entity, ?object $row): array
+    private function currentPayload(?object $row): array
     {
         if ($row === null) {
             return [];

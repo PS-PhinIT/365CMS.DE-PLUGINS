@@ -348,16 +348,23 @@ final class CMS_Projects_Repository
         return $updated ? $id : false;
     }
 
-    public function updateTaskPosition(int $id, int $boardId, string $columnKey, int $sortOrder): bool
+    /**
+     * Verschobenes Ticket und die neue Reihenfolge der betroffenen Spalten in einer Transaktion speichern.
+     * updated_at ändert sich nur beim verschobenen Ticket, sonst wären alle Nachbarn „zuletzt geändert“.
+     *
+     * @param array<int,int> $sortOrders Ticket-ID => neue Position (nur geänderte Tickets der Spalten)
+     */
+    public function moveTask(int $id, int $boardId, string $columnKey, int $sortOrder, array $sortOrders = []): bool
     {
-        $updated = $this->db->update($this->tasksTable, [
-            'board_id' => $boardId,
-            'column_key' => $columnKey,
-            'sort_order' => max(0, $sortOrder),
-            'updated_at' => date('Y-m-d H:i:s'),
-        ], ['id' => $id]);
+        $statements = [[
+            "UPDATE `{$this->tasksTableFull}` SET board_id = ?, column_key = ?, sort_order = ?, updated_at = ? WHERE id = ?",
+            [$boardId, $columnKey, max(0, $sortOrder), date('Y-m-d H:i:s'), $id],
+        ]];
+        foreach ($sortOrders as $taskId => $position) {
+            $statements[] = ["UPDATE `{$this->tasksTableFull}` SET sort_order = ? WHERE id = ?", [max(0, (int) $position), (int) $taskId]];
+        }
 
-        return $updated !== false;
+        return $this->runInTransaction($statements);
     }
 
     public function deleteTask(int $id): bool
@@ -385,7 +392,10 @@ final class CMS_Projects_Repository
         return (int) ($this->db->get_var("SELECT COUNT(*) FROM `{$this->tasksTableFull}`") ?? 0);
     }
 
-    public function getProjectEntityCounts(array $projectIds): array
+    /**
+     * Anzahl Boards/Widgets/Tickets je Projekt. Für public/member zählt nur, was das Dashboard dort auch zeigt.
+     */
+    public function getProjectEntityCounts(array $projectIds, string $scope = 'admin'): array
     {
         $projectIds = array_values(array_unique(array_filter(array_map(static fn (mixed $value): int => (int) $value, $projectIds), static fn (int $value): bool => $value > 0)));
         if ($projectIds === []) {
@@ -393,58 +403,40 @@ final class CMS_Projects_Repository
         }
 
         $inPlaceholders = implode(', ', array_fill(0, count($projectIds), '?'));
-        $counts = [];
+        $boardWhere = match ($scope) {
+            'public' => ' AND b.is_active = 1 AND b.is_public = 1',
+            'member' => ' AND b.is_active = 1',
+            default => '',
+        };
+        $widgetWhere = match ($scope) {
+            'public' => " AND is_active = 1 AND scope IN ('public', 'both')",
+            'member' => " AND is_active = 1 AND scope IN ('member', 'both')",
+            default => '',
+        };
+        $taskWhere = match ($scope) {
+            'public' => ' AND t.is_active = 1 AND t.is_public = 1',
+            'member' => ' AND t.is_active = 1',
+            default => '',
+        };
+        $taskJoin = $boardWhere !== ''
+            ? " INNER JOIN `{$this->boardsTableFull}` b ON b.id = t.board_id AND b.project_id = t.project_id" . $boardWhere
+            : '';
 
-        foreach ($projectIds as $projectId) {
-            $counts[$projectId] = [
-                'board_count' => 0,
-                'widget_count' => 0,
-                'task_count' => 0,
-            ];
-        }
-
-        $boardRows = $this->db->get_results(
-            "SELECT project_id, COUNT(*) AS aggregate_count
-             FROM `{$this->boardsTableFull}`
-             WHERE project_id IN ({$inPlaceholders})
-             GROUP BY project_id",
-            $projectIds
-        ) ?: [];
-
-        foreach ($boardRows as $row) {
-            $projectId = (int) ($row->project_id ?? 0);
-            if ($projectId > 0 && isset($counts[$projectId])) {
-                $counts[$projectId]['board_count'] = (int) ($row->aggregate_count ?? 0);
-            }
-        }
-
-        $widgetRows = $this->db->get_results(
-            "SELECT project_id, COUNT(*) AS aggregate_count
-             FROM `{$this->widgetsTableFull}`
-             WHERE project_id IN ({$inPlaceholders})
-             GROUP BY project_id",
-            $projectIds
-        ) ?: [];
-
-        foreach ($widgetRows as $row) {
-            $projectId = (int) ($row->project_id ?? 0);
-            if ($projectId > 0 && isset($counts[$projectId])) {
-                $counts[$projectId]['widget_count'] = (int) ($row->aggregate_count ?? 0);
-            }
-        }
-
-        $taskRows = $this->db->get_results(
-            "SELECT project_id, COUNT(*) AS aggregate_count
-             FROM `{$this->tasksTableFull}`
-             WHERE project_id IN ({$inPlaceholders})
-             GROUP BY project_id",
-            $projectIds
-        ) ?: [];
-
-        foreach ($taskRows as $row) {
-            $projectId = (int) ($row->project_id ?? 0);
-            if ($projectId > 0 && isset($counts[$projectId])) {
-                $counts[$projectId]['task_count'] = (int) ($row->aggregate_count ?? 0);
+        $counts = array_fill_keys($projectIds, ['board_count' => 0, 'widget_count' => 0, 'task_count' => 0]);
+        $queries = [
+            'board_count' => "SELECT b.project_id, COUNT(*) AS aggregate_count FROM `{$this->boardsTableFull}` b
+                WHERE b.project_id IN ({$inPlaceholders}){$boardWhere} GROUP BY b.project_id",
+            'widget_count' => "SELECT project_id, COUNT(*) AS aggregate_count FROM `{$this->widgetsTableFull}`
+                WHERE project_id IN ({$inPlaceholders}){$widgetWhere} GROUP BY project_id",
+            'task_count' => "SELECT t.project_id, COUNT(*) AS aggregate_count FROM `{$this->tasksTableFull}` t{$taskJoin}
+                WHERE t.project_id IN ({$inPlaceholders}){$taskWhere} GROUP BY t.project_id",
+        ];
+        foreach ($queries as $field => $sql) {
+            foreach ($this->db->get_results($sql, $projectIds) ?: [] as $row) {
+                $projectId = (int) ($row->project_id ?? 0);
+                if (isset($counts[$projectId])) {
+                    $counts[$projectId][$field] = (int) ($row->aggregate_count ?? 0);
+                }
             }
         }
 
@@ -460,8 +452,8 @@ final class CMS_Projects_Repository
                 (SELECT COUNT(*) FROM `{$this->widgetsTableFull}`) AS widgets,
                 (SELECT COUNT(*) FROM `{$this->tasksTableFull}`) AS tasks,
                 (SELECT COUNT(*) FROM `{$this->projectsTableFull}` WHERE status = ?) AS active_projects,
-                (SELECT COUNT(*) FROM `{$this->projectsTableFull}` WHERE visibility = ?) AS public_projects",
-            ['active', 'public']
+                (SELECT COUNT(*) FROM `{$this->projectsTableFull}` WHERE visibility = ? AND status = ?) AS public_projects",
+            ['active', 'public', 'active']
         );
 
         if (!$row) {
@@ -511,9 +503,9 @@ final class CMS_Projects_Repository
     }
 
     /**
-     * Mehrere Löschungen atomar ausführen.
+     * Mehrere Anweisungen atomar ausführen.
      *
-     * @param list<array{0:string,1:list<int>}> $statements
+     * @param list<array{0:string,1:list<int|string>}> $statements
      */
     private function runInTransaction(array $statements): bool
     {
@@ -622,7 +614,7 @@ final class CMS_Projects_Repository
     {
         $limit = max(1, min(50, $limit));
         $rows = $this->db->get_results(
-            "SELECT t.id, t.project_id, t.title, t.priority, t.due_date, t.column_key, t.updated_at, p.name AS project_name
+            "SELECT t.id, t.project_id, t.title, t.priority, t.due_date, t.column_key, t.updated_at, p.name AS project_name, p.status AS project_status
              FROM `{$this->tasksTableFull}` t
              INNER JOIN `{$this->projectsTableFull}` p ON p.id = t.project_id
              WHERE t.is_active = 1
@@ -633,10 +625,20 @@ final class CMS_Projects_Repository
         return array_map(static fn (object $row): array => (array) $row, $rows);
     }
 
-    public function countOverdueTasks(): int
+    /**
+     * Überfällige Tickets laufender Projekte; Tickets in einer „Erledigt“-Spalte zählen nicht mehr.
+     *
+     * @param list<string> $doneColumnKeys
+     */
+    public function countOverdueTasks(array $doneColumnKeys = []): int
     {
+        $doneSql = $doneColumnKeys !== [] ? ' AND t.column_key NOT IN (' . implode(', ', array_fill(0, count($doneColumnKeys), '?')) . ')' : '';
+
         return (int) ($this->db->get_var(
-            "SELECT COUNT(*) FROM `{$this->tasksTableFull}` WHERE is_active = 1 AND due_date IS NOT NULL AND due_date < CURDATE()"
+            "SELECT COUNT(*) FROM `{$this->tasksTableFull}` t
+             INNER JOIN `{$this->projectsTableFull}` p ON p.id = t.project_id
+             WHERE t.is_active = 1 AND t.due_date IS NOT NULL AND t.due_date < CURDATE() AND p.status IN ('active', 'paused'){$doneSql}",
+            $doneColumnKeys
         ) ?? 0);
     }
 

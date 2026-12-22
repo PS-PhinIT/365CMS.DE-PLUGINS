@@ -17,9 +17,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-$isEdit = $speaker !== null;
+$isEdit = $speaker !== null && !empty($speaker->id);
+// Vorgaben nur für neue Speaker: Bei bestehenden würde ein leeres Feld sonst beim Speichern ungefragt gefüllt.
+$value = static fn (string $field, string $default): string => $speaker === null ? $default : (string) ($speaker->{$field} ?? '');
 $actions = $this->button('Zurück zur Liste', self::url(self::PAGE_SPEAKERS), 'ti-arrow-left');
-if ($isEdit && (string) ($speaker->status ?? '') === 'published') {
+if ($isEdit && empty($speaker->unsaved) && (string) ($speaker->status ?? '') === 'published') {
     $actions .= $this->button('Öffentlich ansehen', '/speakers/' . rawurlencode((string) ($speaker->slug ?? '')), 'ti-eye', 'btn-secondary', true);
 }
 
@@ -73,8 +75,8 @@ $this->flash();
         <?= $this->multiSelect('categories', 'Kategorien', (string) ($speaker->categories ?? ''), $taxonomies['speaker_categories'] ?? []) ?>
         <?= $this->multiSelect('tags', 'Tags', (string) ($speaker->tags ?? ''), $taxonomies['speaker_tags'] ?? [], 8) ?>
         <?= $this->field('specializations', 'Spezialisierungen', $speaker->specializations ?? '') ?>
-        <?= $this->field('languages', 'Sprachen', $speaker->languages ?? 'Deutsch, Englisch') ?>
-        <?= $this->field('speaking_formats', 'Formate', $speaker->speaking_formats ?? 'Keynote, Session, Workshop') ?>
+        <?= $this->field('languages', 'Sprachen', $value('languages', 'Deutsch, Englisch')) ?>
+        <?= $this->field('speaking_formats', 'Formate', $value('speaking_formats', 'Keynote, Session, Workshop')) ?>
     </div></section>
 
     <section class="admin-card cms365-section"><h3>6. Preisklasse &amp; Verfügbarkeit</h3><div class="cms365-form-grid">

@@ -22,6 +22,7 @@ final class CMS_Projects_Admin
     private const CSRF_ACTION = 'cms_projects_admin';
     private const EXPORT_ACTION = 'cms_projects_export';
     private const NOTICE_KEY = 'cms_projects_admin_notice';
+    private const FORM_KEY = 'cms_projects_admin_form';
 
     /** @var array<string,array{label:string,icon:string}> */
     private const PAGES = [
@@ -135,7 +136,7 @@ final class CMS_Projects_Admin
         $activity = [];
         foreach ($this->service->getRecentTasks(8) as $task) {
             $due = (string) ($task['due_date'] ?? '');
-            $isOverdue = $due !== '' && $due < date('Y-m-d');
+            $isOverdue = !empty($task['is_overdue']);
             $activity[] = [
                 'title' => (string) $task['title'],
                 'url' => self::pageUrl('cms-projects-projects', ['project_id' => (int) $task['project_id'], 'tab' => 'tasks', 'task_id' => (int) $task['id']]),
@@ -307,6 +308,10 @@ final class CMS_Projects_Admin
 
         $success = !empty($result['success']);
         $this->storeNotice($success, (string) ($result['message'] ?? ''));
+        if (!$success && str_starts_with($action, 'save_') && $action !== 'save_settings' && session_status() === PHP_SESSION_ACTIVE) {
+            // Eingaben einmalig merken, damit nach der Weiterleitung nichts neu getippt werden muss.
+            $_SESSION[self::FORM_KEY] = ['action' => $action, 'project_id' => $projectId, 'values' => array_filter($_POST, 'is_string')];
+        }
         if ($success && in_array($action, ['save_project', 'delete_project'], true)) {
             $this->invalidateSitemaps();
         }
@@ -323,8 +328,9 @@ final class CMS_Projects_Admin
         }
 
         $query = ['project_id' => $projectId, 'tab' => $tab];
-        if (!$success && $action === 'save_task' && (int) ($_POST['task_id'] ?? 0) > 0) {
-            $query['task_id'] = (int) $_POST['task_id'];
+        $idField = ['save_board' => 'board_id', 'save_widget' => 'widget_id', 'save_task' => 'task_id'][$action] ?? '';
+        if (!$success && $idField !== '' && (int) ($_POST[$idField] ?? 0) > 0) {
+            $query[$idField] = (int) $_POST[$idField];
         }
         $this->redirect('cms-projects-projects', $query);
     }
@@ -351,6 +357,26 @@ final class CMS_Projects_Admin
         return $this->service->installedDbVersion() === CMS_Projects_Service::DB_VERSION
             ? ['success' => true, 'message' => 'Tabellen geprüft und aktualisiert.']
             : ['success' => false, 'message' => 'Die Tabellen konnten nicht aktualisiert werden (siehe Fehlerprotokoll).'];
+    }
+
+    /**
+     * Eingaben eines abgelehnten Formulars (einmalig), nur wenn Aktion, Projekt und Datensatz passen.
+     *
+     * @return array<string,string>
+     */
+    public static function takeFormInput(string $action, int $projectId, string $idField = '', int $entityId = 0): array
+    {
+        $form = $_SESSION[self::FORM_KEY] ?? null;
+        if (!is_array($form) || ($form['action'] ?? '') !== $action) {
+            return [];
+        }
+        unset($_SESSION[self::FORM_KEY]);
+        $values = is_array($form['values'] ?? null) ? $form['values'] : [];
+        if ((int) ($form['project_id'] ?? 0) !== $projectId || ($idField !== '' && (int) ($values[$idField] ?? 0) !== $entityId)) {
+            return [];
+        }
+
+        return $values;
     }
 
     /**

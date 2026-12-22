@@ -15,6 +15,8 @@ final class CMS_Beratung_Storage
 {
     /** Explizite Spaltenlisten (keine Wildcard-Selects). */
     private const LANDINGPAGE_COLUMNS = 'id, tenant_id, internal_title, public_title, slug, meta_title, meta_description, focus_keyword, status, template, max_content_width, custom_design_enabled, use_global_settings, use_global_design, show_header, show_footer, show_breadcrumb, show_toc, show_anchor_nav, noindex, nofollow, canonical_url, custom_css_class, hero_json, contact_json, seo_json, design_json, sections_json, tracking_enabled, created_by, updated_by, created_at, updated_at';
+    /** Übersichten brauchen nur hero_json (Standalone-Link), nicht die großen Bereichs-/Design-/SEO-Spalten. */
+    private const LANDINGPAGE_LIST_COLUMNS = 'id, internal_title, public_title, slug, status, template, hero_json, created_by, created_at, updated_at';
     private const SUBMISSION_COLUMNS = 's.id, s.landingpage_id, s.tenant_id, s.sender_name, s.sender_email, s.phone, s.company, s.topic, s.desired_service, s.message, s.internal_note, s.consent, s.copy_to_sender, s.payload_json, s.ip_address, s.user_agent, s.status, s.is_spam, s.created_at';
     private const PRESET_COLUMNS = 'id, tenant_id, name, slug, description, design_json, is_system, created_at, updated_at';
 
@@ -36,16 +38,21 @@ final class CMS_Beratung_Storage
         }
     }
 
-    /** @return array<int,array<string,mixed>> */
-    public function all_landingpages(): array
+    /** @return array<int,array<string,mixed>> Kopfdaten für Listen und Auswahlfelder ($limit 0 = alle) */
+    public function all_landingpages(int $limit = 0): array
     {
         if ($this->pdo === null) {
             return [];
         }
 
-        $stmt = $this->pdo->prepare('SELECT ' . self::LANDINGPAGE_COLUMNS . " FROM {$this->prefix}beratung_landingpages ORDER BY updated_at DESC, id DESC");
+        $stmt = $this->pdo->prepare('SELECT ' . self::LANDINGPAGE_LIST_COLUMNS . " FROM {$this->prefix}beratung_landingpages ORDER BY updated_at DESC, id DESC" . ($limit > 0 ? ' LIMIT ' . $limit : ''));
         $stmt->execute();
-        return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+
+        return array_map(static function (array $row): array {
+            $hero = json_decode((string) ($row['hero_json'] ?? ''), true);
+            $row['hero'] = is_array($hero) ? $hero : [];
+            return $row;
+        }, $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: []);
     }
 
     public function get_landingpage(int $id): ?array
@@ -87,6 +94,7 @@ final class CMS_Beratung_Storage
 
         CMS_Beratung_Installer::ensure_for_admin_save();
         $id = (int) ($data['id'] ?? 0);
+        $data = $this->with_stored_seo($data, $id);
         $payload = CMS_Beratung_Import_Export::sanitize_landingpage_payload($data);
         if ($payload['slug'] === '') {
             $payload['slug'] = CMS_Beratung_Settings::slug($payload['public_title'] ?: $payload['internal_title'], 'beratung');
@@ -150,6 +158,30 @@ final class CMS_Beratung_Storage
         return $newId;
     }
 
+    /**
+     * Der Editor hat keine Felder für Open Graph, Schema und Tracking. Fehlen sie in den Eingaben, bleiben die
+     * gespeicherten Werte (z. B. aus einem Import) erhalten, statt auf Standardwerte zurückzufallen.
+     *
+     * @param array<string,mixed> $data
+     * @return array<string,mixed>
+     */
+    public function with_stored_seo(array $data, int $id): array
+    {
+        $hasSeo = array_key_exists('seo', $data) || array_key_exists('seo_json', $data);
+        if ($hasSeo && array_key_exists('tracking_enabled', $data)) {
+            return $data;
+        }
+        $stored = $this->get_landingpage($id);
+        if (!$hasSeo && $stored !== null) {
+            $data['seo'] = $stored['seo'];
+        }
+        if (!array_key_exists('tracking_enabled', $data) && $stored !== null) {
+            $data['tracking_enabled'] = $stored['tracking_enabled'];
+        }
+
+        return $data;
+    }
+
     public function update_status(int $id, string $status): bool
     {
         if ($this->pdo === null || !array_key_exists($status, CMS_Beratung_Settings::statuses())) {
@@ -172,6 +204,11 @@ final class CMS_Beratung_Storage
         $page['public_title'] = (string) $page['public_title'] . ' Kopie';
         $page['slug'] = (string) $page['slug'] . '-kopie';
         $page['status'] = 'draft';
+        // Der Standalone-Slug ist eindeutig; die Kopie bekommt keinen, sonst scheitert das Speichern.
+        if (is_array($page['hero'] ?? null)) {
+            $page['hero']['standalone_header_enabled'] = false;
+            $page['hero']['standalone_header_slug'] = '';
+        }
         return $this->save_landingpage($page);
     }
 
@@ -272,25 +309,28 @@ final class CMS_Beratung_Storage
             'intro' => CMS_Beratung_Settings::text((string) ($data['intro'] ?? '')),
             'anchor_id' => CMS_Beratung_Settings::slug((string) ($data['anchor_id'] ?? 'faq'), 'faq'),
             'allow_multiple' => !empty($data['allow_multiple']),
-            'open_behavior' => in_array((string) ($data['open_behavior'] ?? 'first'), ['none', 'first', 'custom'], true) ? (string) $data['open_behavior'] : 'first',
-            'icon_style' => in_array((string) ($data['icon_style'] ?? 'plus'), ['plus', 'chevron', 'question'], true) ? (string) $data['icon_style'] : 'plus',
+            'open_behavior' => in_array((string) ($data['open_behavior'] ?? ''), ['none', 'first', 'custom'], true) ? (string) $data['open_behavior'] : 'first',
+            'icon_style' => in_array((string) ($data['icon_style'] ?? ''), ['plus', 'chevron', 'question'], true) ? (string) $data['icon_style'] : 'plus',
             'schema_enabled' => !empty($data['schema_enabled']),
-            'items' => self::sanitize_m365_faq_items($this->faq_items_from_post($data)),
+            'items' => self::sanitize_m365_faq_items(is_array($data['items'] ?? null) ? $data['items'] : $this->faq_items_from_post($data)),
         ];
+
+        // Lieber abbrechen als bei einem Kodierfehler alle Fragen durch [] zu ersetzen.
+        $itemsJson = json_encode($config['items'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 
         foreach (['enabled', 'eyebrow', 'title', 'intro', 'anchor_id', 'allow_multiple', 'open_behavior', 'icon_style', 'schema_enabled'] as $key) {
             $value = in_array($key, ['enabled', 'allow_multiple', 'schema_enabled'], true) ? (!empty($config[$key]) ? '1' : '0') : (string) $config[$key];
             $this->save_setting('m365_faq_' . $key, $value);
         }
-        $this->save_setting('m365_faq_items_json', json_encode($config['items'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]');
+        $this->save_setting('m365_faq_items_json', $itemsJson);
     }
 
-    public function seed_m365_faqs_if_missing(): void
+    public function seed_m365_faqs_if_missing(bool $enabled = false): void
     {
         if ($this->pdo === null || $this->setting_value('m365_faq_items_json') !== null) {
             return;
         }
-        $this->save_m365_faq_config(self::default_m365_faq_config());
+        $this->save_m365_faq_config(array_merge(self::default_m365_faq_config(), ['enabled' => $enabled]));
     }
 
     /** @return array<string,mixed> */
@@ -344,8 +384,8 @@ final class CMS_Beratung_Storage
             }
             $clean[] = [
                 'enabled' => array_key_exists('enabled', $item) ? !empty($item['enabled']) : true,
-                'question' => substr($question, 0, 255),
-                'answer' => substr($answer, 0, 1800),
+                'question' => mb_substr($question, 0, 255),
+                'answer' => mb_substr($answer, 0, 1800),
                 'default_open' => !empty($item['default_open']),
                 'sort_order' => (int) ($item['sort_order'] ?? (($index + 1) * 10)),
             ];
@@ -377,17 +417,9 @@ final class CMS_Beratung_Storage
 
     private function setting_value(string $key): ?string
     {
-        if ($this->pdo === null) {
-            return null;
-        }
-        try {
-            $stmt = $this->pdo->prepare("SELECT setting_value FROM {$this->prefix}beratung_settings WHERE tenant_id IS NULL AND setting_key = ? LIMIT 1");
-            $stmt->execute([$key]);
-            $value = $stmt->fetchColumn();
-            return is_scalar($value) ? (string) $value : null;
-        } catch (\Throwable $e) {
-            return null;
-        }
+        // Aus dem Request-Cache aller Einstellungen (bisher zehn Einzelabfragen je Aufruf). Ein fehlender
+        // Schlüssel ist null: fetchColumn() lieferte dafür false und damit fälschlich ''.
+        return CMS_Beratung_Settings::stored($key);
     }
 
     private function save_setting(string $key, string $value): void
@@ -407,6 +439,8 @@ final class CMS_Beratung_Storage
             $stmt->execute([$key, $value]);
         } catch (\Throwable $e) {
             error_log('CMS Beratung FAQ setting save failed: ' . $e->getMessage());
+        } finally {
+            CMS_Beratung_Settings::forget_cache();
         }
     }
 
@@ -786,9 +820,17 @@ final class CMS_Beratung_Storage
         $base = CMS_Beratung_Settings::slug($slug, 'beratung');
         $candidate = $base;
         $i = 2;
+        // Auch Standalone-Slugs anderer Seiten meiden: resolve_public_slug() bevorzugt den normalen Slug,
+        // die Standalone-Variante wäre sonst nicht mehr erreichbar.
+        $stmt = $this->pdo->prepare(
+            "SELECT id FROM {$this->prefix}beratung_landingpages
+             WHERE id <> ? AND (slug = ? OR (
+                 JSON_UNQUOTE(JSON_EXTRACT(hero_json, '$.standalone_header_slug')) = ?
+                 AND JSON_EXTRACT(hero_json, '$.standalone_header_enabled') IN (1, true, '1')
+             )) LIMIT 1"
+        );
         while (true) {
-            $stmt = $this->pdo->prepare("SELECT id FROM {$this->prefix}beratung_landingpages WHERE slug = ? AND id <> ? LIMIT 1");
-            $stmt->execute([$candidate, $ignoreId]);
+            $stmt->execute([$ignoreId, $candidate, $candidate]);
             if (!$stmt->fetch()) {
                 return $candidate;
             }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 4.2.0 - 2026-12-22
+
+Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Fix: Aufrufe und Klicks verändern das Bearbeitungsdatum einer Promo nicht mehr.
+- Fix: Nur Seiten mit einer sichtbaren Promo mit Anzeigelimit werden vom gemeinsamen Cache ausgenommen, alle anderen bleiben cachebar.
+- Fix: Beginn und Ende einer Laufzeit werden stündlich über den Core-Cron erkannt; abgelaufene Promos bleiben nicht im Browser-Cache.
+- Fix: Das Anzeigelimit wirkt auch bei Werten über 20, danach rückt die nächste Promo nach; das Cookie bleibt unter 4 KB.
+- Fix: Beim erneuten Aktivieren bleiben eigene Theme-Hook-Einstellungen erhalten und gelöschte Platzierungen gelöscht.
+- Fix: Interne Links, E-Mail- und Telefonlinks im Zusatztext bleiben erhalten.
+- Fix: Zu lange Eingaben werden mit klarer Meldung abgelehnt, das Promo-Formular behält die Eingaben; lange Slugs werden sauber gekürzt.
+- Fix: Keine Promos mehr im Mitgliederbereich und in der Feed-Einbettung.
+- Fix: Inaktive Platzierungen stehen nicht mehr in der Archivnavigation, interne Platzierungstexte nicht mehr auf der Website.
+- Verbessert: Bots, HEAD- und Prefetch-Aufrufe zählen nicht mehr in der Statistik.
+- Verbessert: Promo-Links tragen `nofollow sponsored`.
+- Speed: Der Klick-Webhook wird erst nach der Weiterleitung gesendet und bremst Besucher nicht mehr.
+- Doku: Hinweis zum Hook `home_content` korrigiert (nur wirksam, wenn das Theme ihn auslöst).
+- Fix: Öffentliche Seiten enthalten nur noch eine Hauptregion (`<main>` kommt vom Theme).
+
 ## 4.1.2 - 2026-12-13
 
 Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).

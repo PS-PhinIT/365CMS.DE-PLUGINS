@@ -3,7 +3,7 @@
  * Plugin Name: 365CMS | Events & Speaker
  * Plugin URI: https://365network.de/cms-365neteventsandspeaker
  * Description: Modulares Event- und Speaker-Verzeichnis für 365CMS mit Seed-Daten, Admin-CRUD und Public-Views.
- * Version: 4.1.2
+ * Version: 4.2.0
  * Author: 365 Network
  * Author URI: https://365network.de
  * Requires CMS: 4.0.0
@@ -22,7 +22,7 @@ if (!defined('ABSPATH')) {
 $pluginDirPath = str_replace('\\', '/', dirname(__FILE__));
 $pluginFolderName = basename($pluginDirPath);
 
-defined('CMS_365NET_EVENTS_VERSION') || define('CMS_365NET_EVENTS_VERSION', '4.1.2');
+defined('CMS_365NET_EVENTS_VERSION') || define('CMS_365NET_EVENTS_VERSION', '4.2.0');
 defined('CMS_365NET_EVENTS_PLUGIN_DIR') || define('CMS_365NET_EVENTS_PLUGIN_DIR', rtrim($pluginDirPath, '/') . '/');
 defined('CMS_365NET_EVENTS_PLUGIN_URL') || define('CMS_365NET_EVENTS_PLUGIN_URL', '/plugins/' . $pluginFolderName . '/');
 defined('CMS_365NET_EVENTS_TEXT_DOMAIN') || define('CMS_365NET_EVENTS_TEXT_DOMAIN', 'cms-365neteventsandspeaker');
@@ -82,6 +82,7 @@ if (!class_exists('CMS_365NET_Events', false)) {
                 'class-template-loader.php',
                 'class-admin.php',
                 'class-post-type.php',
+                'class-privacy.php',
                 'class-integrations.php',
             ] as $file) {
                 $candidate = $includesReal . DIRECTORY_SEPARATOR . $file;
@@ -112,7 +113,7 @@ if (!class_exists('CMS_365NET_Events', false)) {
                 return;
             }
 
-            foreach (['CMS_365NET_Events_Post_Type', 'CMS_365NET_Events_Admin', 'CMS_365NET_Events_Template_Loader', 'CMS_365NET_Events_Integrations'] as $class) {
+            foreach (['CMS_365NET_Events_Post_Type', 'CMS_365NET_Events_Admin', 'CMS_365NET_Events_Template_Loader', 'CMS_365NET_Events_Privacy', 'CMS_365NET_Events_Integrations'] as $class) {
                 if (class_exists($class, false)) {
                     $class::instance();
                 }
@@ -157,7 +158,7 @@ if (!class_exists('CMS_365NET_Events', false)) {
             $this->bootstrapComponents();
         }
 
-        /** Lebenszyklus „Aktivieren“: Tabellen, Indizes und Seeds idempotent anlegen. */
+        /** Lebenszyklus „Aktivieren“: Tabellen und Indizes idempotent anlegen; Seeds nur bei der Erstinstallation. */
         public function activate(): void
         {
             if (class_exists('CMS\\Database') && class_exists('CMS_365NET_Events_Database')) {
@@ -181,7 +182,7 @@ if (!class_exists('CMS_365NET_Events', false)) {
             }
         }
 
-        /** Lebenszyklus „Löschen“: eigene Tabellen und die alte Protokolldatei entfernen. */
+        /** Lebenszyklus „Löschen“: eigene Tabellen, DSGVO-Auskunftsdateien und die alte Protokolldatei entfernen. */
         public function uninstall(): void
         {
             if (class_exists('CMS\\Database') && class_exists('CMS_365NET_Events_Database')) {
@@ -190,6 +191,10 @@ if (!class_exists('CMS_365NET_Events', false)) {
                 } catch (Throwable $e) {
                     $this->log('uninstall', $e);
                 }
+            }
+
+            if (class_exists('CMS_365NET_Events_Privacy')) {
+                CMS_365NET_Events_Privacy::deleteAllExports();
             }
 
             $legacyLog = $this->pluginDir . 'logs/cms-365neteventsandspeaker.log';
@@ -295,15 +300,24 @@ if (!class_exists('CMS_365NET_Events', false)) {
                 || str_starts_with($path, '/event-speakers/');
         }
 
-        private function requestPath(): string
+        /** Angefragter Pfad ohne Sprachpräfix: /en/events liefert dieselben Seiten und braucht dieselben Assets. */
+        public function requestPath(): string
         {
             if ($this->requestPathCache !== null) {
                 return $this->requestPathCache;
             }
 
             $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-            $this->requestPathCache = '/' . trim($path, '/');
-            return $this->requestPathCache === '/' ? '/' : $this->requestPathCache;
+            $path = '/' . trim($path, '/');
+            if (class_exists('CMS\\Services\\ContentLocalizationService')) {
+                try {
+                    $context = CMS\Services\ContentLocalizationService::getInstance()->resolveRequestContext($path);
+                    $path = '/' . trim((string) ($context['base_uri'] ?? $path), '/');
+                } catch (Throwable) {
+                }
+            }
+
+            return $this->requestPathCache = $path;
         }
 
         /** Fehler in den Core-Log (Kanal „plugins“) statt in eine Datei im Web-Root des Plugins. */

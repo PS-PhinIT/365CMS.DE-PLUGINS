@@ -73,7 +73,7 @@ $speakerCardExcerpt = static function (object $speaker): string {
         : substr($text, 0, 180);
 };
 ?>
-<main class="cms-events-public cms-speakers-archive">
+<div class="cms-events-public cms-speakers-archive">
     <div class="cms-events-container">
         <section class="cms-events-hero cms-events-hero--compact<?= $speakersHeaderButtons !== [] ? ' cms-events-hero--has-actions' : '' ?><?= !$speakersHeaderHasTextContent ? ' cms-events-hero--no-text' : '' ?>">
             <?php if ($speakersHeaderTextEnabled): ?>
@@ -98,6 +98,9 @@ $speakerCardExcerpt = static function (object $speaker): string {
                 <?php if ($q !== ''): ?><a href="<?= htmlspecialchars($base . '/speakers', ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) ($settings['archive_reset_label'] ?? 'Zurücksetzen'), ENT_QUOTES, 'UTF-8') ?></a><?php endif; ?>
             </div>
         </form>
+        <?php if ($speakers === []): ?>
+            <div class="cms-events-empty">Es wurden keine Speaker gefunden.</div>
+        <?php endif; ?>
         <div class="cms-events-grid cms-speakers-grid">
             <?php foreach ($speakers as $speaker): ?>
                 <?php
@@ -114,9 +117,9 @@ $speakerCardExcerpt = static function (object $speaker): string {
                     <div class="cms-speaker-card__head">
                         <div class="cms-speaker-card__media">
                             <?php if (!empty($speaker->avatar_url)): ?>
-                                <img class="cms-speaker-photo cms-speaker-photo--card" src="<?= htmlspecialchars((string) $speaker->avatar_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($speaker->avatar_alt ?? $speaker->display_name ?? ''), ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
+                                <img class="cms-speaker-photo cms-speaker-photo--card" src="<?= htmlspecialchars((string) $speaker->avatar_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) (($speaker->avatar_alt ?? '') ?: ($speaker->display_name ?? '')), ENT_QUOTES, 'UTF-8') ?>" loading="lazy">
                             <?php else: ?>
-                                <span class="cms-speaker-avatar cms-speaker-avatar--card"><?= htmlspecialchars(strtoupper(substr((string) ($speaker->display_name ?? 'S'), 0, 1)), ENT_QUOTES, 'UTF-8') ?></span>
+                                <span class="cms-speaker-avatar cms-speaker-avatar--card"><?= htmlspecialchars(mb_strtoupper(mb_substr((string) (($speaker->display_name ?? '') ?: 'S'), 0, 1, 'UTF-8'), 'UTF-8'), ENT_QUOTES, 'UTF-8') ?></span>
                             <?php endif; ?>
                         </div>
                         <div class="cms-speaker-card__titleblock">
@@ -154,4 +157,4 @@ $speakerCardExcerpt = static function (object $speaker): string {
             </nav>
         <?php endif; ?>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

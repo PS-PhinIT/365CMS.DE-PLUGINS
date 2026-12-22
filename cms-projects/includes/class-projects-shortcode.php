@@ -32,9 +32,7 @@ final class CMS_Projects_Shortcode
     public function __construct(private readonly CMS_Projects_Service $service)
     {
         if (class_exists('CMS\\Hooks')) {
-            // Aktueller Core rendert Seiten/Beiträge über content_render; cms_content bleibt für ältere Themes.
             \CMS\Hooks::addFilter('content_render', [$this, 'processContent'], 20);
-            \CMS\Hooks::addFilter('cms_content', [$this, 'processContent'], 20);
         }
     }
 
@@ -178,6 +176,11 @@ final class CMS_Projects_Shortcode
         return $parsed;
     }
 
+    private function publicLang(): string
+    {
+        return function_exists('cms_plugin_public_language') ? (string) cms_plugin_public_language() : 'de';
+    }
+
     private function isLoggedIn(): bool
     {
         return class_exists('CMS\\Auth') && \CMS\Auth::isLoggedIn();
@@ -185,6 +188,7 @@ final class CMS_Projects_Shortcode
 
     private function renderBoard(array $board): void
     {
+        $lang = $this->publicLang();
         $payload = (array) ($board['payload_data'] ?? []);
         $groups = [];
         foreach (['columns', 'lanes', 'clusters', 'stages', 'milestones'] as $key) {
@@ -208,9 +212,9 @@ final class CMS_Projects_Shortcode
                 echo '<div class="cp-ticket-meta">';
                 echo '<span class="cp-badge">WIP ' . $wipCount . '/' . $wipLimit . '</span>';
                 if ($wipOverLimit) {
-                    echo '<span class="cp-badge">WIP limit exceeded</span>';
+                    echo '<span class="cp-badge">' . ($lang === 'en' ? 'WIP limit exceeded' : 'WIP-Limit überschritten') . '</span>';
                 } elseif ($wipReached) {
-                    echo '<span class="cp-badge">WIP limit reached</span>';
+                    echo '<span class="cp-badge">' . ($lang === 'en' ? 'WIP limit reached' : 'WIP-Limit erreicht') . '</span>';
                 }
                 echo '</div>';
             }
@@ -223,7 +227,7 @@ final class CMS_Projects_Shortcode
                 echo '<div class="cp-ticket-stack">';
                 foreach ((array) ($group['tasks'] ?? []) as $task) {
                     echo '<article class="cp-ticket-card">';
-                    echo '<div class="cp-ticket-card__head"><strong>' . htmlspecialchars((string) ($task['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span class="cp-badge">' . htmlspecialchars((string) ($task['priority_label'] ?? ''), ENT_QUOTES, 'UTF-8') . '</span></div>';
+                    echo '<div class="cp-ticket-card__head"><strong>' . htmlspecialchars((string) ($task['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span class="cp-badge">' . htmlspecialchars(CMS_Projects_Service::publicLabel('priority', (string) ($task['priority'] ?? ''), (string) ($task['priority_label'] ?? ''), $lang), ENT_QUOTES, 'UTF-8') . '</span></div>';
                     if (!empty($task['description'])) {
                         echo '<p>' . nl2br(htmlspecialchars((string) ($task['description'] ?? ''), ENT_QUOTES, 'UTF-8')) . '</p>';
                     }
@@ -247,11 +251,12 @@ final class CMS_Projects_Shortcode
 
     private function renderWidget(array $widget): void
     {
+        $lang = $this->publicLang();
         $payload = (array) ($widget['payload_data'] ?? []);
         $type = (string) ($widget['widget_type'] ?? 'text');
 
         echo '<article class="cp-widget-card">';
-        echo '<div class="cp-widget-card__head"><strong>' . htmlspecialchars((string) ($widget['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span>' . htmlspecialchars((string) ($widget['widget_label'] ?? 'Widget'), ENT_QUOTES, 'UTF-8') . '</span></div>';
+        echo '<div class="cp-widget-card__head"><strong>' . htmlspecialchars((string) ($widget['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span>' . htmlspecialchars(CMS_Projects_Service::publicLabel('widget', $type, (string) ($widget['widget_label'] ?? 'Widget'), $lang), ENT_QUOTES, 'UTF-8') . '</span></div>';
 
         if ($type === 'text') {
             echo '<p>' . nl2br(htmlspecialchars((string) ($widget['content'] ?? ''), ENT_QUOTES, 'UTF-8')) . '</p>';

@@ -17,7 +17,8 @@ final class CMS_Beratung_Installer
     {
         $previous = self::get_stored_version();
         self::create_tables();
-        self::seed_defaults();
+        // Bestehende Installationen zeigten die nie angelegten FAQs bisher nicht: dort nur als ausgeschalteten Vorschlag anlegen.
+        self::seed_defaults($previous === '0');
         if ($previous !== '0' && version_compare($previous, '4', '<')) {
             self::migrate_content_width_to_theme();
         }
@@ -87,6 +88,10 @@ final class CMS_Beratung_Installer
         if (self::$ensuring) {
             return;
         }
+        // DDL und Startwerte nur, wenn Schema-Stand oder Tabellen fehlen – bisher bei jedem Speichern.
+        if (self::get_stored_version() === CMS_BERATUNG_DB_VERSION && self::tables_exist()) {
+            return;
+        }
         self::$ensuring = true;
         try {
             self::create_tables();
@@ -94,6 +99,19 @@ final class CMS_Beratung_Installer
         } finally {
             self::$ensuring = false;
         }
+    }
+
+    private static function tables_exist(): bool
+    {
+        if (!class_exists('CMS\\Database')) {
+            return false;
+        }
+        $db = \CMS\Database::instance();
+        $prefix = self::prefix($db);
+        $stmt = $db->prepare('SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?, ?, ?, ?)');
+        $stmt->execute([$prefix . 'beratung_landingpages', $prefix . 'beratung_settings', $prefix . 'beratung_design_presets', $prefix . 'beratung_form_submissions']);
+
+        return (int) $stmt->fetchColumn() === 4;
     }
 
     private static function create_tables(): void
@@ -207,7 +225,7 @@ final class CMS_Beratung_Installer
         self::ensure_landingpage_columns($pdo, $prefix);
     }
 
-    private static function seed_defaults(): void
+    private static function seed_defaults(bool $freshInstall = false): void
     {
         if (!class_exists('CMS\\Database')) {
             return;
@@ -216,7 +234,7 @@ final class CMS_Beratung_Installer
         $settings = CMS_Beratung_Settings::defaults();
         CMS_Beratung_Settings::save_missing($settings);
         self::seed_presets();
-        CMS_Beratung_Storage::instance()->seed_m365_faqs_if_missing();
+        CMS_Beratung_Storage::instance()->seed_m365_faqs_if_missing($freshInstall);
     }
 
     private static function ensure_landingpage_columns(\PDO $pdo, string $prefix): void

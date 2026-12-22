@@ -62,6 +62,14 @@
     font-weight: 700;
     margin: 0 0 .5rem;
 }
+.booking-provider-avatar {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 50%;
+    margin: 0 auto 1rem;
+    display: block;
+}
 .booking-provider-description {
     color: var(--booking-text-sec);
     font-size: 1.05rem;
@@ -115,7 +123,7 @@
     align-items: flex-start;
     gap: .75rem;
 }
-.booking-service-card__header h3 {
+.booking-service-card__header h2 {
     font-size: 1.1rem;
     margin: 0;
     font-weight: 600;
@@ -191,7 +199,7 @@
     padding: 1.5rem;
     box-shadow: var(--booking-shadow);
 }
-.booking-info-card h2 { font-size: 1.25rem; margin: 0 0 .5rem; }
+.booking-info-card h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
 .booking-info-card p { color: var(--booking-text-sec); font-size: .9rem; margin: 0 0 1rem; }
 .booking-info-list {
     list-style: none;
@@ -225,7 +233,7 @@
 /* ================================================================== */
 
 .booking-step { margin-bottom: 1.5rem; }
-.booking-step h3 {
+.booking-step h2 {
     font-size: 1.05rem;
     font-weight: 600;
     margin: 0 0 1rem;

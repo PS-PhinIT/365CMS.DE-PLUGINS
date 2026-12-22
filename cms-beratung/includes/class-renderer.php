@@ -26,6 +26,11 @@ final class CMS_Beratung_Renderer
             }
             return !empty($section['enabled']) && trim((string) ($section['title'] ?? '')) !== '' && trim((string) ($section['anchor_id'] ?? $section['id'] ?? '')) !== '';
         }));
+        $hasFaqItems = array_filter(is_array($m365Faq['items'] ?? null) ? $m365Faq['items'] : [], static fn (mixed $item): bool => is_array($item) && !empty($item['enabled'])) !== [];
+        if (!$hasFaqItems) {
+            // Ohne sichtbare Fragen weder Bereich noch Sprungziel ausgeben.
+            $m365Faq['enabled'] = false;
+        }
         if (!empty($m365Faq['enabled'])) {
             $anchors[] = ['anchor_id' => (string) ($m365Faq['anchor_id'] ?? 'faq'), 'title' => (string) ($m365Faq['title'] ?? 'FAQ')];
         }
@@ -68,22 +73,6 @@ final class CMS_Beratung_Renderer
             'button_2_text' => (string) ($hero['partner_band_map_label'] ?? 'Copilotberater Deutschland Karte'),
             'button_2_target' => (string) ($hero['partner_band_map_url'] ?? 'https://copilotberater.de/copilotberater-deutschland-karte/'),
             'button_2_style' => 'ghost',
-        ]);
-        $insert('proof', 1, [
-            'id' => 'belegbare-grundlagen',
-            'anchor_id' => 'belegbare-grundlagen',
-            'internal_name' => 'Belegbare Grundlagen',
-            'eyebrow' => 'Belegbare Grundlagen',
-            'title' => 'Was nach Beratung greifbar wird',
-            'intro' => 'Keine erfundenen Kundenzitate. Hier stehen nur nachvollziehbare Erfahrung, klare Projektbelege und später echte freigegebene Referenzen.',
-        ]);
-        $insert('booking', 2, [
-            'id' => 'termin-buchen',
-            'anchor_id' => 'termin-buchen',
-            'internal_name' => 'Terminbuchung',
-            'eyebrow' => 'Termin',
-            'title' => 'Direkt einen Termin buchen',
-            'intro' => 'Wähle einen passenden Slot für ein erstes Gespräch zu Microsoft 365, Copilot oder Security. Danach klären wir Ziel, Ausgangslage und den nächsten sinnvollen Schritt.',
         ]);
         return $sections;
     }
@@ -369,6 +358,43 @@ final class CMS_Beratung_Renderer
             }, $html) ?? '';
         }, $value) ?? '';
         $allowed = '<p><br><strong><b><em><i><u><span><small><mark><ul><ol><li><a><blockquote><code><pre><h2><h3><h4><h5><h6><div><section><article><figure><figcaption><img><table><thead><tbody><tr><th><td><hr>';
-        return strip_tags($value, $allowed);
+        return self::strip_active_attributes(strip_tags($value, $allowed));
+    }
+
+    /**
+     * Zweite Stufe über den HTML-Parser: Die Muster oben enden am ersten „>“, auch wenn es in einem
+     * Attributwert steht (<a title=">"onmouseover=…>), und übersehen dann Event-Handler und Skript-URLs.
+     */
+    private static function strip_active_attributes(string $html): string
+    {
+        if (trim($html) === '' || !class_exists(\DOMDocument::class)) {
+            return $html;
+        }
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $document->loadHTML('<?xml encoding="UTF-8"><!DOCTYPE html><html><body>' . $html . '</body></html>', LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $body = $loaded ? $document->getElementsByTagName('body')->item(0) : null;
+        if (!$body instanceof \DOMElement) {
+            return '';
+        }
+        foreach (iterator_to_array($body->getElementsByTagName('*')) as $element) {
+            foreach (iterator_to_array($element->attributes) as $attribute) {
+                $name = strtolower($attribute->nodeName);
+                $url = strtolower((string) preg_replace('/[\x00-\x20]+/', '', $attribute->nodeValue ?? ''));
+                if (preg_match('/^(?!on)[a-z][a-z0-9_:-]*$/', $name) !== 1) {
+                    $element->removeAttributeNode($attribute);
+                } elseif (in_array($name, ['href', 'src'], true) && preg_match('/^(?:javascript|vbscript|data:text\/html)/', $url) === 1) {
+                    $element->setAttribute($attribute->nodeName, '#');
+                }
+            }
+        }
+        $clean = '';
+        foreach (iterator_to_array($body->childNodes) as $node) {
+            $clean .= (string) $document->saveHTML($node);
+        }
+
+        return $clean;
     }
 }

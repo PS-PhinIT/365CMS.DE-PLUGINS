@@ -52,10 +52,7 @@ $fullName = $fullName !== '' ? $fullName : ('Expert #' . (int) ($expert->id ?? 0
 $profileImageUrl = $mediaUrl($expert->photo_url ?? '');
 $profileImageAlt = $fullName;
 
-$initials = strtoupper(substr($firstName, 0, 1) . substr($lastName, 0, 1));
-if ($initials === '') {
-    $initials = 'EX';
-}
+$initials = CMS_365NET_Experts_And_Companie::initials(mb_substr($firstName, 0, 1, 'UTF-8') . ' ' . $lastName, 'EX');
 
 $position = trim((string) ($expert->position ?? ''));
 $company = trim((string) ($expert->company ?? ''));
@@ -64,7 +61,6 @@ $country = trim((string) ($expert->country ?? ''));
 $availability = trim((string) ($expert->availability ?? ''));
 $website = trim((string) ($expert->website ?? ''));
 $email = trim((string) ($expert->email ?? ''));
-$phone = trim((string) ($expert->phone ?? ''));
 $skillsGeneral = trim((string) ($expert->skills_general ?? ''));
 $skillsTech = trim((string) ($expert->skills_tech ?? ''));
 $skillsSoft = trim((string) ($expert->skills_soft ?? ''));
@@ -94,6 +90,12 @@ if ($skillsTech !== '') {
 if ($skillsSoft !== '') {
     $detailRows[] = ['label' => 'Soft Skills', 'value' => $skillsSoft];
 }
+if ((int) ($expert->experience_years ?? 0) > 0) {
+    $detailRows[] = ['label' => 'Erfahrung', 'value' => (int) $expert->experience_years . ((int) $expert->experience_years === 1 ? ' Jahr' : ' Jahre')];
+}
+if (trim((string) ($expert->certifications ?? '')) !== '') {
+    $detailRows[] = ['label' => 'Zertifizierungen', 'value' => trim((string) $expert->certifications)];
+}
 if ($detailRows === []) {
     $detailRows[] = ['label' => 'Hinweis', 'value' => 'Keine Details hinterlegt'];
 }
@@ -105,18 +107,12 @@ $sidebarContactLink = '';
 $sidebarContactIcon = '✉';
 if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
     $sidebarContactLink = 'mailto:' . $email;
-} elseif ($phone !== '') {
-    $phoneLink = preg_replace('/[^\d+]/', '', $phone);
-    if (is_string($phoneLink) && $phoneLink !== '') {
-        $sidebarContactLink = 'tel:' . $phoneLink;
-        $sidebarContactIcon = '☎';
-    }
 }
 
 $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
 ?>
 
-<main class="cms-excomp-public cms-excomp-detail cms-excomp-detail--expert">
+<div class="cms-excomp-public cms-excomp-detail cms-excomp-detail--expert">
     <div class="cms-excomp-container">
         <nav class="cms-excomp-breadcrumb">
             <a href="<?= $e($base . '/experts') ?>">Experts</a>
@@ -210,4 +206,4 @@ $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
             </div>
         </article>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

@@ -28,7 +28,7 @@ $renderBoardBlock = static function (array $board): void {
             echo '<div class="cp-ticket-meta">';
             echo '<span class="cp-badge">WIP ' . $wipCount . '/' . $wipLimit . '</span>';
             if ($wipOverLimit) {
-                echo '<span class="cp-badge">Limit ueberschritten</span>';
+                echo '<span class="cp-badge">Limit überschritten</span>';
             } elseif ($wipReached) {
                 echo '<span class="cp-badge">Limit erreicht</span>';
             }
@@ -105,9 +105,9 @@ $renderWidgetBlock = static function (array $widget): void {
 <section class="cp-member-shell" aria-label="Projektbereich">
     <section class="cp-public-hero">
         <div class="cp-hero-copy">
-            <span class="cp-kicker">Member Projects</span>
+            <span class="cp-kicker">Mitgliederbereich</span>
             <h1><?php echo $currentProject !== null ? htmlspecialchars((string) ((($currentProject['member_headline'] ?? '') !== '' ? ($currentProject['member_headline'] ?? '') : ($currentProject['name'] ?? ''))), ENT_QUOTES, 'UTF-8') : 'Projekte'; ?></h1>
-            <p><?php echo $currentProject !== null ? htmlspecialchars((string) ($currentProject['summary'] ?? ''), ENT_QUOTES, 'UTF-8') : 'Projektboards und Widgets im Member-Bereich.'; ?></p>
+            <p><?php echo $currentProject !== null ? htmlspecialchars((string) ($currentProject['summary'] ?? ''), ENT_QUOTES, 'UTF-8') : 'Projektboards und Widgets im Mitgliederbereich.'; ?></p>
         </div>
         <div class="cp-hero-meta">
             <span class="cp-hero-pill"><?php echo count($projects); ?> Projekt(e)</span>
@@ -133,16 +133,18 @@ $renderWidgetBlock = static function (array $widget): void {
                 <article class="cp-project-detail-card">
                     <?php echo CMS_Projects_Service::accentSwatch((array) ($dashboard['project'] ?? [])); ?>
                     <div class="cp-card-meta-row">
-                        <span class="cp-badge"><?php echo htmlspecialchars((string) ($dashboard['project']['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="cp-badge"><?php echo htmlspecialchars((string) ($dashboard['project']['status_label'] ?? 'Aktiv'), ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php if (!empty($dashboard['project']['owner_name'])): ?>
                             <span class="cp-badge"><?php echo htmlspecialchars((string) ($dashboard['project']['owner_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
                     </div>
                     <h2><?php echo htmlspecialchars((string) ($dashboard['project']['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></h2>
                     <p><?php echo nl2br(htmlspecialchars((string) ($dashboard['project']['description'] ?? ''), ENT_QUOTES, 'UTF-8')); ?></p>
+                    <?php if (($dashboard['project']['visibility'] ?? '') === 'public' && ($dashboard['project']['status'] ?? '') === 'active'): ?>
                     <div class="cp-inline-actions">
-                        <a class="cp-button" href="<?php echo htmlspecialchars((string) ($dashboard['project']['preview_links']['public'] ?? '/projects'), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Public ansehen</a>
+                        <a class="cp-button" href="<?php echo htmlspecialchars((string) ($dashboard['project']['preview_links']['public'] ?? '/projects'), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer">Öffentliche Seite ansehen</a>
                     </div>
+                    <?php endif; ?>
                 </article>
                 <div class="cp-board-stack">
                     <?php if (($dashboard['boards'] ?? []) === []): ?>

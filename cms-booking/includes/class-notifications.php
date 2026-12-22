@@ -33,18 +33,24 @@ final class CMS_Booking_Notifications
     /*  Hook-Callbacks                                                     */
     /* ================================================================== */
 
-    public function on_booking_created(int $bookingId): void
+    /** @param array<string,mixed> $fields Felder der Buchung; `auto_confirm` => true: Bestätigung folgt direkt. */
+    public function on_booking_created(int $bookingId, array $fields = []): void
     {
         $booking = CMS_Booking_Bookings::instance()->get($bookingId);
         if (!$booking) {
             return;
         }
 
-        // Kundenbestätigung
-        $this->send_customer_confirmation($booking);
+        $autoConfirm = !empty($fields['auto_confirm']);
+
+        // Eingangsbestätigung an den Kunden. Bei sofort bestätigten Terminen folgt unmittelbar die
+        // Bestätigung (booking_status_confirmed); zwei Mails mit widersprüchlichem Inhalt entfallen.
+        if (!$autoConfirm) {
+            $this->send_customer_confirmation($booking);
+        }
 
         // Provider-Benachrichtigung
-        $this->send_provider_notification($booking);
+        $this->send_provider_notification($booking, $autoConfirm);
 
         // Admin-Info
         $this->send_admin_notification($booking);
@@ -75,18 +81,24 @@ final class CMS_Booking_Notifications
 
     private function send_customer_confirmation(array $booking): void
     {
-        $subject = 'Buchungsbestätigung – ' . ($booking['service_title'] ?? 'Termin');
-        $body    = $this->render_template('customer-confirmation', $booking);
+        $lang    = $this->customer_lang($booking);
+        $subject = ($lang === 'en' ? 'We received your booking – ' : 'Ihre Buchung ist eingegangen – ')
+            . $this->service_title($booking, $lang);
+        $body    = $this->render_template('customer-confirmation', $booking, $lang);
         $this->send($booking['customer_email'], $subject, $body);
     }
 
     private function send_customer_status_update(array $booking, string $statusText): void
     {
-        $subject = "Buchung {$statusText} – " . ($booking['service_title'] ?? 'Termin');
+        $lang = $this->customer_lang($booking);
+        if ($lang === 'en') {
+            $statusText = $statusText === 'bestätigt' ? 'confirmed' : 'cancelled';
+        }
+        $subject = ($lang === 'en' ? 'Booking ' : 'Buchung ') . $statusText . ' – ' . $this->service_title($booking, $lang);
         $body    = $this->render_template('customer-status-update', [
             ...$booking,
             'status_text' => $statusText,
-        ]);
+        ], $lang);
         $this->send($booking['customer_email'], $subject, $body);
     }
 
@@ -94,7 +106,7 @@ final class CMS_Booking_Notifications
     /*  Provider-Mails                                                     */
     /* ================================================================== */
 
-    private function send_provider_notification(array $booking): void
+    private function send_provider_notification(array $booking, bool $autoConfirm = false): void
     {
         $email = $booking['provider_email'] ?? '';
         if ($email === '') {
@@ -102,7 +114,12 @@ final class CMS_Booking_Notifications
         }
 
         $subject = 'Neue Buchung von ' . $booking['customer_name'];
-        $body    = $this->render_template('provider-new-booking', $booking);
+        $body    = $this->render_template('provider-new-booking', [
+            ...$booking,
+            'provider_hint' => $autoConfirm
+                ? 'Der Termin wurde automatisch bestätigt.'
+                : 'Bitte bestätigen oder bearbeiten Sie die Buchung im Admin-Bereich.',
+        ]);
         $this->send($email, $subject, $body);
     }
 
@@ -138,14 +155,23 @@ final class CMS_Booking_Notifications
     /*  Template-Engine                                                    */
     /* ================================================================== */
 
-    private function render_template(string $templateName, array $data): string
+    private function render_template(string $templateName, array $data, string $lang = 'de'): string
     {
-        $siteName = defined('SITE_NAME') ? SITE_NAME : '365CMS';
+        // Absendername aus den Einstellungen, sonst der Name der Website.
+        $siteName = trim($this->get_setting('from_name')) ?: (defined('SITE_NAME') ? (string) SITE_NAME : '365CMS');
         $siteUrl  = defined('SITE_URL')  ? SITE_URL  : '';
         $date     = isset($data['booking_date'])
             ? date('d.m.Y', strtotime($data['booking_date']))
             : '';
-        $time = ($data['start_time'] ?? '') . ' – ' . ($data['end_time'] ?? '');
+        $time = substr((string) ($data['start_time'] ?? ''), 0, 5) . ' – ' . substr((string) ($data['end_time'] ?? ''), 0, 5)
+            . ($lang === 'en' ? '' : ' Uhr');
+        $cancelHours = max(0, (int) $this->get_setting('cancellation_hours'));
+        $cancelHint  = match (true) {
+            $lang === 'en' && $cancelHours > 0 => "If you cannot attend, please cancel at least {$cancelHours} hour(s) in advance.",
+            $lang === 'en'                     => 'If you cannot attend, please let us know in good time.',
+            $cancelHours > 0                   => "Falls Sie den Termin nicht wahrnehmen können, sagen Sie bitte mindestens {$cancelHours} Stunde(n) vorher ab.",
+            default                            => 'Falls Sie den Termin nicht wahrnehmen können, sagen Sie bitte rechtzeitig ab.',
+        };
 
         $vars = [
             '{{site_name}}'      => htmlspecialchars($siteName),
@@ -155,22 +181,78 @@ final class CMS_Booking_Notifications
             '{{customer_email}}' => htmlspecialchars($data['customer_email'] ?? ''),
             '{{customer_phone}}' => htmlspecialchars($data['customer_phone'] ?? ''),
             '{{provider_name}}'  => htmlspecialchars($data['provider_name'] ?? ''),
-            '{{service_title}}'  => htmlspecialchars($data['service_title'] ?? 'Termin'),
+            '{{service_title}}'  => htmlspecialchars($this->service_title($data, $lang)),
             '{{date}}'           => $date,
             '{{time}}'           => $time,
             '{{location_type}}'  => htmlspecialchars($data['location_type'] ?? ''),
-            '{{meeting_url}}'    => htmlspecialchars($data['meeting_url'] ?? ''),
+            '{{place}}'          => $this->place_html($data, $lang),
+            '{{cancel_hint}}'    => ($data['status'] ?? '') === CMS_Booking_Bookings::STATUS_CONFIRMED ? htmlspecialchars($cancelHint) : '',
+            '{{provider_hint}}'  => htmlspecialchars($data['provider_hint'] ?? ''),
             '{{status}}'         => htmlspecialchars($data['status'] ?? ''),
             '{{status_text}}'    => htmlspecialchars($data['status_text'] ?? ''),
             '{{notes}}'          => nl2br(htmlspecialchars($data['notes'] ?? '')),
             '{{price}}'          => CMS_Booking_Services::format_price(
                 (int) ($data['price_cents'] ?? 0),
-                (string) ($data['currency'] ?? 'EUR')
+                (string) ($data['currency'] ?? 'EUR'),
+                $lang === 'en' ? 'Free' : 'Kostenlos'
             ),
         ];
 
         $html = $this->get_template_html($templateName);
+        if ($lang === 'en') {
+            // Vor dem Einsetzen der Werte übersetzen, damit Kundeneingaben unverändert bleiben.
+            $html = strtr($html, self::ENGLISH);
+        }
         return str_replace(array_keys($vars), array_values($vars), $html);
+    }
+
+    /** Feste Texte der Kundenmails für Buchungen über die englische Seite (/en/booking/…). */
+    private const ENGLISH = [
+        '✅ Ihre Buchung ist eingegangen' => '✅ We received your booking',
+        'Terminerinnerung' => 'Appointment reminder',
+        '📋 Buchungs-Update' => '📋 Booking update',
+        'Hallo {{customer_name}},' => 'Hello {{customer_name}},',
+        'Ihre Buchung wurde erfolgreich registriert.' => 'Your booking has been registered.',
+        'Sie erhalten eine weitere E-Mail, sobald Ihre Buchung bestätigt wird.' => 'You will receive another email once your booking has been confirmed.',
+        'wir erinnern Sie an Ihren bestätigten Termin.' => 'this is a reminder of your confirmed appointment.',
+        'Der Status Ihrer Buchung <strong>#{{booking_id}}</strong> wurde auf <strong>{{status_text}}</strong> geändert.' => 'Your booking <strong>#{{booking_id}}</strong> is now <strong>{{status_text}}</strong>.',
+        'Buchung:' => 'Booking:',
+        'Leistung:' => 'Service:',
+        'Anbieter:' => 'Provider:',
+        'Datum:' => 'Date:',
+        'Uhrzeit:' => 'Time:',
+        'Preis:' => 'Price:',
+        'Ort / Link:' => 'Location / link:',
+    ];
+
+    /** Sprache, in der der Kunde gebucht hat (Meta `lang`, ältere Buchungen: Deutsch). */
+    private function customer_lang(array $booking): string
+    {
+        return CMS_Booking_Bookings::instance()->get_meta((int) ($booking['id'] ?? 0), 'lang') === 'en' ? 'en' : 'de';
+    }
+
+    private function service_title(array $booking, string $lang): string
+    {
+        $title = trim((string) ($booking['service_title'] ?? ''));
+
+        return $title !== '' ? $title : ($lang === 'en' ? 'Appointment' : 'Termin');
+    }
+
+    /** Ort und – nur bei bestätigten Terminen – der Meeting-Link als fertiges HTML. */
+    private function place_html(array $booking, string $lang): string
+    {
+        $place = match ((string) ($booking['location_type'] ?? 'online')) {
+            'onsite' => $lang === 'en' ? 'On-site' : 'Vor Ort',
+            'hybrid' => $lang === 'en' ? 'Online / on-site' : 'Online / Vor Ort',
+            default  => $lang === 'en' ? 'Online meeting' : 'Online-Termin',
+        };
+        $url = CMS_Booking_Calendar_Export::visible_meeting_url($booking);
+        if ($url === '') {
+            return htmlspecialchars($place);
+        }
+        $url = htmlspecialchars($url, ENT_QUOTES, 'UTF-8');
+
+        return htmlspecialchars($place) . '<br><a href="' . $url . '">' . $url . '</a>';
     }
 
     private function get_template_html(string $name): string
@@ -196,7 +278,7 @@ final class CMS_Booking_Notifications
         return <<<'HTML'
 <div style="max-width:600px;margin:0 auto;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;">
     <div style="background:#3b82f6;color:#fff;padding:1.5rem;text-align:center;border-radius:8px 8px 0 0;">
-        <h2 style="margin:0;font-size:1.25rem;">✅ Buchungsbestätigung</h2>
+        <h2 style="margin:0;font-size:1.25rem;">✅ Ihre Buchung ist eingegangen</h2>
     </div>
     <div style="padding:1.5rem;background:#fff;border:1px solid #e2e8f0;border-top:none;border-radius:0 0 8px 8px;">
         <p>Hallo {{customer_name}},</p>
@@ -231,9 +313,9 @@ HTML;
             <tr><td style="padding:.5rem;color:#64748b;">Anbieter:</td><td style="padding:.5rem;">{{provider_name}}</td></tr>
             <tr><td style="padding:.5rem;color:#64748b;">Datum:</td><td style="padding:.5rem;">{{date}}</td></tr>
             <tr><td style="padding:.5rem;color:#64748b;">Uhrzeit:</td><td style="padding:.5rem;">{{time}}</td></tr>
-            <tr><td style="padding:.5rem;color:#64748b;">Ort / Link:</td><td style="padding:.5rem;">{{meeting_url}}</td></tr>
+            <tr><td style="padding:.5rem;color:#64748b;">Ort / Link:</td><td style="padding:.5rem;">{{place}}</td></tr>
         </table>
-        <p style="color:#64748b;font-size:.875rem;">Falls Sie den Termin nicht wahrnehmen können, sagen Sie bitte rechtzeitig ab.</p>
+        <p style="color:#64748b;font-size:.875rem;">{{cancel_hint}}</p>
         <p style="margin-top:1.5rem;color:#94a3b8;font-size:.8rem;">– {{site_name}}</p>
     </div>
 </div>
@@ -252,9 +334,13 @@ HTML;
         <p>Der Status Ihrer Buchung <strong>#{{booking_id}}</strong> wurde auf <strong>{{status_text}}</strong> geändert.</p>
         <table style="width:100%;border-collapse:collapse;margin:1rem 0;">
             <tr><td style="padding:.5rem;color:#64748b;">Leistung:</td><td style="padding:.5rem;">{{service_title}}</td></tr>
+            <tr><td style="padding:.5rem;color:#64748b;">Anbieter:</td><td style="padding:.5rem;">{{provider_name}}</td></tr>
             <tr><td style="padding:.5rem;color:#64748b;">Datum:</td><td style="padding:.5rem;">{{date}}</td></tr>
             <tr><td style="padding:.5rem;color:#64748b;">Uhrzeit:</td><td style="padding:.5rem;">{{time}}</td></tr>
+            <tr><td style="padding:.5rem;color:#64748b;">Ort / Link:</td><td style="padding:.5rem;">{{place}}</td></tr>
+            <tr><td style="padding:.5rem;color:#64748b;">Preis:</td><td style="padding:.5rem;">{{price}}</td></tr>
         </table>
+        <p style="color:#64748b;font-size:.875rem;">{{cancel_hint}}</p>
         <p style="margin-top:1.5rem;color:#94a3b8;font-size:.8rem;">– {{site_name}}</p>
     </div>
 </div>
@@ -279,7 +365,7 @@ HTML;
             <tr><td style="padding:.5rem;color:#64748b;">Datum:</td><td style="padding:.5rem;">{{date}}</td></tr>
             <tr><td style="padding:.5rem;color:#64748b;">Uhrzeit:</td><td style="padding:.5rem;">{{time}}</td></tr>
         </table>
-        <p>Bitte bestätigen oder bearbeiten Sie die Buchung im Admin-Bereich.</p>
+        <p>{{provider_hint}}</p>
     </div>
 </div>
 HTML;
@@ -384,8 +470,9 @@ HTML;
         $bookings = CMS_Booking_Bookings::instance();
         $sent = 0;
         foreach ($bookings->get_due_reminders($hours) as $booking) {
-            $subject = 'Terminerinnerung – ' . ($booking['service_title'] ?? 'Termin');
-            if ($this->send((string) $booking['customer_email'], $subject, $this->render_template('customer-reminder', $booking))) {
+            $lang = $this->customer_lang($booking);
+            $subject = ($lang === 'en' ? 'Appointment reminder – ' : 'Terminerinnerung – ') . $this->service_title($booking, $lang);
+            if ($this->send((string) $booking['customer_email'], $subject, $this->render_template('customer-reminder', $booking, $lang))) {
                 $sent++;
             }
             // Auch bei Zustellfehlern markieren, damit kein Mail-Sturm bei dauerhaft ungültigen Adressen entsteht.

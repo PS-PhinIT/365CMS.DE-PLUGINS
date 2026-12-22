@@ -15,6 +15,15 @@ final class CMS_Projects_Service
     private const MAX_COLUMN_KEY_LENGTH = 80;
     private const MAX_PAYLOAD_LENGTH = 65535;
 
+    /** Spaltenschlüssel, deren Tickets als abgeschlossen gelten (nicht mehr überfällig). */
+    private const DONE_COLUMN_KEYS = ['done', 'erledigt', 'fertig', 'abgeschlossen', 'completed', 'released'];
+
+    private const PUBLIC_LABELS_EN = [
+        'priority' => ['low' => 'Low', 'medium' => 'Medium', 'high' => 'High', 'critical' => 'Critical'],
+        'status' => ['draft' => 'Draft', 'active' => 'Active', 'paused' => 'Paused', 'archived' => 'Archived'],
+        'widget' => ['text' => 'Text', 'checklist' => 'Checklist', 'links' => 'Links', 'stats' => 'Key figures', 'timeline' => 'Timeline'],
+    ];
+
     public function __construct(private readonly CMS_Projects_Repository $repository)
     {
     }
@@ -125,6 +134,7 @@ final class CMS_Projects_Service
     {
         return array_map(function (array $task): array {
             $task['priority_label'] = (string) ($this->getTaskPriorities()[$task['priority'] ?? 'medium'] ?? 'Mittel');
+            $task['is_overdue'] = in_array((string) ($task['project_status'] ?? ''), ['active', 'paused'], true) && self::isTaskOverdue($task);
             return $task;
         }, $this->repository->getRecentTasks($limit));
     }
@@ -140,7 +150,22 @@ final class CMS_Projects_Service
 
     public function countOverdueTasks(): int
     {
-        return $this->repository->countOverdueTasks();
+        return $this->repository->countOverdueTasks(self::DONE_COLUMN_KEYS);
+    }
+
+    /** Aktives Ticket mit abgelaufenem Fälligkeitsdatum, das nicht in einer „Erledigt“-Spalte liegt. */
+    public static function isTaskOverdue(array $task): bool
+    {
+        $due = (string) ($task['due_date'] ?? '');
+
+        return $due !== '' && $due < date('Y-m-d') && (int) ($task['is_active'] ?? 1) === 1
+            && !in_array((string) ($task['column_key'] ?? ''), self::DONE_COLUMN_KEYS, true);
+    }
+
+    /** Beschriftung für öffentliche Ausgaben: englischer Text auf /en/, sonst der deutsche Standardtext. */
+    public static function publicLabel(string $group, string $key, string $germanLabel, string $lang): string
+    {
+        return $lang === 'en' ? (self::PUBLIC_LABELS_EN[$group][$key] ?? $germanLabel) : $germanLabel;
     }
 
     public function findBoard(int $boardId): ?array
@@ -321,25 +346,31 @@ final class CMS_Projects_Service
     public function getPublicProjects(): array
     {
         $projects = $this->repository->getPublicProjects();
-        return $this->decorateProjects($projects);
+        return $this->decorateProjects($projects, 'public');
     }
 
     public function getMemberProjects(): array
     {
         $projects = $this->repository->getMemberProjects();
-        return $this->decorateProjects($projects);
+        return $this->decorateProjects($projects, 'member');
     }
 
-    public function findProject(int $id): ?array
+    /** $scope steuert nur die Zählwerte (admin/member/public), nicht den Zugriff. */
+    public function findProject(int $id, string $scope = 'admin'): ?array
     {
         $project = $this->repository->findProjectById($id);
-        return $project !== null ? $this->decorateProject($project) : null;
+        return $project !== null ? $this->decorateProject($project, $scope) : null;
     }
 
-    public function findProjectBySlug(string $slug): ?array
+    public function findProjectBySlug(string $slug, string $scope = 'admin'): ?array
     {
-        $project = $this->repository->findProjectBySlug($this->normalizeSlug($slug));
-        return $project !== null ? $this->decorateProject($project) : null;
+        $slug = $this->normalizeSlug($slug);
+        $project = $this->repository->findProjectBySlug($slug);
+        // Früher auf 120 Zeichen gekürzte Slugs konnten mit einem Trennzeichen enden.
+        if ($project === null && strlen($slug) === self::MAX_SLUG_LENGTH - 1) {
+            $project = $this->repository->findProjectBySlug($slug . '-') ?? $this->repository->findProjectBySlug($slug . '_');
+        }
+        return $project !== null ? $this->decorateProject($project, $scope) : null;
     }
 
     public function getProjectBoards(int $projectId, string $scope = 'admin'): array
@@ -374,7 +405,7 @@ final class CMS_Projects_Service
     public function getProjectDashboardPayload(int $projectId, string $scope): ?array
     {
         $scope = $this->normalizeDashboardScope($scope);
-        $project = $this->findProject($projectId);
+        $project = $this->findProject($projectId, $scope);
         if ($project === null) {
             return null;
         }
@@ -544,29 +575,24 @@ final class CMS_Projects_Service
         $targetTasks = $this->getColumnTasks($allTasks, $targetBoardId, $resolvedColumnKey, $taskId);
         $finalTargetTaskIds = $this->buildOrderedTaskIds($orderedTaskIds, $targetTasks, $taskId);
 
-        if (!$this->persistTaskOrder($finalTargetTaskIds, $targetBoardId, $resolvedColumnKey)) {
-            $this->logOperationFailure('move_task_target', ['project_id' => $projectId, 'task_id' => $taskId, 'board_id' => $targetBoardId, 'column_key' => $resolvedColumnKey]);
+        // Nur Tickets schreiben, deren Position sich wirklich ändert.
+        $sortOrders = $this->changedSortOrders($finalTargetTaskIds, $targetTasks);
+        $movedPosition = (int) array_search($taskId, $finalTargetTaskIds, true) + 1;
+        if ($sourceBoardId !== $targetBoardId || $sourceColumnKey !== $resolvedColumnKey) {
+            $sourceTasks = $this->getColumnTasks($allTasks, $sourceBoardId, $sourceColumnKey, $taskId);
+            $sourceTaskIds = array_map(static fn (array $columnTask): int => (int) ($columnTask['id'] ?? 0), $sourceTasks);
+            $sortOrders += $this->changedSortOrders($sourceTaskIds, $sourceTasks);
+        }
+
+        if (!$this->repository->moveTask($taskId, $targetBoardId, $resolvedColumnKey, $movedPosition, $sortOrders)) {
+            $this->logOperationFailure('move_task', ['project_id' => $projectId, 'task_id' => $taskId, 'board_id' => $targetBoardId, 'column_key' => $resolvedColumnKey]);
             $this->recordAuditLog('task.move', 'task', $taskId, $projectId, false, [
+                'source_board_id' => $sourceBoardId,
+                'source_column_key' => $sourceColumnKey,
                 'target_board_id' => $targetBoardId,
                 'target_column_key' => $resolvedColumnKey,
             ]);
             return ['success' => false, 'message' => 'Ticket konnte nicht verschoben werden.'];
-        }
-
-        if ($sourceBoardId !== $targetBoardId || $sourceColumnKey !== $resolvedColumnKey) {
-            $sourceTasks = $this->getColumnTasks($allTasks, $sourceBoardId, $sourceColumnKey, $taskId);
-            $sourceTaskIds = array_map(static fn (array $columnTask): int => (int) ($columnTask['id'] ?? 0), $sourceTasks);
-
-            if (!$this->persistTaskOrder($sourceTaskIds, $sourceBoardId, $sourceColumnKey)) {
-                $this->logOperationFailure('move_task_source', ['project_id' => $projectId, 'task_id' => $taskId, 'board_id' => $sourceBoardId, 'column_key' => $sourceColumnKey]);
-                $this->recordAuditLog('task.move', 'task', $taskId, $projectId, false, [
-                    'source_board_id' => $sourceBoardId,
-                    'source_column_key' => $sourceColumnKey,
-                    'target_board_id' => $targetBoardId,
-                    'target_column_key' => $resolvedColumnKey,
-                ]);
-                return ['success' => false, 'message' => 'Quell-Spalte konnte nach dem Verschieben nicht neu sortiert werden.'];
-            }
         }
 
         $this->recordAuditLog('task.move', 'task', $taskId, $projectId, true, [
@@ -722,6 +748,11 @@ final class CMS_Projects_Service
             if ($existing === null || (int) ($existing['project_id'] ?? 0) !== $projectId) {
                 return ['success' => false, 'message' => 'Das zu bearbeitende Board wurde nicht gefunden.'];
             }
+
+            $lostColumns = $this->findRemovedColumnsWithTasks($existing, $decoded);
+            if ($lostColumns !== []) {
+                return ['success' => false, 'message' => 'Board nicht gespeichert: In entfernten oder umbenannten Spalten liegen noch Tickets (' . implode(', ', $lostColumns) . '). Bitte die Tickets zuerst verschieben oder den bisherigen „key“ der Spalte beibehalten.'];
+            }
         }
 
         $saveId = $this->repository->saveBoard([
@@ -834,13 +865,13 @@ final class CMS_Projects_Service
         }, $logs);
     }
 
-    private function decorateProjects(array $projects): array
+    private function decorateProjects(array $projects, string $scope = 'admin'): array
     {
         if ($projects === []) {
             return [];
         }
 
-        $counts = $this->repository->getProjectEntityCounts(array_column($projects, 'id'));
+        $counts = $this->repository->getProjectEntityCounts(array_column($projects, 'id'), $scope);
 
         return array_map(function (array $project) use ($counts): array {
             $projectId = (int) ($project['id'] ?? 0);
@@ -848,14 +879,15 @@ final class CMS_Projects_Service
             $project['board_count'] = (int) ($aggregate['board_count'] ?? 0);
             $project['widget_count'] = (int) ($aggregate['widget_count'] ?? 0);
             $project['task_count'] = (int) ($aggregate['task_count'] ?? 0);
+            $project['status_label'] = (string) ($this->getProjectStatuses()[$project['status'] ?? 'active'] ?? 'Aktiv');
             $project['preview_links'] = $this->getProjectPreviewLinks($project);
             return $project;
         }, $projects);
     }
 
-    private function decorateProject(array $project): array
+    private function decorateProject(array $project, string $scope = 'admin'): array
     {
-        $projects = $this->decorateProjects([$project]);
+        $projects = $this->decorateProjects([$project], $scope);
         return $projects[0] ?? $project;
     }
 
@@ -866,7 +898,7 @@ final class CMS_Projects_Service
         $value = preg_replace('/[^a-z0-9\-\_]+/', '-', $value) ?? '';
         $value = trim($value, '-_');
         $value = preg_replace('/[-_]{2,}/', '-', $value) ?? '';
-        return substr($value, 0, self::MAX_SLUG_LENGTH);
+        return rtrim(substr($value, 0, self::MAX_SLUG_LENGTH), '-_');
     }
 
     private function normalizeColor(string $value): string
@@ -976,6 +1008,7 @@ final class CMS_Projects_Service
             }
 
             $sanitized[] = [
+                'explicit_key' => $this->normalizeColumnKey((string) ($group['key'] ?? '')) !== '',
                 'key' => $this->buildColumnKey((string) ($group['key'] ?? ''), $title, $index),
                 'title' => $title !== '' ? $title : 'Block',
                 'wip_limit' => $this->normalizeWipLimit($group['wip_limit'] ?? null),
@@ -983,7 +1016,70 @@ final class CMS_Projects_Service
             ];
         }
 
-        return $sanitized;
+        return $this->makeColumnKeysUnique($sanitized);
+    }
+
+    /**
+     * Gleiche Schlüssel (z. B. zwei Spalten „Test“) erhalten -2, -3 …, sonst erscheinen Tickets in beiden Spalten.
+     * Ausdrücklich gesetzte Schlüssel haben Vorrang, damit gespeicherte Tickets ihre Spalte behalten.
+     *
+     * @param list<array<string,mixed>> $groups
+     * @return list<array<string,mixed>>
+     */
+    private function makeColumnKeysUnique(array $groups): array
+    {
+        $reserved = array_fill_keys(array_column($groups, 'key'), true);
+        $used = [];
+        foreach ([true, false] as $explicit) {
+            foreach ($groups as $index => $group) {
+                if ($group['explicit_key'] !== $explicit) {
+                    continue;
+                }
+
+                $key = (string) $group['key'];
+                for ($suffix = 2; isset($used[$key]) || ($key !== $group['key'] && isset($reserved[$key])); $suffix++) {
+                    $key = rtrim(substr((string) $group['key'], 0, self::MAX_COLUMN_KEY_LENGTH - strlen('-' . $suffix)), '-_') . '-' . $suffix;
+                }
+                $used[$key] = true;
+                $groups[$index]['key'] = $key;
+            }
+        }
+
+        return array_map(static function (array $group): array {
+            unset($group['explicit_key']);
+            return $group;
+        }, $groups);
+    }
+
+    /**
+     * Bisherige Spalten mit Tickets, deren Schlüssel in der neuen Struktur fehlt.
+     *
+     * @return list<string>
+     */
+    private function findRemovedColumnsWithTasks(array $board, array $newPayload): array
+    {
+        $newKeys = [];
+        foreach ($newPayload as $groups) {
+            $newKeys += array_fill_keys(array_column((array) $groups, 'key'), true);
+        }
+
+        $taskCounts = [];
+        foreach ($this->repository->getTasksByBoard((int) ($board['id'] ?? 0)) as $task) {
+            $columnKey = $this->normalizeColumnKey((string) ($task['column_key'] ?? ''));
+            $taskCounts[$columnKey] = ($taskCounts[$columnKey] ?? 0) + 1;
+        }
+
+        $lost = [];
+        foreach ($this->sanitizeBoardPayload($this->decodePayload((string) ($board['payload'] ?? ''))) as $groups) {
+            foreach ($groups as $group) {
+                $key = (string) $group['key'];
+                if (isset($taskCounts[$key]) && !isset($newKeys[$key])) {
+                    $lost[] = sprintf('%s: %d', (string) $group['title'], $taskCounts[$key]);
+                }
+            }
+        }
+
+        return $lost;
     }
 
     private function groupTasksByBoard(array $tasks): array
@@ -1097,24 +1193,26 @@ final class CMS_Projects_Service
         return array_values($finalOrder);
     }
 
-    private function persistTaskOrder(array $taskIds, int $boardId, string $columnKey): bool
+    /**
+     * @param list<int> $taskIds Tickets in neuer Reihenfolge
+     * @param list<array<string,mixed>> $tasks bisherige Tickets der Spalte
+     * @return array<int,int> Ticket-ID => neue Position
+     */
+    private function changedSortOrders(array $taskIds, array $tasks): array
     {
-        $position = 1;
-
-        foreach ($taskIds as $taskId) {
-            $taskId = (int) $taskId;
-            if ($taskId <= 0) {
-                continue;
-            }
-
-            if (!$this->repository->updateTaskPosition($taskId, $boardId, $columnKey, $position)) {
-                return false;
-            }
-
-            $position++;
+        $current = [];
+        foreach ($tasks as $task) {
+            $current[(int) ($task['id'] ?? 0)] = (int) ($task['sort_order'] ?? 0);
         }
 
-        return true;
+        $changed = [];
+        foreach ($taskIds as $index => $taskId) {
+            if (isset($current[$taskId]) && $current[$taskId] !== $index + 1) {
+                $changed[$taskId] = $index + 1;
+            }
+        }
+
+        return $changed;
     }
 
     private function findBoardForProject(int $projectId, int $boardId): ?array
@@ -1179,7 +1277,7 @@ final class CMS_Projects_Service
         $key = preg_replace('/[^a-z0-9\-_]+/', '-', $key) ?? '';
         $key = trim($key, '-_');
         $key = preg_replace('/[-_]{2,}/', '-', $key) ?? '';
-        return $this->truncate($key, self::MAX_COLUMN_KEY_LENGTH);
+        return rtrim($this->truncate($key, self::MAX_COLUMN_KEY_LENGTH), '-_');
     }
 
     private function normalizeDueDate(string $value): ?string

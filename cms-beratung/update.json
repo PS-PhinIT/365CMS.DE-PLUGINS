@@ -1,13 +1,14 @@
 {
   "slug": "cms-beratung",
   "name": "CMS Beratung",
-  "version": "3.1.2",
+  "version": "3.2.0",
   "requires": "4.0.0",
-  "tested": "4.2.24",
+  "tested": "4.3.1",
   "author": "365 Network",
   "description": "Spezialisierter 365CMS Landingpage Builder für Microsoft 365, Copilot, KI, Security, Compliance und IT Consulting Beratungsleistungen.",
-  "download_url": "PLUGINS/cms-beratung/cms-beratung.zip",
+  "download_url": "",
   "changelog": {
+    "3.2.0": "Geprüft mit 365CMS 4.3.1, weiterhin lauffähig ab 4.0.0. Sicherheit: HTML-Bereiche und SVG-Uploads werden zusätzlich mit einem Parser auf Event-Handler, Skript-Adressen und verschleierte Elemente geprüft. Fix: Das Kontaktformular meldet nur noch Erfolg, wenn die Anfrage gespeichert oder versendet wurde. Ohne Speicherung und ohne Empfänger erscheint eine Fehlermeldung. Fix: Zu lange Angaben im Kontaktformular führen nicht mehr zu Fehler 500 und verlorenen Anfragen; Text nach einem „<“ (z. B. „Budget <5000 EUR“) wird nicht mehr abgeschnitten. Fix: Benachrichtigungen kommen als Textmail mit Zeilenumbrüchen an. Fix: Titel, Beschreibung, Robots, Canonical und Social-Daten stehen nur noch einmal im Seitenkopf und laufen über den SEO-Dienst des Cores; der Meta-Titel wirkt. Fix: Änderungen am Hero gehen beim Bearbeiten der Ankernavigation nicht mehr verloren; nach einem Fehler beim Speichern bleiben alle Eingaben stehen. Fix: E-Mail-Ziele von Buttons sowie importierte Open-Graph-, Schema- und Tracking-Werte bleiben beim erneuten Speichern erhalten. Fix: Lange FAQ-Fragen mit Umlauten löschen nicht mehr die gesamte FAQ-Liste. Die FAQ-Vorlagen werden jetzt angelegt, bei bestehenden Installationen ausgeschaltet (DB-Version 5). Fix: Bereiche lassen sich im Editor löschen. Beleg- und Terminbereich werden Seiten nicht mehr ungefragt hinzugefügt, Platzhalter wie „[X] Postfächer“ erscheinen nicht mehr öffentlich. Fix: Seiten mit Standalone-Variante lassen sich duplizieren; neue Slugs kollidieren nicht mehr mit Standalone-Slugs. Fix: Kontaktlinks folgen der eingestellten Anker-ID, der globale Datenschutztext wird verwendet, die Auswahl eines Design-Presets schaltet das eigene Design ein, Karten lassen sich per Drag & Drop sortieren. Fix: Kontaktbilder werden in der Medienverwendung erfasst; der Import ohne Bilder entfernt alle Bildfelder. Änderung: Die eingebettete Terminbuchung erscheint als Karte mit Link, da die Sicherheitsrichtlinie des Cores fremde Kalender im iframe sperrt. Speed: Einstellungen und FAQ mit einer Abfrage je Seitenaufruf statt zehn Einzelabfragen; Schema-Prüfung nur noch bei Versionswechsel, Listen ohne große JSON-Spalten. Fix: Öffentliche Seiten enthalten nur noch eine Hauptregion (`<main>` kommt vom Theme).",
     "3.1.2": "Getestet mit 365CMS 4.2.24, weiterhin lauffähig ab 4.0.0. Geprüft: genutzte Core-Klassen und Hooks, die Änderungen aus 365CMS 4.2.21 bis 4.2.24 (Editor.js-Blöcke Zeitleiste und Vorfallsanzeige, Rechtstexte) und die PHP-Syntax. Landingpages nutzen den eigenen Bereichs-Baukasten statt Editor.js und sind von den neuen Blöcken nicht betroffen. Keine Codeänderung nötig.",
     "3.1.1": "Inhaltsbreite folgt dem Theme (0 = Breite des aktiven Themes, eigene Werte 720–1920 px statt höchstens 1160); Abschnitte nutzen standardmäßig die Seitenbreite statt fest 1200 px; DB-Version 4 stellt den alten Standard 1160 einmalig auf „Theme“ um; neue globale Einstellung „Fallback-Inhaltsbreite“ (Standard 1200 px), gilt nur, wenn das Theme keine Breite liefert.",
     "3.1.0": "Plugin-Audit 365CMS 4.1 – Medien-Verwendungsnachweis für Landingpages; SVG-Upload prüft die ganze Datei und erkennt <svg/onload=…>; HTML-Filter entfernt Event-Handler ohne Leerzeichen und kodierte javascript:-Links; mögliche Endlosrekursion bei der Erstinstallation behoben; flache Core-Flächen statt Verläufe im Editor; Editor und Presets prüfen das Schema nur noch bei Versionswechsel.",
@@ -114,5 +115,5 @@
   "requires_cms": "4.0.0",
   "min_php": "8.4.1",
   "requires_php": "8.4.1",
-  "last_updated": "2026-12-13"
+  "last_updated": "2026-12-22"
 }

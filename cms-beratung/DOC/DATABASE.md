@@ -1,6 +1,6 @@
 # 365CMS | Beratung – Datenbank
 
-> Stand 3.0.0 (Schema `CMS_BERATUNG_DB_VERSION` = `3`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
+> Stand 3.0.0 (Schema `CMS_BERATUNG_DB_VERSION` = `5`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
 
 `CMS_Beratung_Installer::maybe_install()` läuft bei `cms_init` nur, wenn die Option `beratung_db_version` (über `OptionStore`) abweicht. Spalten-Migrationen laufen nach dem Anlegen aller Tabellen. Alle Tabellen besitzen `tenant_id` (vorbereitet für Mandantenfilter).
 
@@ -14,7 +14,7 @@
 | `meta_title`, `meta_description`, `focus_keyword`, `canonical_url` | VARCHAR | SEO |
 | `status` | VARCHAR(24) | `draft`, `published`, `private`, `archived` |
 | `template` | VARCHAR(64) | Layout-Vorlage |
-| `max_content_width` | INT UNSIGNED | 720–1160 |
+| `max_content_width` | INT UNSIGNED | 0 = Breite des Themes, sonst 720–1920 |
 | `custom_design_enabled`, `use_global_settings`, `use_global_design` | TINYINT(1) | Design-Quelle (siehe [GLOBAL-DESIGN-MODULE.md](GLOBAL-DESIGN-MODULE.md)) |
 | `show_header`, `show_footer`, `show_breadcrumb`, `show_toc`, `show_anchor_nav` | TINYINT(1) | Darstellung |
 | `noindex`, `nofollow` | TINYINT(1) | Robots; `noindex` = nicht in Sitemap/Suche |
@@ -50,7 +50,7 @@ Schlüssel/Wert je Mandant (`UNIQUE (tenant_id, setting_key)`). Schlüssel und S
 | `payload_json` | JSON | vollständige Formularwerte |
 | `ip_address`, `user_agent` | | nur bei aktivierter Option |
 | `status` | VARCHAR(24) | `new`, `read`, `in_progress`, `answered`, `done`, `archived` |
-| `is_spam` | TINYINT(1) | Honeypot-Treffer (in Listen ausgeblendet) |
+| `is_spam` | TINYINT(1) | Reserviert, derzeit immer 0: Honeypot-Treffer werden nicht gespeichert |
 | `created_at` | TIMESTAMP | |
 
 Indizes: `idx_landingpage`, `idx_tenant`, `idx_status`, `idx_created_at`.

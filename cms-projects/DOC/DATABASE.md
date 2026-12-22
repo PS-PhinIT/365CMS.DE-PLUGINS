@@ -1,6 +1,6 @@
 # 365CMS | Projekte – Datenbank
 
-> Stand 4.0.0 (Schema `CMS_Projects_Service::DB_VERSION` = `2`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
+> Stand 4.1.0 (Schema `CMS_Projects_Service::DB_VERSION` = `2`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
 
 Tabellen werden über `CMS_Projects_Repository::ensureTables()` angelegt – nur bei Aktivierung, über *Einstellungen › Tabellen prüfen* oder wenn die Option `cms_projects_db_version` von `DB_VERSION` abweicht.
 
@@ -61,13 +61,13 @@ Indizes: `idx_project_scope (project_id, scope, is_active)`, `idx_project_widget
 |---|---|---|
 | `id` | INT UNSIGNED, PK, AI | |
 | `project_id`, `board_id` | INT UNSIGNED | Board-Löschung entfernt dessen Tickets |
-| `column_key` | VARCHAR(80) | Spalten-Schlüssel des Boards |
+| `column_key` | VARCHAR(80) | Spalten-Schlüssel (`key`) des Boards |
 | `title` | VARCHAR(190) | |
 | `description` | LONGTEXT | |
 | `priority` | VARCHAR(20) | `low`, `medium`, `high`, `critical` |
 | `assignee_name` | VARCHAR(190) | Freitext |
 | `due_date` | DATE NULL | Grundlage für „überfällig“ |
-| `sort_order` | INT UNSIGNED | Reihenfolge in der Spalte (Drag & Drop) |
+| `sort_order` | INT UNSIGNED | Reihenfolge in der Spalte (Drag & Drop); beim Verschieben ändert sich `updated_at` nur am verschobenen Ticket |
 | `is_public`, `is_active` | TINYINT(1) | |
 | `payload` | LONGTEXT | reserviert |
 | `created_at`, `updated_at` | DATETIME | |

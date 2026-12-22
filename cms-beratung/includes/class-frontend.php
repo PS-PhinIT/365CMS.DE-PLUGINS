@@ -168,9 +168,11 @@ final class CMS_Beratung_Frontend
         $page['noindex'] = 1;
         $page['nofollow'] = 1;
         $page['is_preview'] = 1;
+        $page['meta_title'] = 'Vorschau: ' . (string) ($page['public_title'] ?? 'CMS Beratung');
         $page['show_header'] = 1;
         $page['show_footer'] = 1;
         $this->currentPage = $page;
+        CMS_Beratung_SEO::apply_request_meta($page);
 
         if (class_exists('CMS\\ThemeManager')) {
             \CMS\ThemeManager::instance()->getHeader(['title' => 'Vorschau: ' . (string) ($page['public_title'] ?? 'CMS Beratung')]);
@@ -205,6 +207,7 @@ final class CMS_Beratung_Frontend
         }
 
         $this->currentPage = $page;
+        CMS_Beratung_SEO::apply_request_meta($page);
         $formResult = CMS_Beratung_Forms::handle_submission($page);
 
         if ($standaloneVariant) {
@@ -231,7 +234,7 @@ final class CMS_Beratung_Frontend
         if (class_exists('CMS\\ThemeManager')) {
             \CMS\ThemeManager::instance()->loadTheme();
         }
-        $title = htmlspecialchars((string) ($page['meta_title'] ?? $page['public_title'] ?? 'CMS Beratung'), ENT_QUOTES, 'UTF-8');
+        $title = htmlspecialchars(trim((string) ($page['meta_title'] ?? '')) ?: (string) ($page['public_title'] ?? 'CMS Beratung'), ENT_QUOTES, 'UTF-8');
         $bodyClass = 'cms-beratung-page cms-beratung-standalone-page';
         if (class_exists('CMS\\Hooks')) {
             $bodyClass = (string) \CMS\Hooks::applyFilters('body_class', $bodyClass);

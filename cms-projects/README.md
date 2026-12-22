@@ -2,8 +2,8 @@
 
 `cms-projects` ist ein 365CMS-Plugin für JIRA-ähnliche Projektsteuerung mit Projekt-Dashboards, Boards, Tickets und Widgets.
 
-- **Version:** 4.0.3
-- **Voraussetzungen:** 365CMS 4.0.0 (getestet mit 4.2.24), PHP 8.4.1
+- **Version:** 4.1.0
+- **Voraussetzungen:** 365CMS 4.0.0 (getestet mit 4.3.1), PHP 8.4.1
 - **Admin:** `/admin/plugins/cms-projects` (Übersicht, Projekte mit Reitern Stammdaten/Boards/Widgets/Tickets, Audit-Log, Einstellungen)
 - **Technische Dokumentation:** [DOC/README.md](DOC/README.md)
 
@@ -21,6 +21,7 @@
 - Public-Routen:
   - `/projects`
   - `/projects/<slug>`
+  - jeweils auch unter `/en/…`
 - Member-Bereich:
   - `/member/plugin/projects`
 
@@ -45,20 +46,13 @@ Das Plugin verarbeitet im Seiteninhalt folgende Tags:
 [cms_projects_widget project="mein-projekt" scope="member" type="stats"]
 ```
 
-## MVP-Stand
+## Funktionsumfang
 
-Dieses erste MVP enthält bereits:
-
-- Datenbanktabellen für Projekte, Boards und Widgets
-- Admin-Maske zum Anlegen von Projekten
-- Board- und Widget-Erstellung pro Projekt
+- Datenbanktabellen für Projekte, Boards, Widgets, Tickets und Audit-Protokoll
+- Admin-Masken zum Anlegen, Bearbeiten und Löschen von Projekten, Boards, Widgets und Tickets
+- Tickets je Board mit Priorität, Zuständigkeit, Fälligkeit und Drag & Drop zwischen Spalten
+- JSON-Export je Projekt, CSV-Export des Audit-Protokolls
 - Member-Dashboard-Integration
-- öffentliche Projektseiten
+- öffentliche Projektseiten (Deutsch und Englisch) mit Sitemap- und Suchanbindung
 
-## Nächste sinnvolle Ausbaustufen
-
-- Aufgaben/Tickets je Board als eigene Datensätze
-- Kommentare, Verantwortliche und Fälligkeiten
-- Drag-and-drop für Board-Spalten
-- Dateien, Releases und Activity-Feed
-- Rollen/Rechte je Projekt
+Nicht enthalten: Kommentare, Dateianhänge und Rechte je Projekt.

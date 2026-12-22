@@ -508,6 +508,8 @@ final class CMS_Beratung_Import_Export
             return '#' . $anchor;
         }
         if ($type === 'email') {
+            // Gespeicherte Ziele tragen das Präfix bereits; ohne Entfernen wäre der Link beim nächsten Speichern leer.
+            $value = (string) preg_replace('/^mailto:/i', '', $value);
             return filter_var($value, FILTER_VALIDATE_EMAIL) ? 'mailto:' . $value : CMS_Beratung_Settings::public_url($value);
         }
         if ($type === 'phone') {

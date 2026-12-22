@@ -7,20 +7,20 @@ if (!defined('ABSPATH')) {
 
 $publicLang = isset($publicLang) && $publicLang === 'en' ? 'en' : 'de';
 $publicI18n = [
-    'hero_title_archive' => ['de' => 'Oeffentliche Projektuebersicht', 'en' => 'Public project overview'],
-    'hero_desc_archive' => ['de' => 'Projekt-Dashboards, Statusinformationen und Boards im oeffentlichen Zugriff.', 'en' => 'Project dashboards, status updates, and boards available publicly.'],
+    'hero_title_archive' => ['de' => 'Öffentliche Projektübersicht', 'en' => 'Public project overview'],
+    'hero_desc_archive' => ['de' => 'Projekt-Dashboards, Statusinformationen und Boards im öffentlichen Zugriff.', 'en' => 'Project dashboards, status updates, and boards available publicly.'],
     'project_count' => ['de' => 'Projekt(e)', 'en' => 'Project(s)'],
     'boards' => ['de' => 'Boards', 'en' => 'Boards'],
     'widgets' => ['de' => 'Widgets', 'en' => 'Widgets'],
     'tickets' => ['de' => 'Tickets', 'en' => 'Tickets'],
-    'status_empty_projects' => ['de' => 'Aktuell sind keine oeffentlichen Projekte sichtbar.', 'en' => 'There are currently no public projects visible.'],
+    'status_empty_projects' => ['de' => 'Aktuell sind keine öffentlichen Projekte sichtbar.', 'en' => 'There are currently no public projects visible.'],
     'default_owner' => ['de' => 'Projektteam', 'en' => 'Project team'],
-    'open_project' => ['de' => 'Projekt oeffnen', 'en' => 'Open project'],
-    'status_empty_boards' => ['de' => 'Fuer dieses oeffentliche Projekt sind aktuell keine Boards sichtbar.', 'en' => 'No boards are currently visible for this public project.'],
-    'status_empty_widgets' => ['de' => 'Fuer dieses Projekt sind keine oeffentlichen Widgets vorhanden.', 'en' => 'There are no public widgets for this project.'],
+    'open_project' => ['de' => 'Projekt öffnen', 'en' => 'Open project'],
+    'status_empty_boards' => ['de' => 'Für dieses öffentliche Projekt sind aktuell keine Boards sichtbar.', 'en' => 'No boards are currently visible for this public project.'],
+    'status_empty_widgets' => ['de' => 'Für dieses Projekt sind keine öffentlichen Widgets vorhanden.', 'en' => 'There are no public widgets for this project.'],
     'block_default' => ['de' => 'Block', 'en' => 'Block'],
     'wip_limit_reached' => ['de' => 'WIP-Limit erreicht', 'en' => 'WIP limit reached'],
-    'wip_limit_exceeded' => ['de' => 'WIP-Limit ueberschritten', 'en' => 'WIP limit exceeded'],
+    'wip_limit_exceeded' => ['de' => 'WIP-Limit überschritten', 'en' => 'WIP limit exceeded'],
 ];
 $t = static function (string $key, string $fallback = '') use ($publicI18n, $publicLang): string {
     $entry = $publicI18n[$key] ?? null;
@@ -50,7 +50,7 @@ $buildProjectPath = static function (string $slug, string $lang) : string {
     return $lang === 'en' ? '/en/' . $relativePath : '/' . $relativePath;
 };
 
-$renderBoardBlock = static function (array $board) use ($t): void {
+$renderBoardBlock = static function (array $board) use ($t, $publicLang): void {
     $payload = (array) ($board['payload_data'] ?? []);
     $groups = [];
     foreach (['columns', 'lanes', 'clusters', 'stages', 'milestones'] as $key) {
@@ -91,7 +91,7 @@ $renderBoardBlock = static function (array $board) use ($t): void {
             echo '<div class="cp-ticket-stack">';
             foreach ((array) ($group['tasks'] ?? []) as $task) {
                 echo '<article class="cp-ticket-card">';
-                echo '<div class="cp-ticket-card__head"><strong>' . htmlspecialchars((string) ($task['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span class="cp-badge">' . htmlspecialchars((string) ($task['priority_label'] ?? ''), ENT_QUOTES, 'UTF-8') . '</span></div>';
+                echo '<div class="cp-ticket-card__head"><strong>' . htmlspecialchars((string) ($task['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span class="cp-badge">' . htmlspecialchars(CMS_Projects_Service::publicLabel('priority', (string) ($task['priority'] ?? ''), (string) ($task['priority_label'] ?? ''), $publicLang), ENT_QUOTES, 'UTF-8') . '</span></div>';
                 if (!empty($task['description'])) {
                     echo '<p>' . nl2br(htmlspecialchars((string) ($task['description'] ?? ''), ENT_QUOTES, 'UTF-8')) . '</p>';
                 }
@@ -113,11 +113,11 @@ $renderBoardBlock = static function (array $board) use ($t): void {
     echo '</article>';
 };
 
-$renderWidgetBlock = static function (array $widget): void {
+$renderWidgetBlock = static function (array $widget) use ($publicLang): void {
     $payload = (array) ($widget['payload_data'] ?? []);
     $type = (string) ($widget['widget_type'] ?? 'text');
     echo '<article class="cp-widget-card">';
-    echo '<div class="cp-widget-card__head"><strong>' . htmlspecialchars((string) ($widget['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span>' . htmlspecialchars((string) ($widget['widget_label'] ?? ''), ENT_QUOTES, 'UTF-8') . '</span></div>';
+    echo '<div class="cp-widget-card__head"><strong>' . htmlspecialchars((string) ($widget['title'] ?? ''), ENT_QUOTES, 'UTF-8') . '</strong><span>' . htmlspecialchars(CMS_Projects_Service::publicLabel('widget', $type, (string) ($widget['widget_label'] ?? ''), $publicLang), ENT_QUOTES, 'UTF-8') . '</span></div>';
     if ($type === 'text') {
         echo '<p>' . nl2br(htmlspecialchars((string) ($widget['content'] ?? ''), ENT_QUOTES, 'UTF-8')) . '</p>';
     } elseif ($type === 'checklist') {
@@ -150,7 +150,7 @@ $renderWidgetBlock = static function (array $widget): void {
     echo '</article>';
 };
 ?>
-<main class="cp-public-shell">
+<div class="cp-public-shell">
     <section class="cp-public-hero">
         <div class="cp-hero-copy">
             <span class="cp-kicker">365CMS Projects</span>
@@ -176,7 +176,7 @@ $renderWidgetBlock = static function (array $widget): void {
                     <article class="cp-project-card">
                         <?php echo CMS_Projects_Service::accentSwatch($project); ?>
                         <div class="cp-card-meta-row">
-                            <span class="cp-badge"><?php echo htmlspecialchars((string) ($project['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'); ?></span>
+                            <span class="cp-badge"><?php echo htmlspecialchars(CMS_Projects_Service::publicLabel('status', (string) ($project['status'] ?? 'active'), (string) ($project['status_label'] ?? 'Aktiv'), $publicLang), ENT_QUOTES, 'UTF-8'); ?></span>
                             <span class="cp-badge"><?php echo htmlspecialchars((string) (($project['owner_name'] ?? '') !== '' ? ($project['owner_name'] ?? '') : $t('default_owner', 'Project team')), ENT_QUOTES, 'UTF-8'); ?></span>
                         </div>
                         <h2><?php echo htmlspecialchars((string) ($project['name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></h2>
@@ -197,7 +197,7 @@ $renderWidgetBlock = static function (array $widget): void {
                 <article class="cp-project-detail-card">
                     <?php echo CMS_Projects_Service::accentSwatch((array) ($dashboard['project'] ?? [])); ?>
                     <div class="cp-card-meta-row">
-                        <span class="cp-badge"><?php echo htmlspecialchars((string) ($dashboard['project']['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'); ?></span>
+                        <span class="cp-badge"><?php echo htmlspecialchars(CMS_Projects_Service::publicLabel('status', (string) ($dashboard['project']['status'] ?? 'active'), (string) ($dashboard['project']['status_label'] ?? 'Aktiv'), $publicLang), ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php if (!empty($dashboard['project']['owner_name'])): ?>
                             <span class="cp-badge"><?php echo htmlspecialchars((string) ($dashboard['project']['owner_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></span>
                         <?php endif; ?>
@@ -226,4 +226,4 @@ $renderWidgetBlock = static function (array $widget): void {
             </aside>
         </section>
     <?php endif; ?>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>
