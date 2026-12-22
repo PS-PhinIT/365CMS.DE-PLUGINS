@@ -82,8 +82,8 @@ final class CMS_365NET_Events_Post_Type
         }
 
         $label = trim((string) ($settings['nav_label'] ?? 'Events')) ?: 'Events';
-        $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
-        $active = str_starts_with($path, '/events') ? 'active' : '';
+        $path = CMS_365NET_Events::instance()->requestPath();
+        $active = $path === '/events' || str_starts_with($path, '/events/') ? 'active' : '';
         echo '<a href="' . htmlspecialchars(rtrim((string) SITE_URL, '/') . '/events', ENT_QUOTES, 'UTF-8') . '" class="nav-link ' . htmlspecialchars($active, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
     }
 
@@ -100,7 +100,10 @@ final class CMS_365NET_Events_Post_Type
             'date_mode' => $showPast ? 'past' : 'future',
             'from' => date('Y-m-d'),
             'before' => date('Y-m-d'),
-            'order' => $showPast ? 'date_desc' : '',
+            // Events ohne Datum („Termin offen“, „Herbst 2026“) stehen am Ende der kommenden Events.
+            'include_undated' => !$showPast,
+            'public_counts' => true,
+            'order' => $showPast ? 'date_desc' : 'date_asc_undated_last',
         ];
         $total = $db->countEvents($eventArgs);
         $pagination = $this->paginationData($page, $total, self::PUBLIC_PER_PAGE);
@@ -112,19 +115,21 @@ final class CMS_365NET_Events_Post_Type
         $eventArgs['offset'] = ((int) $pagination['current'] - 1) * self::PUBLIC_PER_PAGE;
         $events = $db->getEvents($eventArgs);
 
-        // Top-Partner-Kennzeichen gebündelt laden (vorher je Event mehrere Abfragen).
+        // Top-Partner-Kennzeichen gebündelt laden: je eine Abfrage für Namen und Kennzeichen statt je Event.
+        $names = [];
+        foreach ($events as $event) {
+            if (!isset($event->linked_company_id)) {
+                array_push($names, (string) ($event->organizer ?? ''), (string) ($event->contact_name ?? ''));
+            }
+        }
+        $matches = $db->matchCompanyNames($names);
         $companyIds = [];
         foreach ($events as $event) {
             $companyId = (int) ($event->linked_company_id ?? 0);
-            if ($companyId <= 0) {
-                $companyId = (int) ($db->detectCompanyIdBySignals([
-                    'organizer' => (string) ($event->organizer ?? ''),
-                    'company' => (string) ($event->organizer ?? ''),
-                    'contact_name' => (string) ($event->contact_name ?? ''),
-                    'website' => (string) ($event->website ?? ''),
-                    'registration_url' => (string) ($event->registration_url ?? ''),
-                    'ticket_url' => (string) ($event->ticket_url ?? ''),
-                ]) ?? 0);
+            if (!isset($event->linked_company_id)) {
+                $companyId = $matches[$db->normalizeMatchValue((string) ($event->organizer ?? ''))]
+                    ?? $matches[$db->normalizeMatchValue((string) ($event->contact_name ?? ''))]
+                    ?? 0;
             }
             $event->resolved_company_id = $companyId;
             if ($companyId > 0) {
@@ -162,80 +167,15 @@ final class CMS_365NET_Events_Post_Type
             return;
         }
 
-        $speakers = $db->getSpeakersForEvent((int) $event->id);
+        // Entwürfe zuerst ausfiltern: Sie dürfen auch keine Firmen oder Experts auf die Seite bringen.
+        $speakers = array_values(array_filter($db->getSpeakersForEvent((int) $event->id), static fn (mixed $speaker): bool => is_object($speaker)
+            && (!isset($speaker->status) || (string) $speaker->status === 'published')));
         CMS\Hooks::doAction('cms_365net_event_viewed', (int) $event->id);
 
-        $linkedCompany = $db->getLinkedCompany(isset($event->linked_company_id) ? (int) $event->linked_company_id : null);
-        $linkedExpert = $db->getLinkedExpert(isset($event->linked_expert_id) ? (int) $event->linked_expert_id : null);
-
-        $eventSignals = [
+        [$linkedCompany, $linkedExpert] = $this->resolveLinks($event, [
             'organizer' => (string) ($event->organizer ?? ''),
-            'company' => (string) ($event->organizer ?? ''),
             'contact_name' => (string) ($event->contact_name ?? ''),
-            'website' => (string) ($event->website ?? ''),
-            'registration_url' => (string) ($event->registration_url ?? ''),
-            'ticket_url' => (string) ($event->ticket_url ?? ''),
-        ];
-
-        if ($linkedCompany === null) {
-            $linkedCompany = $db->detectLinkedCompanyBySignals($eventSignals);
-        }
-        if ($linkedExpert === null) {
-            $linkedExpert = $db->detectLinkedExpertBySignals($eventSignals);
-        }
-
-        if (($linkedCompany === null || $linkedExpert === null) && $speakers !== []) {
-            foreach ($speakers as $speaker) {
-                if (!is_object($speaker)) {
-                    continue;
-                }
-
-                $speakerId = (int) ($speaker->id ?? 0);
-
-                if ($linkedCompany === null) {
-                    $speakerLinkedCompanyId = (int) ($speaker->linked_company_id ?? 0);
-                    if ($speakerLinkedCompanyId > 0) {
-                        $linkedCompany = $db->getLinkedCompany($speakerLinkedCompanyId);
-                    }
-                    if ($linkedCompany === null && $speakerId > 0) {
-                        $linkedCompany = $db->findLinkedCompanyBySpeakerId($speakerId);
-                    }
-                }
-
-                if ($linkedExpert === null) {
-                    $speakerLinkedExpertId = (int) ($speaker->linked_expert_id ?? 0);
-                    if ($speakerLinkedExpertId > 0) {
-                        $linkedExpert = $db->getLinkedExpert($speakerLinkedExpertId);
-                    }
-                    if ($linkedExpert === null && $speakerId > 0) {
-                        $linkedExpert = $db->findLinkedExpertBySpeakerId($speakerId);
-                    }
-                }
-
-                if ($linkedCompany !== null && $linkedExpert !== null) {
-                    break;
-                }
-            }
-        }
-
-        if ($linkedCompany === null && $linkedExpert !== null) {
-            $expertLinkedCompanyId = (int) ($linkedExpert->linked_company_id ?? 0);
-            if ($expertLinkedCompanyId > 0) {
-                $linkedCompany = $db->getLinkedCompany($expertLinkedCompanyId);
-            }
-        }
-        if ($linkedExpert === null && $linkedCompany !== null) {
-            $companyLinkedExpertId = (int) ($linkedCompany->linked_expert_id ?? 0);
-            if ($companyLinkedExpertId > 0) {
-                $linkedExpert = $db->getLinkedExpert($companyLinkedExpertId);
-            }
-        }
-
-        // Öffentlich nur veröffentlichte Speaker und aktive Firmen/Experts zeigen (Entwürfe nicht preisgeben).
-        $speakers = array_values(array_filter($speakers, static fn (mixed $speaker): bool => is_object($speaker)
-            && (!isset($speaker->status) || (string) $speaker->status === 'published')));
-        $linkedCompany = $this->publicLink($linkedCompany);
-        $linkedExpert = $this->publicLink($linkedExpert);
+        ], $speakers, true);
 
         $this->setSeoMeta([
             'title' => (string) (($event->seo_title ?? '') ?: ($event->title ?? '')),
@@ -243,10 +183,10 @@ final class CMS_365NET_Events_Post_Type
             'canonical_url' => rtrim((string) SITE_URL, '/') . '/events/' . rawurlencode((string) $event->slug),
             'og_type' => 'article',
             'og_image' => (string) (($event->og_image_url ?? '') ?: ($event->image_url ?? '')),
-            'schema_type' => 'Event',
             'robots_index' => true,
             'robots_follow' => true,
         ]);
+        $this->addJsonLd($this->eventSchema($event, $speakers));
 
         $this->renderWithTheme('single-event', [
             'event' => $event,
@@ -262,7 +202,7 @@ final class CMS_365NET_Events_Post_Type
         $db = CMS_365NET_Events_Database::instance();
         $search = $this->cleanQuery((string) ($_GET['q'] ?? ''));
         $page = $this->pageNumber();
-        $speakerArgs = ['status' => 'published', 'search' => $search];
+        $speakerArgs = ['status' => 'published', 'search' => $search, 'public_counts' => true];
         $total = $db->countSpeakers($speakerArgs);
         $pagination = $this->paginationData($page, $total, self::PUBLIC_PER_PAGE);
         if ($page > (int) $pagination['total_pages']) {
@@ -303,59 +243,24 @@ final class CMS_365NET_Events_Post_Type
         $events = $db->getEventsForSpeaker((int) $speaker->id);
         CMS\Hooks::doAction('cms_365net_speaker_viewed', (int) $speaker->id);
 
-        $linkedCompany = $db->getLinkedCompany(isset($speaker->linked_company_id) ? (int) $speaker->linked_company_id : null);
-        $linkedExpert = $db->getLinkedExpert(isset($speaker->linked_expert_id) ? (int) $speaker->linked_expert_id : null);
-
-        $speakerId = (int) ($speaker->id ?? 0);
-        if ($linkedCompany === null && $speakerId > 0) {
-            $linkedCompany = $db->findLinkedCompanyBySpeakerId($speakerId);
-        }
-        if ($linkedExpert === null && $speakerId > 0) {
-            $linkedExpert = $db->findLinkedExpertBySpeakerId($speakerId);
-        }
-
-        $speakerSignals = [
+        [$linkedCompany, $linkedExpert] = $this->resolveLinks($speaker, [
             'display_name' => (string) ($speaker->display_name ?? ''),
             'first_name' => (string) ($speaker->first_name ?? ''),
             'last_name' => (string) ($speaker->last_name ?? ''),
             'company' => (string) ($speaker->company ?? ''),
             'email' => (string) ($speaker->email ?? ''),
-            'website' => (string) ($speaker->website ?? ''),
-        ];
-        if ($linkedCompany === null) {
-            $linkedCompany = $db->detectLinkedCompanyBySignals($speakerSignals);
-        }
-        if ($linkedExpert === null) {
-            $linkedExpert = $db->detectLinkedExpertBySignals($speakerSignals);
-        }
-
-        if ($linkedCompany === null && $linkedExpert !== null) {
-            $expertLinkedCompanyId = (int) ($linkedExpert->linked_company_id ?? 0);
-            if ($expertLinkedCompanyId > 0) {
-                $linkedCompany = $db->getLinkedCompany($expertLinkedCompanyId);
-            }
-        }
-        if ($linkedExpert === null && $linkedCompany !== null) {
-            $companyLinkedExpertId = (int) ($linkedCompany->linked_expert_id ?? 0);
-            if ($companyLinkedExpertId > 0) {
-                $linkedExpert = $db->getLinkedExpert($companyLinkedExpertId);
-            }
-        }
-
-        $linkedCompany = $this->publicLink($linkedCompany);
-        $linkedExpert = $this->publicLink($linkedExpert);
+        ], [$speaker]);
 
         $this->setSeoMeta([
             'title' => (string) (($speaker->seo_title ?? '') ?: ($speaker->display_name ?? '')),
             'description' => $this->plainText((string) (($speaker->seo_description ?? '') ?: ($speaker->bio ?? '') ?: ($speaker->topic ?? '')), 300),
             // /event-speakers/… ist ein Alias – kanonisch ist /speakers/….
             'canonical_url' => rtrim((string) SITE_URL, '/') . '/speakers/' . rawurlencode((string) $speaker->slug),
-            'og_type' => 'profile',
             'og_image' => (string) (($speaker->og_image_url ?? '') ?: ($speaker->avatar_url ?? '')),
-            'schema_type' => 'Person',
             'robots_index' => true,
             'robots_follow' => true,
         ]);
+        $this->addJsonLd($this->speakerSchema($speaker, $linkedCompany));
 
         $this->renderWithTheme('single-speaker', [
             'speaker' => $speaker,
@@ -485,6 +390,210 @@ final class CMS_365NET_Events_Post_Type
         exit;
     }
 
+    // --- Verknüpfungen --------------------------------------------------------------------------
+
+    /**
+     * Öffentlich sichtbare Firma und Expert eines Events/Speakers: gespeicherte Verknüpfung, sonst Verweise der
+     * Speaker und exakter Name. 0 = der Admin hat „Keine Verknüpfung“ gewählt.
+     *
+     * @param array<string, string> $signals
+     * @param array<int, object> $speakers nur veröffentlichte Speaker
+     * @param bool $namesFirst Events: Der Veranstalter geht vor den Firmen der Speaker.
+     * @return array{0: ?object, 1: ?object} [Firma, Expert]
+     */
+    private function resolveLinks(object $record, array $signals, array $speakers, bool $namesFirst = false): array
+    {
+        $db = CMS_365NET_Events_Database::instance();
+        $resolved = ['company' => null, 'expert' => null];
+        $enabled = [];
+        foreach (array_keys($resolved) as $kind) {
+            $field = 'linked_' . $kind . '_id';
+            $load = $kind === 'company' ? $db->getLinkedCompanies(...) : $db->getLinkedExperts(...);
+            $stored = isset($record->{$field}) ? (int) $record->{$field} : null;
+            $enabled[$kind] = $stored !== 0;
+            if (!$enabled[$kind]) {
+                continue;
+            }
+            if ($stored !== null) {
+                $resolved[$kind] = $load([$stored])[$stored] ?? null;
+            }
+            $detect = fn (): ?object => $this->publicLink($kind === 'company' ? $db->detectLinkedCompanyBySignals($signals) : $db->detectLinkedExpertBySignals($signals));
+            // Inaktive Datensätze weder zeigen noch ihre eigenen Verknüpfungen weiterverfolgen.
+            $resolved[$kind] = $this->publicLink($resolved[$kind]);
+            if ($namesFirst) {
+                $resolved[$kind] ??= $detect();
+            }
+            if ($resolved[$kind] === null && $speakers !== []) {
+                $speakerIds = array_map(static fn (object $speaker): int => (int) ($speaker->id ?? 0), $speakers);
+                $reverse = $db->findSourceIdsBySpeakers($kind, $speakerIds);
+                $candidates = [];
+                foreach ($speakers as $speaker) {
+                    $candidates[] = (int) ($speaker->{$field} ?? 0);
+                    $candidates[] = $reverse[(int) ($speaker->id ?? 0)] ?? 0;
+                }
+                $rows = $load($candidates);
+                foreach ($candidates as $id) {
+                    $resolved[$kind] = $this->publicLink($rows[$id] ?? null);
+                    if ($resolved[$kind] !== null) {
+                        break;
+                    }
+                }
+            }
+            if (!$namesFirst) {
+                $resolved[$kind] ??= $detect();
+            }
+        }
+
+        if ($resolved['company'] === null && $enabled['company'] && $resolved['expert'] !== null) {
+            $resolved['company'] = $this->publicLink($db->getLinkedCompany((int) ($resolved['expert']->linked_company_id ?? 0)));
+        } elseif ($resolved['expert'] === null && $enabled['expert'] && $resolved['company'] !== null) {
+            $resolved['expert'] = $this->publicLink($db->getLinkedExpert((int) ($resolved['company']->linked_expert_id ?? 0)));
+        }
+
+        return [$resolved['company'], $resolved['expert']];
+    }
+
+    // --- Strukturierte Daten --------------------------------------------------------------------
+
+    /**
+     * Strukturierte Daten im head ausgeben. Der SEO-Dienst des Cores kennt die Typen Event und Person nicht; Ausgabe
+     * wie dort als Datenblock mit maskierten HTML-Zeichen.
+     *
+     * @param array<string, mixed> $schema
+     */
+    private function addJsonLd(array $schema): void
+    {
+        $json = $schema !== [] ? json_encode(
+            ['@context' => 'https://schema.org'] + $schema,
+            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE
+        ) : false;
+        if (is_string($json)) {
+            CMS\Hooks::addAction('head', static function () use ($json): void {
+                echo '<script type="application/ld+json">' . $json . '</script>' . "\n";
+            }, 20);
+        }
+    }
+
+    /**
+     * Nur Angaben, die auch auf der Seite stehen (kein Online-/Stream-Link, keine Kontaktdaten).
+     *
+     * @param array<int, object> $speakers
+     * @return array<string, mixed> leer ohne Startdatum (Pflichtangabe)
+     */
+    private function eventSchema(object $event, array $speakers): array
+    {
+        if (empty($event->start_date)) {
+            return [];
+        }
+
+        $url = rtrim((string) SITE_URL, '/') . '/events/' . rawurlencode((string) $event->slug);
+        $online = (string) ($event->attendance_mode ?? '');
+        $place = $this->schemaValues([
+            '@type' => 'Place',
+            'name' => (string) (($event->venue_name ?? '') ?: ($event->location ?? '')),
+            'address' => $this->schemaValues([
+                '@type' => 'PostalAddress',
+                'streetAddress' => (string) ($event->street ?? ''),
+                'postalCode' => (string) ($event->postal_code ?? ''),
+                'addressLocality' => (string) (($event->city ?? '') ?: ($event->location ?? '')),
+                'addressCountry' => (string) ($event->country ?? ''),
+            ]),
+        ]);
+        $virtual = ['@type' => 'VirtualLocation', 'url' => $url];
+        $locations = match ($online) {
+            'Online' => $virtual,
+            'Hybrid' => array_values(array_filter([$place, $virtual])),
+            default => $place,
+        };
+        $offers = [];
+        foreach (['ticket_url', 'registration_url'] as $field) {
+            if (!empty($event->{$field})) {
+                $offers = ['@type' => 'Offer', 'url' => $this->absoluteUrl((string) $event->{$field})];
+                if ((string) ($event->price_class ?? '') === 'Kostenfrei' || (float) ($event->price_min ?? 0) > 0) {
+                    $offers['price'] = number_format((string) ($event->price_class ?? '') === 'Kostenfrei' ? 0.0 : (float) $event->price_min, 2, '.', '');
+                    $offers['priceCurrency'] = strtoupper((string) (($event->currency ?? '') ?: 'EUR'));
+                }
+                break;
+            }
+        }
+
+        return $this->schemaValues([
+            '@type' => 'Event',
+            'name' => (string) ($event->title ?? ''),
+            'url' => $url,
+            'description' => $this->plainText((string) (($event->excerpt ?? '') ?: ($event->description ?? '')), 500),
+            'image' => $this->absoluteUrl((string) ($event->image_url ?? '')),
+            'startDate' => $this->schemaDate((string) $event->start_date, (string) ($event->start_time ?? ''), (string) ($event->timezone ?? '')),
+            'endDate' => $this->schemaDate((string) (($event->end_date ?? '') ?: (!empty($event->end_time) ? $event->start_date : '')), (string) ($event->end_time ?? ''), (string) ($event->timezone ?? '')),
+            'eventAttendanceMode' => match ($online) {
+                'Online' => 'https://schema.org/OnlineEventAttendanceMode',
+                'Hybrid' => 'https://schema.org/MixedEventAttendanceMode',
+                'Vor Ort' => 'https://schema.org/OfflineEventAttendanceMode',
+                default => '',
+            },
+            'location' => $locations,
+            'organizer' => $this->schemaValues(['@type' => 'Organization', 'name' => (string) ($event->organizer ?? '')]),
+            'performer' => array_map(static fn (object $speaker): array => [
+                '@type' => 'Person',
+                'name' => (string) ($speaker->display_name ?? ''),
+                'url' => rtrim((string) SITE_URL, '/') . '/speakers/' . rawurlencode((string) ($speaker->slug ?? '')),
+            ], $speakers),
+            'offers' => $offers,
+        ]);
+    }
+
+    /** @return array<string, mixed> ohne E-Mail und Telefon (im Admin als „nicht öffentlich“ gekennzeichnet) */
+    private function speakerSchema(object $speaker, ?object $linkedCompany): array
+    {
+        $profiles = [];
+        foreach (['website', 'linkedin_url', 'x_url', 'youtube_url', 'github_url'] as $field) {
+            if (!empty($speaker->{$field})) {
+                $profiles[] = $this->absoluteUrl((string) $speaker->{$field});
+            }
+        }
+
+        return $this->schemaValues([
+            '@type' => 'Person',
+            'name' => (string) ($speaker->display_name ?? ''),
+            'url' => rtrim((string) SITE_URL, '/') . '/speakers/' . rawurlencode((string) $speaker->slug),
+            'image' => $this->absoluteUrl((string) ($speaker->avatar_url ?? '')),
+            'description' => $this->plainText((string) ($speaker->bio ?? ''), 500),
+            'award' => (string) ($speaker->award ?? ''),
+            'worksFor' => $this->schemaValues(['@type' => 'Organization', 'name' => (string) ($linkedCompany->name ?? '')]),
+            'sameAs' => $profiles,
+        ]);
+    }
+
+    /**
+     * Leere Angaben entfernen; ein Objekt, von dem nur @type übrig bleibt, entfällt ganz.
+     *
+     * @param array<string, mixed> $values
+     * @return array<string, mixed>
+     */
+    private function schemaValues(array $values): array
+    {
+        $values = array_filter($values, static fn (mixed $value): bool => $value !== '' && $value !== [] && $value !== null);
+
+        return array_keys($values) === ['@type'] ? [] : $values;
+    }
+
+    private function schemaDate(string $date, string $time, string $timezone): string
+    {
+        if ($date === '' || preg_match('/^\d{2}:\d{2}/', $time) !== 1) {
+            return $date;
+        }
+        try {
+            return (new \DateTimeImmutable($date . ' ' . substr($time, 0, 5), new \DateTimeZone($timezone !== '' ? $timezone : date_default_timezone_get())))->format('c');
+        } catch (\Throwable) {
+            return $date;
+        }
+    }
+
+    private function absoluteUrl(string $url): string
+    {
+        return str_starts_with($url, '/') && !str_starts_with($url, '//') ? rtrim((string) SITE_URL, '/') . $url : $url;
+    }
+
     // --- SEO ------------------------------------------------------------------------------------
 
     /** @param array<string, mixed> $meta */
@@ -539,7 +648,7 @@ final class CMS_365NET_Events_Post_Type
         http_response_code(404);
         $theme = CMS\ThemeManager::instance();
         $theme->getHeader();
-        echo '<main class="cms-events-public"><div class="cms-events-container"><h1>404</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p><a class="cms-events-btn" href="' . htmlspecialchars(rtrim((string) SITE_URL, '/') . $backUrl, ENT_QUOTES, 'UTF-8') . '">Zurück</a></div></main>';
+        echo '<div class="cms-events-public"><div class="cms-events-container"><h1>404</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p><a class="cms-events-btn" href="' . htmlspecialchars(rtrim((string) SITE_URL, '/') . $backUrl, ENT_QUOTES, 'UTF-8') . '">Zurück</a></div></div>';
         $theme->getFooter();
     }
 

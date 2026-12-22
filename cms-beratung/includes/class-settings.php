@@ -112,6 +112,20 @@ final class CMS_Beratung_Settings
         return array_merge(self::defaults(), self::$cache);
     }
 
+    /** Gespeicherter Wert ohne Standardwert (null = Schlüssel fehlt); nutzt den Request-Cache von all(). */
+    public static function stored(string $key): ?string
+    {
+        self::all();
+
+        return self::$cache[$key] ?? null;
+    }
+
+    /** Request-Cache verwerfen, nachdem Einstellungen direkt in die Tabelle geschrieben wurden. */
+    public static function forget_cache(): void
+    {
+        self::$cache = null;
+    }
+
     /** @param array<string,string> $settings */
     public static function save(array $settings): void
     {
@@ -151,18 +165,20 @@ final class CMS_Beratung_Settings
 
         $db = \CMS\Database::instance();
         $prefix = self::prefix($db);
-        $exists = $db->prepare("SELECT id FROM {$prefix}beratung_settings WHERE tenant_id IS NULL AND setting_key = ? LIMIT 1");
+        // Eine Abfrage für alle vorhandenen Schlüssel statt einer je Einstellung.
+        $existing = $db->prepare("SELECT setting_key FROM {$prefix}beratung_settings WHERE tenant_id IS NULL");
+        $existing->execute();
+        $known = array_flip(array_map('strval', $existing->fetchAll(\PDO::FETCH_COLUMN)));
         $insert = $db->prepare("INSERT INTO {$prefix}beratung_settings (tenant_id, setting_key, setting_value) VALUES (NULL, ?, ?)");
         foreach ($settings as $key => $value) {
             $cleanKey = self::clean_key($key);
-            if ($cleanKey === '') {
+            if ($cleanKey === '' || isset($known[$cleanKey])) {
                 continue;
             }
-            $exists->execute([$cleanKey]);
-            if (!$exists->fetch()) {
-                $insert->execute([$cleanKey, $value]);
-            }
+            $insert->execute([$cleanKey, $value]);
+            $known[$cleanKey] = true;
         }
+        self::$cache = null;
     }
 
     /** @param array<string,mixed> $posted @return array<string,string> */
@@ -217,8 +233,14 @@ final class CMS_Beratung_Settings
     public static function text(string $value): string
     {
         $value = str_replace(["\r\n", "\r"], "\n", $value);
-        $value = strip_tags($value);
-        return trim((string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u', '', $value));
+        $value = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]+/u', '', $value);
+        // strip_tags() verwirft ab jedem „<“ den Rest („Budget <5000 EUR“, „<max@example.com>“):
+        // Zeichen, die kein Tag beginnen, vorher schützen und danach zurückschreiben.
+        $noTag = '/<(?![!?]|\/?[a-z][a-z0-9:-]*(?:[\s\/>]|$))/i';
+        $value = str_replace("\x02", '<', strip_tags((string) preg_replace($noTag, "\x02", $value)));
+
+        // Durch das Entfernen darf kein neues Tag entstehen (<<b>script>).
+        return trim((string) preg_replace('/<(?=[!?]|\/?[a-z][a-z0-9:-]*(?:[\s\/>]|$))/i', '< ', $value));
     }
 
     public static function slug(string $value, string $fallback = 'beratung'): string

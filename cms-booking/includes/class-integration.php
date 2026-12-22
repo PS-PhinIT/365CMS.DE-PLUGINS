@@ -69,6 +69,7 @@ final class CMS_Booking_Integration
      *    - icon            string  Emoji-Icon
      *    - source_table    string  DB-Tabellenname ohne Prefix (z. B. "experts")
      *    - name_column     string  Spalte für Anzeigename
+     *    - name_column_2   string  Zweite Namensspalte, z. B. Nachname (optional)
      *    - email_column    string  Spalte für E-Mail
      *    - user_id_column  string  Spalte für User-ID (optional)
      *    - single_route    string  URL-Pattern der Single-Seite (optional)
@@ -86,6 +87,7 @@ final class CMS_Booking_Integration
             'icon'             => '📋',
             'source_table'     => '',
             'name_column'      => 'name',
+            'name_column_2'    => '',
             'email_column'     => 'email',
             'user_id_column'   => 'user_id',
             'single_route'     => '',
@@ -95,7 +97,7 @@ final class CMS_Booking_Integration
 
         $type = array_merge($defaults, $config);
 
-        foreach (['source_table', 'name_column', 'email_column', 'user_id_column'] as $identifierKey) {
+        foreach (['source_table', 'name_column', 'name_column_2', 'email_column', 'user_id_column'] as $identifierKey) {
             if ($type[$identifierKey] !== '' && !self::is_safe_identifier((string) $type[$identifierKey])) {
                 throw new \InvalidArgumentException('Ungültiger Booking-Provider-Identifier: ' . $identifierKey);
             }
@@ -139,6 +141,46 @@ final class CMS_Booking_Integration
         }
         $pm = \CMS\PluginManager::instance();
 
+        // Aktuelle 365NET-Plugins. Die Typen heißen nach dem Inhalt, weil ein Plugin zwei Inhaltsarten liefert.
+        if ($pm->isPluginActive('cms-365netexpertsandcompanie')) {
+            self::register_provider_type('365net-experts', [
+                'label'          => 'Experten',
+                'icon'           => '👨‍💼',
+                'source_table'   => '365net_excomp_experts',
+                'name_column'    => 'first_name',
+                'name_column_2'  => 'last_name',
+                'user_id_column' => '',
+                'single_route'   => '/experts/{id}',
+            ]);
+            self::register_provider_type('365net-companies', [
+                'label'          => 'Unternehmen',
+                'icon'           => '🏢',
+                'source_table'   => '365net_excomp_companies',
+                'user_id_column' => '',
+                'single_route'   => '/companies/{id}',
+            ]);
+        }
+        if ($pm->isPluginActive('cms-365neteventsandspeaker')) {
+            self::register_provider_type('365net-speakers', [
+                'label'          => 'Speaker',
+                'icon'           => '🎤',
+                'source_table'   => '365net_event_speakers',
+                'name_column'    => 'display_name',
+                'user_id_column' => '',
+                'single_route'   => '/speakers/{slug}',
+            ]);
+            self::register_provider_type('365net-events', [
+                'label'          => 'Events',
+                'icon'           => '📅',
+                'source_table'   => '365net_events',
+                'name_column'    => 'title',
+                'email_column'   => 'contact_email',
+                'user_id_column' => '',
+                'single_route'   => '/events/{slug}',
+            ]);
+        }
+
+        // Ältere Einzel-Plugins
         if ($pm->isPluginActive('cms-experts')) {
             self::register_provider_type('cms-experts', [
                 'label'            => 'Experten',
@@ -298,11 +340,13 @@ HTML;
 
         $sourceTable = (string) $type['source_table'];
         $nameColumn = (string) $type['name_column'];
+        $nameColumn2 = (string) ($type['name_column_2'] ?? '');
         $emailColumn = (string) $type['email_column'];
         $userIdColumn = (string) $type['user_id_column'];
 
         if (!self::is_safe_identifier($sourceTable)
             || !self::is_safe_identifier($nameColumn)
+            || ($nameColumn2 !== '' && !self::is_safe_identifier($nameColumn2))
             || !self::is_safe_identifier($emailColumn)
             || ($userIdColumn !== '' && !self::is_safe_identifier($userIdColumn))
         ) {
@@ -312,7 +356,7 @@ HTML;
         $db   = \CMS\Database::instance();
         $p    = $db->getPrefix();
         // Nur die konfigurierten (validierten) Spalten lesen.
-        $columns = array_values(array_unique(array_filter([$nameColumn, $emailColumn, $userIdColumn], static fn (string $c): bool => $c !== '')));
+        $columns = array_values(array_unique(array_filter([$nameColumn, $nameColumn2, $emailColumn, $userIdColumn], static fn (string $c): bool => $c !== '')));
         $stmt = $db->prepare('SELECT `' . implode('`, `', $columns) . "` FROM {$p}{$sourceTable} WHERE id = ?");
         $stmt->execute([$sourceId]);
         $source = $stmt->fetch(\PDO::FETCH_ASSOC);
@@ -324,7 +368,7 @@ HTML;
         $data = array_merge([
             'source_plugin' => $pluginSlug,
             'source_id'     => $sourceId,
-            'display_name'  => $source[$nameColumn]    ?? 'Unbekannt',
+            'display_name'  => trim(($source[$nameColumn] ?? '') . ' ' . ($nameColumn2 !== '' ? ($source[$nameColumn2] ?? '') : '')) ?: 'Unbekannt',
             'email'         => $source[$emailColumn]   ?? '',
             'user_id'       => $userIdColumn !== '' ? ($source[$userIdColumn] ?? null) : null,
         ], $overrides);

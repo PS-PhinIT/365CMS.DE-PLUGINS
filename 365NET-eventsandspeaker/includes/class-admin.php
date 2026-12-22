@@ -29,6 +29,9 @@ final class CMS_365NET_Events_Admin
     private static ?self $instance = null;
     private static bool $assetsPrinted = false;
 
+    /** Fehler eines Formulars, das mit den Eingaben erneut angezeigt wird (sonst steht er in der Adresse). */
+    private string $formError = '';
+
     public static function instance(): self
     {
         if (self::$instance === null) {
@@ -157,29 +160,7 @@ final class CMS_365NET_Events_Admin
                     $admin->redirect(self::PAGE_EVENTS, ['error' => 'not_found']);
                 }
             }
-            // Die Auswahl zeigt höchstens 300 Speaker. Zugeordnete Speaker müssen immer enthalten sein,
-            // sonst entfernt das nächste Speichern ihre Zuordnung (saveEventSpeakers ersetzt alle Relationen).
-            $assignedSpeakers = $event !== null ? $db->getSpeakersForEvent((int) $event->id) : [];
-            $allSpeakers = $db->getSpeakers(['limit' => 300]);
-            $listedIds = array_map(static fn (object $speaker): int => (int) ($speaker->id ?? 0), $allSpeakers);
-            foreach ($assignedSpeakers as $assigned) {
-                if (is_object($assigned) && !in_array((int) ($assigned->id ?? 0), $listedIds, true)) {
-                    $allSpeakers[] = $assigned;
-                }
-            }
-            $context = [
-                'event' => $event,
-                'allSpeakers' => $allSpeakers,
-                'assignedSpeakers' => $assignedSpeakers,
-                'companies' => $db->getAvailableCompanies(300),
-                'experts' => $db->getAvailableExperts(300),
-                'taxonomies' => $db->getTaxonomyOptions(),
-                'excompActive' => $db->isExcompActive(),
-            ];
-            $admin->renderPage(self::PAGE_EVENTS, function () use ($admin, $context): void {
-                $admin->view('event-form', $context);
-                $admin->renderMediaPickerModal();
-            });
+            $admin->renderEventForm($event);
             return;
         }
 
@@ -232,17 +213,7 @@ final class CMS_365NET_Events_Admin
                     $admin->redirect(self::PAGE_SPEAKERS, ['error' => 'not_found']);
                 }
             }
-            $context = [
-                'speaker' => $speaker,
-                'companies' => $db->getAvailableCompanies(300),
-                'experts' => $db->getAvailableExperts(300),
-                'taxonomies' => $db->getTaxonomyOptions(),
-                'excompActive' => $db->isExcompActive(),
-            ];
-            $admin->renderPage(self::PAGE_SPEAKERS, function () use ($admin, $context): void {
-                $admin->view('speaker-form', $context);
-                $admin->renderMediaPickerModal();
-            });
+            $admin->renderSpeakerForm($speaker);
             return;
         }
 
@@ -266,6 +237,99 @@ final class CMS_365NET_Events_Admin
                 'pages' => $pages,
             ]);
         });
+    }
+
+    /**
+     * @param object|null $event gespeichertes Event oder nicht gespeicherte Eingaben (formFromPost())
+     * @param array<int, int>|null $selectedIds Speaker-Auswahl der Eingaben, sonst die gespeicherte Zuordnung
+     */
+    private function renderEventForm(?object $event, ?array $selectedIds = null): void
+    {
+        $db = CMS_365NET_Events_Database::instance();
+        $db->refreshSourceSchema();
+        // Die Auswahl zeigt höchstens 300 Speaker. Zugeordnete Speaker müssen immer enthalten sein,
+        // sonst entfernt das nächste Speichern ihre Zuordnung.
+        $assignedSpeakers = $event !== null && !empty($event->id) ? $db->getSpeakersForEvent((int) $event->id) : [];
+        $allSpeakers = $db->getSpeakers(['limit' => 300]);
+        $listedIds = array_map(static fn (object $speaker): int => (int) ($speaker->id ?? 0), $allSpeakers);
+        foreach ($assignedSpeakers as $assigned) {
+            if (is_object($assigned) && !in_array((int) ($assigned->id ?? 0), $listedIds, true)) {
+                $allSpeakers[] = $assigned;
+            }
+        }
+        $context = [
+            'event' => $event,
+            'allSpeakers' => $allSpeakers,
+            'assignedIds' => $selectedIds ?? array_map(static fn (object $speaker): int => (int) ($speaker->id ?? 0), $assignedSpeakers),
+            'companies' => $db->getAvailableCompanies(300),
+            'experts' => $db->getAvailableExperts(300),
+            'taxonomies' => $db->getTaxonomyOptions(),
+            'excompActive' => $db->isExcompActive(),
+        ];
+        $this->renderPage(self::PAGE_EVENTS, function () use ($context): void {
+            $this->view('event-form', $context);
+            $this->renderMediaPickerModal();
+        });
+    }
+
+    private function renderSpeakerForm(?object $speaker): void
+    {
+        $db = CMS_365NET_Events_Database::instance();
+        $db->refreshSourceSchema();
+        $context = [
+            'speaker' => $speaker,
+            'companies' => $db->getAvailableCompanies(300),
+            'experts' => $db->getAvailableExperts(300),
+            'taxonomies' => $db->getTaxonomyOptions(),
+            'excompActive' => $db->isExcompActive(),
+        ];
+        $this->renderPage(self::PAGE_SPEAKERS, function () use ($context): void {
+            $this->view('speaker-form', $context);
+            $this->renderMediaPickerModal('');
+        });
+    }
+
+    /**
+     * Nicht gespeicherte Eingaben als Formularobjekt: Nach einem Fehler erscheint das Formular mit allem, was
+     * eingegeben wurde, statt die Eingaben mit einer Weiterleitung zu verwerfen.
+     */
+    private function formFromPost(?object $record): object
+    {
+        $form = $record !== null ? clone $record : new \stdClass();
+        foreach ($_POST as $key => $value) {
+            if (!is_string($key) || in_array($key, ['id', 'unique_id', 'csrf_token', 'cms365_action', 'speaker_ids'], true)) {
+                continue;
+            }
+            $form->{$key} = is_array($value)
+                ? implode(', ', array_filter(array_map(static fn (mixed $item): string => is_scalar($item) ? (string) $item : '', $value), static fn (string $item): bool => $item !== ''))
+                : (string) $value;
+        }
+        // Der gespeicherte Text ist nur Ersatz für einen fehlenden Editor-Inhalt, nicht für einen geleerten.
+        foreach (['description_json' => 'description', 'bio_json' => 'bio'] as $json => $text) {
+            if (trim((string) ($_POST[$json] ?? '')) !== '') {
+                $form->{$text} = '';
+            }
+        }
+        $form->unsaved = true;
+
+        return $form;
+    }
+
+    /**
+     * Stammt die Anfrage von dieser Website? Nur dann werden Eingaben ohne gültiges Token wieder angezeigt; fremde
+     * Seiten sollen kein vorausgefülltes Formular im Admin erzeugen können.
+     */
+    private function isSameOrigin(): bool
+    {
+        $site = strtolower((string) ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? ''));
+        if ($site !== '') {
+            return $site === 'same-origin';
+        }
+        $parts = parse_url((string) SITE_URL);
+        $own = is_array($parts) ? ($parts['scheme'] ?? '') . '://' . ($parts['host'] ?? '') . (isset($parts['port']) ? ':' . $parts['port'] : '') : '';
+        $origin = (string) ($_SERVER['HTTP_ORIGIN'] ?? '');
+
+        return $origin !== '' && strcasecmp($origin, $own) === 0;
     }
 
     public static function pageTaxonomies(): void
@@ -312,6 +376,7 @@ final class CMS_365NET_Events_Admin
             'settings' => $db->getSettings(),
             'google' => $db->googleCredentialStatus(),
             'googleConfigured' => $db->isGoogleSearchConfigured(),
+            'privacyFiles' => class_exists('CMS_365NET_Events_Privacy') ? CMS_365NET_Events_Privacy::exports() : [],
         ];
         $admin->renderPage(self::PAGE_SETTINGS, function () use ($admin, $context): void {
             $admin->view('settings', $context);
@@ -326,87 +391,111 @@ final class CMS_365NET_Events_Admin
     {
         $db = CMS_365NET_Events_Database::instance();
         $operation = $this->postOperation();
+        $list = $this->listQuery('events');
 
         if ($operation === 'save') {
             $id = (int) ($_POST['id'] ?? 0);
             $back = $id > 0 ? ['action' => 'edit', 'id' => $id] : ['action' => 'new'];
+            $selectedIds = array_values(array_filter(array_map('intval', (array) ($_POST['speaker_ids'] ?? []))));
             if (!$this->verifyCsrf('365net_event_form')) {
-                $this->redirect(self::PAGE_EVENTS, $back + ['error' => 'csrf']);
-            }
-            try {
-                $savedId = $db->saveEvent($_POST);
-                if ($savedId === false) {
-                    $this->redirect(self::PAGE_EVENTS, $back + ['error' => 'required_title']);
+                if (!$this->isSameOrigin()) {
+                    $this->redirect(self::PAGE_EVENTS, $back + ['error' => 'csrf']);
                 }
+                $this->formError = 'csrf_form';
+            } else {
                 try {
-                    $db->saveEventSpeakers((int) $savedId, (array) ($_POST['speaker_ids'] ?? []));
-                    $this->redirect(self::PAGE_EVENTS, ['action' => 'edit', 'id' => (int) $savedId, 'saved' => 1]);
-                } catch (\Throwable $relationError) {
-                    CMS_365NET_Events::instance()->log('adminEventSaveRelations', $relationError);
-                    $this->redirect(self::PAGE_EVENTS, ['action' => 'edit', 'id' => (int) $savedId, 'saved' => 1, 'warning' => 'relations']);
+                    $savedId = $db->saveEvent($_POST);
+                    if ($savedId !== false) {
+                        $result = ['action' => 'edit', 'id' => (int) $savedId, 'saved' => 1];
+                        try {
+                            $db->saveEventSpeakers((int) $savedId, $selectedIds);
+                        } catch (\Throwable $relationError) {
+                            CMS_365NET_Events::instance()->log('adminEventSaveRelations', $relationError);
+                            $result['warning'] = 'relations';
+                        }
+                        $this->redirect(self::PAGE_EVENTS, $result);
+                    }
+                    $this->formError = $db->saveError() ?: 'save';
+                } catch (\Throwable $e) {
+                    CMS_365NET_Events::instance()->log('adminEventSave', $e);
+                    $this->formError = 'save';
                 }
-            } catch (\Throwable $e) {
-                CMS_365NET_Events::instance()->log('adminEventSave', $e);
-                $this->redirect(self::PAGE_EVENTS, $back + ['error' => 'save']);
             }
+
+            $event = $id > 0 ? $db->getEvent($id) : null;
+            if ($id > 0 && $event === null) {
+                $this->redirect(self::PAGE_EVENTS, ['error' => 'not_found']);
+            }
+            $this->renderEventForm($this->formFromPost($event), $selectedIds);
             return;
         }
 
         if (!$this->verifyCsrf('365net_admin')) {
-            $this->redirect(self::PAGE_EVENTS, ['error' => 'csrf']);
+            $this->redirect(self::PAGE_EVENTS, ['error' => 'csrf'] + $list);
         }
 
         try {
             if ($operation === 'link_sync') {
                 $db->purgeNonPersonSpeakers();
                 $db->autoLinkExistingRecords();
-                $this->redirect(self::PAGE_EVENTS, ['synced' => 1]);
+                $this->redirect(self::PAGE_EVENTS, ['synced' => 1] + $list);
             }
 
             $rowDelete = (int) ($_POST['row_delete'] ?? 0);
             if ($operation === 'delete' || $rowDelete > 0) {
                 $id = $rowDelete > 0 ? $rowDelete : (int) ($_POST['id'] ?? $_GET['id'] ?? 0);
                 $deleted = $id > 0 && $db->deleteEvent($id) ? 1 : 0;
-                $this->redirect(self::PAGE_EVENTS, ['deleted' => $deleted]);
+                $this->redirect(self::PAGE_EVENTS, ['deleted' => $deleted] + $list);
             }
 
             if ($operation === 'bulk') {
-                $this->redirect(self::PAGE_EVENTS, $this->applyBulk('events'));
+                $this->redirect(self::PAGE_EVENTS, $this->applyBulk('events') + $list);
             }
         } catch (\Throwable $e) {
             CMS_365NET_Events::instance()->log('adminEventsPost', $e);
-            $this->redirect(self::PAGE_EVENTS, ['error' => 'save']);
+            $this->redirect(self::PAGE_EVENTS, ['error' => 'save'] + $list);
         }
 
-        $this->redirect(self::PAGE_EVENTS, ['error' => 'unknown_action']);
+        $this->redirect(self::PAGE_EVENTS, ['error' => 'unknown_action'] + $list);
     }
 
     private function handleSpeakersPost(): void
     {
         $db = CMS_365NET_Events_Database::instance();
         $operation = $this->postOperation();
+        $list = $this->listQuery('speakers');
 
         if ($operation === 'save') {
             $id = (int) ($_POST['id'] ?? 0);
             $back = $id > 0 ? ['action' => 'edit', 'id' => $id] : ['action' => 'new'];
             if (!$this->verifyCsrf('365net_speaker_form')) {
-                $this->redirect(self::PAGE_SPEAKERS, $back + ['error' => 'csrf']);
-            }
-            try {
-                $savedId = $db->saveSpeaker($_POST);
-                if ($savedId === false) {
-                    $this->redirect(self::PAGE_SPEAKERS, $back + ['error' => 'required_name']);
+                if (!$this->isSameOrigin()) {
+                    $this->redirect(self::PAGE_SPEAKERS, $back + ['error' => 'csrf']);
                 }
-                $this->redirect(self::PAGE_SPEAKERS, ['action' => 'edit', 'id' => (int) $savedId, 'saved' => 1]);
-            } catch (\Throwable $e) {
-                CMS_365NET_Events::instance()->log('adminSpeakerSave', $e);
-                $this->redirect(self::PAGE_SPEAKERS, $back + ['error' => 'save']);
+                $this->formError = 'csrf_form';
+            } else {
+                try {
+                    $savedId = $db->saveSpeaker($_POST);
+                    if ($savedId !== false) {
+                        $this->redirect(self::PAGE_SPEAKERS, ['action' => 'edit', 'id' => (int) $savedId, 'saved' => 1]);
+                    }
+                    $this->formError = $db->saveError() ?: 'save';
+                } catch (\Throwable $e) {
+                    CMS_365NET_Events::instance()->log('adminSpeakerSave', $e);
+                    $this->formError = 'save';
+                }
             }
+
+            $speaker = $id > 0 ? $db->getSpeaker($id) : null;
+            if ($id > 0 && $speaker === null) {
+                $this->redirect(self::PAGE_SPEAKERS, ['error' => 'not_found']);
+            }
+            $this->renderSpeakerForm($this->formFromPost($speaker));
             return;
         }
 
         if (!$this->verifyCsrf('365net_admin')) {
-            $this->redirect(self::PAGE_SPEAKERS, ['error' => 'csrf']);
+            $this->redirect(self::PAGE_SPEAKERS, ['error' => 'csrf'] + $list);
         }
 
         try {
@@ -414,18 +503,18 @@ final class CMS_365NET_Events_Admin
             if ($operation === 'delete' || $rowDelete > 0) {
                 $id = $rowDelete > 0 ? $rowDelete : (int) ($_POST['id'] ?? $_GET['id'] ?? 0);
                 $deleted = $id > 0 && $db->deleteSpeaker($id) ? 1 : 0;
-                $this->redirect(self::PAGE_SPEAKERS, ['deleted' => $deleted]);
+                $this->redirect(self::PAGE_SPEAKERS, ['deleted' => $deleted] + $list);
             }
 
             if ($operation === 'bulk') {
-                $this->redirect(self::PAGE_SPEAKERS, $this->applyBulk('speakers'));
+                $this->redirect(self::PAGE_SPEAKERS, $this->applyBulk('speakers') + $list);
             }
         } catch (\Throwable $e) {
             CMS_365NET_Events::instance()->log('adminSpeakersPost', $e);
-            $this->redirect(self::PAGE_SPEAKERS, ['error' => 'save']);
+            $this->redirect(self::PAGE_SPEAKERS, ['error' => 'save'] + $list);
         }
 
-        $this->redirect(self::PAGE_SPEAKERS, ['error' => 'unknown_action']);
+        $this->redirect(self::PAGE_SPEAKERS, ['error' => 'unknown_action'] + $list);
     }
 
     private function handleSettingsPost(): void
@@ -434,6 +523,22 @@ final class CMS_365NET_Events_Admin
         $operation = $this->postOperation();
 
         try {
+            if ($operation === 'privacy_download') {
+                // Token mehrfach gültig: Die Seite wird beim Download nicht neu geladen.
+                if (!CMS\Security::instance()->verifyPersistentToken((string) ($_POST['csrf_token'] ?? ''), '365net_privacy_download')) {
+                    $this->redirect(self::PAGE_SETTINGS, ['error' => 'csrf']);
+                }
+                CMS_365NET_Events_Privacy::stream((string) ($_POST['file'] ?? ''));
+                $this->redirect(self::PAGE_SETTINGS, ['error' => 'not_found']);
+            }
+
+            if ($operation === 'privacy_delete') {
+                if (!$this->verifyCsrf('365net_privacy_delete')) {
+                    $this->redirect(self::PAGE_SETTINGS, ['error' => 'csrf']);
+                }
+                $this->redirect(self::PAGE_SETTINGS, ['deleted' => CMS_365NET_Events_Privacy::deleteExport((string) ($_POST['file'] ?? '')) ? 1 : 0]);
+            }
+
             if ($operation === 'backfill_descriptions') {
                 if (!$this->verifyCsrf('365net_settings_backfill')) {
                     $this->redirect(self::PAGE_SETTINGS, ['error' => 'csrf']);
@@ -589,6 +694,27 @@ final class CMS_365NET_Events_Admin
         $sort = in_array($this->query('sort'), ['az', 'za', 'date_old_new', 'date_new_old'], true) ? $this->query('sort') : 'az';
 
         return ['q' => $q, 'status' => $status, 'sort' => $sort, 'args' => ['search' => $q, 'status' => $status]];
+    }
+
+    /**
+     * Filter und Seite der Liste, aus der eine Aktion abgeschickt wurde (stehen in der Formularadresse).
+     *
+     * @param 'events'|'speakers' $type
+     * @return array<string, int|string>
+     */
+    private function listQuery(string $type): array
+    {
+        $filters = $type === 'speakers' ? $this->speakerFilters() : $this->eventFilters();
+        $query = array_filter(['q' => $filters['q'], 'status' => $filters['status']], static fn (string $value): bool => $value !== '');
+        if ($type === 'events' && $filters['time'] !== 'upcoming') {
+            $query['time'] = $filters['time'];
+        }
+        if ($type === 'speakers' && $filters['sort'] !== 'az') {
+            $query['sort'] = $filters['sort'];
+        }
+        $page = $this->pageNumber();
+
+        return $page > 1 ? $query + ['p' => $page] : $query;
     }
 
     private function guard(): bool
@@ -854,12 +980,15 @@ final class CMS_365NET_Events_Admin
         } elseif ($warning === 'google_key') {
             $alert('warning', 'Der Google API-Key wurde nicht gespeichert: ungültiges Format oder keine Verschlüsselung verfügbar (CMS_ENCRYPTION_KEY).');
         }
-        $error = (string) ($_GET['error'] ?? '');
+        $error = $this->formError !== '' ? $this->formError : (string) ($_GET['error'] ?? '');
         if ($error !== '') {
             $messages = [
-                'save' => 'Speichern fehlgeschlagen. Bitte Pflichtfelder und das Protokoll prüfen.',
+                'save' => 'Speichern fehlgeschlagen. Bitte die Eingaben und das Protokoll prüfen.',
                 'required_title' => 'Speichern fehlgeschlagen: Der Titel ist erforderlich.',
                 'required_name' => 'Speichern fehlgeschlagen: Vor- und Nachname (echte Person) oder ein Anzeigename sind erforderlich.',
+                'date_range' => 'Nicht gespeichert: Das Enddatum liegt vor dem Startdatum.',
+                'url' => 'Nicht gespeichert: Eine der Webadressen ist ungültig (mit https:// beginnen) oder länger als 600 Zeichen.',
+                'csrf_form' => 'Nicht gespeichert: Die Seite war zu lange geöffnet. Die Eingaben sind noch da – bitte erneut speichern.',
                 'csrf' => 'Sicherheitsprüfung fehlgeschlagen. Bitte die Seite neu laden und erneut absenden.',
                 'not_found' => 'Der Datensatz wurde nicht gefunden.',
                 'bulk_empty' => 'Bitte Einträge markieren und eine Sammelaktion wählen.',
@@ -991,7 +1120,7 @@ final class CMS_365NET_Events_Admin
 
             foreach ($db->getEvents(['order' => 'updated_desc', 'limit' => 6]) as $event) {
                 $updated = strtotime((string) ($event->updated_at ?? ''));
-                $date = trim((string) ($event->date_label ?? ''));
+                $date = CMS_365NET_Events_Database::eventDateLabel($event);
                 $published = (string) ($event->status ?? '') === 'published';
                 $items[] = [
                     'title' => (string) ($event->title ?? ''),
@@ -1049,7 +1178,7 @@ final class CMS_365NET_Events_Admin
 
     private function field(string $name, string $label, mixed $value, bool $required = false, string $type = 'text'): string
     {
-        $step = $type === 'number' ? ' step="0.01" min="0"' : '';
+        $step = $type === 'number' ? ' step="0.01" min="0"' : ($type === 'url' ? ' maxlength="600"' : '');
 
         return '<label class="form-group"><span>' . $this->e($label) . '</span><input class="form-control" type="' . $this->e($type) . '" name="' . $this->e($name) . '" value="' . $this->e((string) $value) . '"' . $step . ($required ? ' required' : '') . '></label>';
     }
@@ -1103,7 +1232,8 @@ final class CMS_365NET_Events_Admin
                 $options[] = $selectedValue;
             }
         }
-        $html = '<label class="form-group"><span>' . $this->e($label) . '</span><select class="form-control cms365-multiselect" name="' . $this->e($name) . '[]" multiple size="' . max(3, min(14, $size)) . '">';
+        // Ohne Auswahl sendet der Browser nichts; das leere Feld teilt mit, dass alle Einträge abgewählt wurden.
+        $html = '<label class="form-group"><span>' . $this->e($label) . '</span><input type="hidden" name="' . $this->e($name) . '[]" value=""><select class="form-control cms365-multiselect" name="' . $this->e($name) . '[]" multiple size="' . max(3, min(14, $size)) . '">';
         foreach ($options as $option) {
             $option = trim((string) $option);
             if ($option === '') {
@@ -1123,7 +1253,7 @@ final class CMS_365NET_Events_Admin
     /** @param array<int, object> $companies @return array<string, string> */
     private function companyOptions(array $companies): array
     {
-        $options = ['' => 'Automatisch erkennen / keine Verknüpfung'];
+        $options = ['' => 'Automatisch erkennen (exakter Name)', '0' => 'Keine Verknüpfung'];
         foreach ($companies as $company) {
             $label = (string) ($company->name ?? 'Firma #' . (int) ($company->id ?? 0));
             if (!empty($company->location_city)) {
@@ -1138,7 +1268,7 @@ final class CMS_365NET_Events_Admin
     /** @param array<int, object> $experts @return array<string, string> */
     private function expertOptions(array $experts): array
     {
-        $options = ['' => 'Automatisch erkennen / keine Verknüpfung'];
+        $options = ['' => 'Automatisch erkennen (exakter Name)', '0' => 'Keine Verknüpfung'];
         foreach ($experts as $expert) {
             $name = trim((string) ($expert->first_name ?? '') . ' ' . (string) ($expert->last_name ?? ''));
             $label = $name !== '' ? $name : 'Expert #' . (int) ($expert->id ?? 0);
@@ -1234,12 +1364,13 @@ final class CMS_365NET_Events_Admin
         return implode("\n", $urls);
     }
 
-    private function renderMediaPickerModal(): void
+    /** @param string $pathPrefix Ordner in der Mediathek ('' = alle Ordner) */
+    private function renderMediaPickerModal(string $pathPrefix = 'events'): void
     {
         $token = CMS\Security::instance()->generateToken('editorjs_media');
         echo '<div class="modal modal-blur fade cms365-media-modal" id="settingsMediaPickerModal" tabindex="-1" aria-hidden="true" aria-labelledby="cms365-media-title"><div class="modal-dialog modal-xl modal-dialog-centered"><div class="modal-content">'
             . '<div class="modal-header"><h5 class="modal-title" id="cms365-media-title" data-media-picker-title>Bild auswählen</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button></div>'
-            . '<div class="modal-body"><div data-media-picker-modal data-api-url="/api/media" data-csrf-token="' . $this->e($token) . '" data-path-prefix="events">'
+            . '<div class="modal-body"><div data-media-picker-modal data-api-url="/api/media" data-csrf-token="' . $this->e($token) . '" data-path-prefix="' . $this->e($pathPrefix) . '">'
             . '<p class="text-secondary small mb-3">Ein Klick übernimmt das Bild in das gewählte Feld; bei Galerien werden Bilder zeilenweise ergänzt.</p>'
             . '<div class="cms365-media-picker-search"><input type="search" class="form-control" placeholder="Mediathek durchsuchen …" aria-label="Mediathek durchsuchen" data-media-picker-search><span class="form-hint" data-media-picker-status>Lade Medien …</span></div>'
             . '<div class="cms365-media-picker-grid" data-media-picker-grid></div></div></div></div></div></div>';

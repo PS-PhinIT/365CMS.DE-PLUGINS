@@ -5,7 +5,7 @@
  * @var CMS_365NET_Events_Admin $this
  * @var object|null $event
  * @var array<int, object> $allSpeakers
- * @var array<int, object> $assignedSpeakers
+ * @var array<int, int> $assignedIds
  * @var array<int, object> $companies
  * @var array<int, object> $experts
  * @var array<string, array<int, string>> $taxonomies
@@ -19,10 +19,11 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-$isEdit = $event !== null;
-$assignedIds = array_map(static fn(object $speaker): int => (int) ($speaker->id ?? 0), $assignedSpeakers);
+$isEdit = $event !== null && !empty($event->id);
+// Vorgaben nur für neue Events: Bei bestehenden würde ein leeres Feld sonst beim Speichern ungefragt gefüllt.
+$value = static fn (string $field, string $default): string => $event === null ? $default : (string) ($event->{$field} ?? '');
 $actions = $this->button('Zurück zur Liste', self::url(self::PAGE_EVENTS), 'ti-arrow-left');
-if ($isEdit && (string) ($event->status ?? '') === 'published') {
+if ($isEdit && empty($event->unsaved) && (string) ($event->status ?? '') === 'published') {
     $actions .= $this->button('Öffentlich ansehen', '/events/' . rawurlencode((string) ($event->slug ?? '')), 'ti-eye', 'btn-secondary', true);
 }
 
@@ -53,9 +54,9 @@ $this->flash();
 
     <section class="admin-card cms365-section"><h3>3. Bild &amp; Medien</h3><div class="cms365-form-grid">
         <?= $this->imageField('image_url', 'Event-Bild / Hero-URL', $event->image_url ?? '', 'image_alt', $event->image_alt ?? '') ?>
-        <?= $this->field('image_bg_color', 'Bild-Hintergrund (rechter Header, HEX oder RGB)', $event->image_bg_color ?? '#eef2f7') ?>
+        <?= $this->field('image_bg_color', 'Bild-Hintergrund (rechter Header, HEX oder RGB)', $value('image_bg_color', '#eef2f7')) ?>
         <?= $this->mediaUrlField('og_image_url', 'Social-Sharing-Bild', $event->og_image_url ?? '') ?>
-    </div><p class="cms365-muted">Die Farbe hinter dem Event-Bild wird nur auf der Detailseite genutzt.</p>
+    </div><p class="cms365-muted">Die Farbe liegt in der Übersicht und auf der Detailseite hinter dem Event-Bild. Leer: Standardfarbe.</p>
         <?= $this->galleryField('gallery_json', 'Galerie (Mediathek oder je Zeile ein Bild)', $event->gallery_json ?? '') ?>
     </section>
 
@@ -66,7 +67,7 @@ $this->flash();
         <?= $this->field('end_time', 'Endzeit', $event->end_time ?? '', false, 'time') ?>
         <?= $this->field('date_label', 'Datumslabel (Anzeige)', $event->date_label ?? '') ?>
         <?= $this->field('end_date_label', 'Bis-Label (Anzeige)', $event->end_date_label ?? '') ?>
-        <?= $this->field('timezone', 'Zeitzone', $event->timezone ?? 'Europe/Berlin') ?>
+        <?= $this->field('timezone', 'Zeitzone', $value('timezone', 'Europe/Berlin')) ?>
         <?= $this->field('early_bird_until', 'Early-Bird bis', $event->early_bird_until ?? '', false, 'date') ?>
     </div></section>
 
@@ -76,7 +77,7 @@ $this->flash();
         <?= $this->field('street', 'Straße', $event->street ?? '') ?>
         <?= $this->field('postal_code', 'PLZ', $event->postal_code ?? '') ?>
         <?= $this->field('city', 'Stadt', $event->city ?? '') ?>
-        <?= $this->field('country', 'Land', $event->country ?? 'Deutschland') ?>
+        <?= $this->field('country', 'Land', $value('country', 'Deutschland')) ?>
         <?= $this->select('attendance_mode', 'Durchführung', (string) ($event->attendance_mode ?? ''), ['' => 'Bitte wählen', 'Vor Ort' => 'Vor Ort', 'Online' => 'Online', 'Hybrid' => 'Hybrid']) ?>
         <?= $this->field('online_url', 'Online-/Stream-Link', $event->online_url ?? '', false, 'url') ?>
     </div></section>
@@ -91,7 +92,7 @@ $this->flash();
 
     <section class="admin-card cms365-section"><h3>7. 365CMS-Verknüpfung</h3>
         <?php if ($excompActive): ?>
-        <p class="cms365-muted">Optional manuell setzen. Ohne Auswahl versucht das Plugin, Veranstalter/Kontakt/Website mit bestehenden Firmen oder Experten abzugleichen.</p>
+        <p class="cms365-muted">Optional manuell setzen. Ohne Auswahl verknüpft das Plugin nur, wenn Veranstalter oder Kontaktperson exakt so heißen wie eine Firma oder ein Expert.</p>
         <?php else: ?>
         <p class="cms365-muted">„365NET Experts &amp; Companies“ ist nicht aktiv – Firmen und Experten stehen nur zur Auswahl, wenn das Plugin aktiv ist.</p>
         <?php endif; ?>
@@ -107,7 +108,7 @@ $this->flash();
         <?= $this->multiSelect('target_audience', 'Zielgruppe', (string) ($event->target_audience ?? ''), $this->targetAudienceOptions(), 8) ?>
         <?= $this->select('event_format', 'Format', (string) ($event->event_format ?? $event->event_type ?? ''), $this->optionMap($taxonomies['event_types'] ?? [])) ?>
         <?= $this->select('difficulty_level', 'Level', (string) ($event->difficulty_level ?? ''), ['' => 'Bitte wählen', 'Einsteiger' => 'Einsteiger', 'Fortgeschritten' => 'Fortgeschritten', 'Expert' => 'Expert', 'Business' => 'Business', 'Technisch' => 'Technisch']) ?>
-        <?= $this->multiSelect('language', 'Sprache', (string) ($event->language ?? 'Deutsch'), $this->languageOptions(), 6) ?>
+        <?= $this->multiSelect('language', 'Sprache', $value('language', 'Deutsch'), $this->languageOptions(), 6) ?>
         <?= $this->field('event_type', 'Event-Art (Altfeld)', $event->event_type ?? '') ?>
     </div><label class="form-group cms365-form-group--full"><span>Barrierefreiheit / Hinweise</span><textarea name="accessibility" class="form-control" rows="3"><?= $this->e($event->accessibility ?? '') ?></textarea></label></section>
 

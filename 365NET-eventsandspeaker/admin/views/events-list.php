@@ -46,7 +46,7 @@ echo $this->getFormOpen(self::PAGE_EVENTS);
     <?php if ($filters['q'] !== '' || $filters['status'] !== '' || $filters['time'] !== 'upcoming'): ?><a class="btn btn-secondary" href="<?= $this->e(self::url(self::PAGE_EVENTS)) ?>">Zurücksetzen</a><?php endif; ?>
 </form>
 
-<form method="post" action="<?= $this->e(self::url(self::PAGE_EVENTS)) ?>" class="cms365-sync-form">
+<form method="post" action="<?= $this->e(self::url(self::PAGE_EVENTS, $query + ($page > 1 ? ['p' => $page] : []))) ?>" class="cms365-sync-form">
     <input type="hidden" name="csrf_token" value="<?= $this->e($adminToken) ?>">
     <input type="hidden" name="cms365_action" value="link_sync">
     <button class="btn btn-sm btn-secondary" type="submit"><i class="ti ti-link" aria-hidden="true"></i> Verknüpfungen zu Firmen/Experten aktualisieren</button>
@@ -80,7 +80,7 @@ echo $this->getFormOpen(self::PAGE_EVENTS);
             <tr>
                 <td class="cms365-col-check"><input type="checkbox" name="ids[]" value="<?= $id ?>" aria-label="<?= $this->e('Markieren: ' . (string) ($event->title ?? '')) ?>"></td>
                 <td><a href="<?= $this->e(self::url(self::PAGE_EVENTS, ['action' => 'edit', 'id' => $id])) ?>"><strong><?= $this->e($event->title ?? '') ?></strong></a><?php if (!empty($event->organizer)): ?><br><small class="cms365-muted"><?= $this->e($event->organizer) ?></small><?php endif; ?></td>
-                <td><?= $this->e($event->date_label ?? '') ?><?= ($event->end_date_label ?? '') !== '' ? ' – ' . $this->e($event->end_date_label) : '' ?></td>
+                <td><?= $this->e(CMS_365NET_Events_Database::eventDateLabel($event)) ?></td>
                 <td><?= $this->e($event->location ?? '') ?></td>
                 <td><?= (int) ($event->speaker_count ?? 0) ?></td>
                 <td><?= $this->statusBadge((string) ($event->status ?? '')) ?></td>

@@ -8,7 +8,7 @@
 
 | Bereich | Methoden |
 |---|---|
-| Landingpages | `all_landingpages()`, `get_landingpage(int)`, `get_landingpage_by_slug(string, bool $publicOnly)`, `save_landingpage(array): int`, `update_status(int, string)`, `duplicate_landingpage(int)`, `delete_landingpage(int)`, `suggest_unique_slug()`, `landingpage_counts()` |
+| Landingpages | `all_landingpages(int $limit = 0)` (Kopfdaten und Hero, ohne übrige JSON-Spalten), `get_landingpage(int)`, `get_landingpage_by_slug(string, bool $publicOnly)`, `save_landingpage(array): int`, `update_status(int, string)`, `duplicate_landingpage(int)`, `delete_landingpage(int)`, `suggest_unique_slug()`, `landingpage_counts()` |
 | Routing/Index | `resolve_public_slug(string): ?array{slug,standalone}`, `published_index(int)`, `search_published(array $words, int)` |
 | Presets | `all_presets()`, `preset(int)`, `save_preset(int $id, string $name, string $description, array $design)`, `delete_preset(int)`, `create_preset_if_missing(array)` |
 | FAQs | `m365_faq_config()`, `save_m365_faq_config(array)`, `seed_m365_faqs_if_missing()`, `static default_m365_faq_config()`, `static sanitize_m365_faq_items()` |

@@ -17,6 +17,7 @@ final class CMS_Beratung_Forms
     private const RATE_LIMIT_MAX = 5;
     private const RATE_LIMIT_WINDOW = 600;
     private const RATE_LIMIT_ACTION = 'beratung_form';
+    private const MESSAGE_MAX_LENGTH = 10000;
 
     /** @return array<string,string> */
     public static function desired_services(): array
@@ -55,10 +56,6 @@ final class CMS_Beratung_Forms
             return ['success' => true, 'message' => (string) $settings['success_message'], 'errors' => [], 'values' => []];
         }
 
-        if (!self::rate_limit_ok()) {
-            return ['success' => false, 'message' => 'Es wurden zu viele Anfragen in kurzer Zeit gesendet. Bitte versuchen Sie es in einigen Minuten erneut.', 'errors' => ['rate' => 'Ratenbegrenzung.'], 'values' => $values];
-        }
-
         if ($values['sender_name'] === '') {
             $errors['sender_name'] = 'Bitte geben Sie Ihren Namen ein.';
         }
@@ -67,6 +64,8 @@ final class CMS_Beratung_Forms
         }
         if ($values['message'] === '') {
             $errors['message'] = 'Bitte geben Sie eine Nachricht ein.';
+        } elseif (mb_strlen($values['message']) > self::MESSAGE_MAX_LENGTH) {
+            $errors['message'] = 'Die Nachricht ist zu lang. Bitte kürzen Sie sie auf höchstens ' . self::MESSAGE_MAX_LENGTH . ' Zeichen.';
         }
         if (empty($_POST['consent'])) {
             $errors['consent'] = 'Bitte bestätigen Sie die Datenschutzhinweise.';
@@ -77,6 +76,11 @@ final class CMS_Beratung_Forms
 
         if ($errors !== []) {
             return ['success' => false, 'message' => 'Bitte prüfen Sie die markierten Felder.', 'errors' => $errors, 'values' => $values];
+        }
+
+        // Erst nach der Feldprüfung zählen: Tippfehler sollen das Limit nicht aufbrauchen.
+        if (!self::rate_limit_ok()) {
+            return ['success' => false, 'message' => 'Es wurden zu viele Anfragen in kurzer Zeit gesendet. Bitte versuchen Sie es in einigen Minuten erneut.', 'errors' => ['rate' => 'Ratenbegrenzung.'], 'values' => $values];
         }
 
         $spam = self::antispam_verdict($values);
@@ -100,12 +104,24 @@ final class CMS_Beratung_Forms
             'is_spam' => false,
         ];
 
+        // Erfolg nur melden, wenn die Anfrage gespeichert oder dem Betreiber zugestellt wurde.
+        $delivered = false;
         if (($settings['form_storage_enabled'] ?? '1') === '1') {
-            CMS_Beratung_Storage::instance()->create_submission($data);
+            try {
+                $delivered = CMS_Beratung_Storage::instance()->create_submission($data) > 0;
+            } catch (\Throwable $e) {
+                error_log('[cms-beratung] Anfrage konnte nicht gespeichert werden: ' . $e->getMessage());
+            }
         }
 
         if (($settings['notification_enabled'] ?? '1') === '1') {
-            self::send_notification($page, $data, $settings);
+            $delivered = self::send_notification($page, $data, $settings) || $delivered;
+        }
+        if (!$delivered) {
+            error_log('[cms-beratung] Anfrage weder gespeichert noch versendet (Speicherung und Empfänger in den Einstellungen prüfen).');
+            $message = trim((string) ($settings['error_message'] ?? '')) ?: 'Ihre Anfrage konnte nicht gesendet werden. Bitte versuchen Sie es später erneut.';
+
+            return ['success' => false, 'message' => $message, 'errors' => ['delivery' => $message], 'values' => $values];
         }
         if (!empty($data['copy_to_sender']) && ($settings['sender_copy_enabled'] ?? '0') === '1') {
             self::send_sender_copy($page, $data, $settings);
@@ -114,7 +130,6 @@ final class CMS_Beratung_Forms
         return ['success' => true, 'message' => (string) $settings['success_message'], 'errors' => [], 'values' => []];
     }
 
-    /** @param array<string,mixed> $posted @return array<string,string> */
     /** Client-IP über den Core (berücksichtigt vertrauenswürdige Proxys), sonst REMOTE_ADDR. */
     public static function client_ip(): string
     {
@@ -183,29 +198,34 @@ final class CMS_Beratung_Forms
         }
     }
 
+    /** @param array<string,mixed> $posted @return array<string,string> */
     private static function posted_values(array $posted): array
     {
+        $value = static fn (string $key): string => is_scalar($posted[$key] ?? null) ? (string) $posted[$key] : '';
+        // Spaltenlängen einhalten: zu lange Werte brachen das INSERT ab (Fehler 500, Anfrage verloren).
+        $line = static fn (string $key, int $length): string => mb_substr(CMS_Beratung_Settings::text($value($key)), 0, $length);
+
         return [
-            'sender_name' => CMS_Beratung_Settings::text((string) ($posted['sender_name'] ?? '')),
-            'company' => CMS_Beratung_Settings::text((string) ($posted['company'] ?? '')),
-            'sender_email' => trim((string) ($posted['sender_email'] ?? '')),
-            'phone' => CMS_Beratung_Settings::text((string) ($posted['phone'] ?? '')),
-            'topic' => CMS_Beratung_Settings::text((string) ($posted['topic'] ?? '')),
-            'desired_service' => CMS_Beratung_Settings::slug((string) ($posted['desired_service'] ?? ''), ''),
-            'message' => CMS_Beratung_Settings::text((string) ($posted['message'] ?? '')),
+            'sender_name' => $line('sender_name', 255),
+            'company' => $line('company', 255),
+            'sender_email' => trim($value('sender_email')),
+            'phone' => $line('phone', 80),
+            'topic' => $line('topic', 255),
+            'desired_service' => CMS_Beratung_Settings::slug($value('desired_service'), ''),
+            'message' => CMS_Beratung_Settings::text($value('message')),
         ];
     }
 
     /** @param array<string,mixed> $page @param array<string,mixed> $data @param array<string,string> $settings */
-    private static function send_notification(array $page, array $data, array $settings): void
+    private static function send_notification(array $page, array $data, array $settings): bool
     {
         $recipient = (string) ($settings['contact_recipient_email'] ?? '');
         if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
-            return;
+            return false;
         }
         $subject = self::mail_subject((string) ($settings['contact_subject_prefix'] ?? '[CMS Beratung]'), (string) ($data['topic'] ?? 'Neue Beratungsanfrage'));
         $body = self::mail_body($page, $data);
-        self::send_mail($recipient, $subject, $body);
+        return self::send_mail($recipient, $subject, $body);
     }
 
     /** @param array<string,mixed> $page @param array<string,mixed> $data @param array<string,string> $settings */
@@ -239,11 +259,15 @@ final class CMS_Beratung_Forms
             . (string) ($data['message'] ?? '');
     }
 
-    private static function send_mail(string $recipient, string $subject, string $body): void
+    private static function send_mail(string $recipient, string $subject, string $body): bool
     {
         // Core-Versand (MailService: SMTP/Graph, Mail-Log); seit 365CMS 4.0.0 immer vorhanden.
-        if (!function_exists('cms_mail') || !cms_mail($recipient, $subject, $body)) {
+        // Ohne text/plain verschickt cms_mail() HTML, die Zeilenumbrüche der Anfrage gingen verloren.
+        if (!function_exists('cms_mail') || !cms_mail($recipient, $subject, $body, ['Content-Type' => 'text/plain; charset=UTF-8'])) {
             error_log('[cms-beratung] Benachrichtigung konnte nicht versendet werden.');
+            return false;
         }
+
+        return true;
     }
 }

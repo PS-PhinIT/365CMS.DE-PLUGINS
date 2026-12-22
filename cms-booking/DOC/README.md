@@ -2,7 +2,7 @@
 
 > Weitere Dokumente: [DATABASE.md](DATABASE.md) · [HOOKS.md](HOOKS.md) · [API.md](API.md) · [Changelog](../CHANGELOG.md)
 
-> **Plugin:** `cms-booking` · **Version:** 4.0.2 · **Stand:** 2026-11-15
+> **Plugin:** `cms-booking` · **Version:** 4.2.0 · **Stand:** 2026-12-22
 > **Voraussetzungen:** 365CMS 4.0.0 (Plugin-Layout-Vertrag), PHP 8.4.1
 
 ## 1. Admin-Oberfläche
@@ -34,7 +34,7 @@ Die Slugs sind seit 3.x unverändert; der Core-AdminRouter enthält für `bookin
 
 ### Statusmodell
 
-`pending` (Offen) → `confirmed` (Bestätigt) → `completed` (Abgeschlossen) bzw. `no_show` (Nicht erschienen); `pending`/`confirmed` → `cancelled` (Storniert). Jeder Wechsel löst `booking_status_<status>` aus; Bestätigung und Stornierung senden eine Kunden-Mail.
+`pending` (Offen) → `confirmed` (Bestätigt) → `completed` (Abgeschlossen) bzw. `no_show` (Nicht erschienen); `pending`/`confirmed` → `cancelled` (Storniert). Jeder Wechsel löst `booking_status_<status>` aus; Bestätigung und Stornierung senden eine Kunden-Mail. Sofort bestätigte Termine (Buchungsart „Sofort bestätigt“ oder „automatisch bestätigen“) lösen nur die Bestätigungsmail aus; die Buchungsart „Anfrage“ verlangt immer eine Freigabe. Der Meeting-Link erscheint erst nach der Bestätigung.
 
 ## 2. Öffentliche Ausgabe
 
@@ -46,7 +46,7 @@ Die Slugs sind seit 3.x unverändert; der Core-AdminRouter enthält für `bookin
 | `/booking/ical/<id>?token=…` | GET | iCal-Download |
 | `/api/booking/slots/<anbieter-id>/<datum>` | GET | freie Zeitfenster (JSON) |
 
-Alle Routen auch unter `/en/…`. CSS/JS nur auf diesen Routen; die Primärfarbe der Einstellungen wird per nonce-geschütztem `<style>` als `--booking-primary` gesetzt.
+Alle Routen auch unter `/en/…`; dort gebuchte Termine erhalten englische Kundenmails. Kalender, Slot-API und Absenden prüfen denselben Zeitraum (Vorlauf in Tagen und Stunden, Buchungshorizont) in der Zeitzone des Anbieters. Formular, Bestätigung, iCal und Slot-API werden nicht zwischengespeichert. CSS/JS nur auf diesen Routen; die Primärfarbe der Einstellungen wird per nonce-geschütztem `<style>` als `--booking-primary` gesetzt.
 
 ## 3. Core-Integrationen
 

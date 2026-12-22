@@ -13,56 +13,68 @@ if (!defined('ABSPATH')) {
 
 final class CMS_Beratung_SEO
 {
-    /** @param array<string,mixed> $page */
-    public static function output_head(array $page): void
+    /**
+     * Titel, Beschreibung, Robots, Canonical und Social-Daten an den Core übergeben. Muss vor dem Theme-Header laufen.
+     * Das Theme gibt die Kopfdaten des Cores aus; eigene Tags des Plugins standen bisher doppelt und teils
+     * widersprüchlich daneben (z. B. „index,follow“ und „noindex“, Seitentitel statt Meta Title).
+     *
+     * @param array<string,mixed> $page
+     */
+    public static function apply_request_meta(array $page): void
     {
+        if (!class_exists('CMS\\Services\\SEOService')) {
+            return;
+        }
         $settings = CMS_Beratung_Settings::all();
+        $on = static fn (string $key): bool => ($settings[$key] ?? '1') === '1';
         $seo = is_array($page['seo'] ?? null) ? $page['seo'] : [];
         $title = trim((string) ($page['meta_title'] ?? '')) ?: (string) ($page['public_title'] ?? 'CMS Beratung');
         $description = trim((string) ($page['meta_description'] ?? ''));
-        $ogTitle = trim((string) ($seo['og_title'] ?? '')) ?: $title;
-        $ogDescription = trim((string) ($seo['og_description'] ?? '')) ?: $description;
-        $twitterTitle = trim((string) ($seo['twitter_title'] ?? '')) ?: $ogTitle;
-        $twitterDescription = trim((string) ($seo['twitter_description'] ?? '')) ?: $ogDescription;
-        $robots = [];
-        if (($settings['seo_noindex_per_page_enabled'] ?? '1') === '1' && !empty($page['noindex'])) {
-            $robots[] = 'noindex';
+
+        $meta = [
+            'title' => $on('seo_meta_title_enabled') ? $title : (string) ($page['public_title'] ?? 'CMS Beratung'),
+            'description' => $on('seo_meta_description_enabled') ? $description : '',
+            'robots_index' => !($on('seo_noindex_per_page_enabled') && !empty($page['noindex'])),
+            'robots_follow' => !($on('seo_nofollow_per_page_enabled') && !empty($page['nofollow'])),
+            'og_type' => 'website',
+        ];
+        if ($on('seo_canonical_enabled')) {
+            $meta['canonical_url'] = self::absolute_url(trim((string) ($page['canonical_url'] ?? '')) ?: '/beratung/' . trim((string) ($page['slug'] ?? ''), '/'));
         }
-        if (($settings['seo_nofollow_per_page_enabled'] ?? '1') === '1' && !empty($page['nofollow'])) {
-            $robots[] = 'nofollow';
+        if ($on('seo_open_graph_enabled')) {
+            $meta['og_title'] = trim((string) ($seo['og_title'] ?? '')) ?: $title;
+            $meta['og_description'] = trim((string) ($seo['og_description'] ?? '')) ?: $description;
+            $meta['og_image'] = self::absolute_url((string) ($seo['og_image'] ?? ''));
+        }
+        if ($on('seo_twitter_card_enabled')) {
+            $meta['twitter_card'] = 'summary_large_image';
+            $meta['twitter_title'] = trim((string) ($seo['twitter_title'] ?? '')) ?: ($meta['og_title'] ?? $title);
+            $meta['twitter_description'] = trim((string) ($seo['twitter_description'] ?? '')) ?: ($meta['og_description'] ?? $description);
+            $meta['twitter_image'] = self::absolute_url((string) ($seo['twitter_image'] ?? ''));
         }
 
-        if (($settings['seo_meta_title_enabled'] ?? '1') === '1') {
-            echo '<title>' . htmlspecialchars($title, ENT_QUOTES, 'UTF-8') . '</title>' . "\n";
+        \CMS\Services\SEOService::getInstance()->setRequestMeta($meta);
+    }
+
+    /** Crawler und der Core erwarten absolute URLs; gespeichert sind auch Pfade wie /uploads/…. */
+    private static function absolute_url(string $url): string
+    {
+        $url = trim($url);
+        if (!str_starts_with($url, '/') || str_starts_with($url, '//')) {
+            return $url;
         }
-        if (($settings['seo_meta_description_enabled'] ?? '1') === '1' && $description !== '') {
-            echo '<meta name="description" content="' . htmlspecialchars($description, ENT_QUOTES, 'UTF-8') . '">' . "\n";
-        }
-        if ($robots !== []) {
-            echo '<meta name="robots" content="' . htmlspecialchars(implode(', ', $robots), ENT_QUOTES, 'UTF-8') . '">' . "\n";
-        }
-        if (($settings['seo_canonical_enabled'] ?? '1') === '1') {
-            $canonical = trim((string) ($page['canonical_url'] ?? ''));
-            if ($canonical === '') {
-                $base = defined('SITE_URL') ? rtrim((string) SITE_URL, '/') : '';
-                $canonical = $base . '/beratung/' . trim((string) ($page['slug'] ?? ''), '/');
-            }
-            echo '<link rel="canonical" href="' . htmlspecialchars($canonical, ENT_QUOTES, 'UTF-8') . '">' . "\n";
-        }
-        if (($settings['seo_open_graph_enabled'] ?? '1') === '1') {
-            echo '<meta property="og:title" content="' . htmlspecialchars($ogTitle, ENT_QUOTES, 'UTF-8') . '">' . "\n";
-            if ($ogDescription !== '') {
-                echo '<meta property="og:description" content="' . htmlspecialchars($ogDescription, ENT_QUOTES, 'UTF-8') . '">' . "\n";
-            }
-            if (!empty($seo['og_image'])) { echo '<meta property="og:image" content="' . htmlspecialchars((string) $seo['og_image'], ENT_QUOTES, 'UTF-8') . '">' . "\n"; }
-            echo '<meta property="og:type" content="website">' . "\n";
-        }
-        if (($settings['seo_twitter_card_enabled'] ?? '1') === '1') {
-            echo '<meta name="twitter:card" content="summary_large_image">' . "\n";
-            echo '<meta name="twitter:title" content="' . htmlspecialchars($twitterTitle, ENT_QUOTES, 'UTF-8') . '">' . "\n";
-            if ($twitterDescription !== '') { echo '<meta name="twitter:description" content="' . htmlspecialchars($twitterDescription, ENT_QUOTES, 'UTF-8') . '">' . "\n"; }
-            if (!empty($seo['twitter_image'])) { echo '<meta name="twitter:image" content="' . htmlspecialchars((string) $seo['twitter_image'], ENT_QUOTES, 'UTF-8') . '">' . "\n"; }
-        }
+
+        return (defined('SITE_URL') ? rtrim((string) SITE_URL, '/') : '') . $url;
+    }
+
+    /**
+     * Strukturierte Daten der Landingpage (Titel und Meta-Angaben: apply_request_meta()).
+     *
+     * @param array<string,mixed> $page
+     */
+    public static function output_head(array $page): void
+    {
+        $settings = CMS_Beratung_Settings::all();
         self::output_schema($page, $settings);
         self::output_faq_schema($page, $settings);
         self::output_breadcrumb_schema($page, $settings);
@@ -79,8 +91,8 @@ final class CMS_Beratung_SEO
         $schema = [
             '@context' => 'https://schema.org',
             '@type' => 'Service',
-            'name' => (string) ($seo['service_name'] ?? $page['public_title'] ?? 'CMS Beratung'),
-            'description' => (string) ($seo['service_description'] ?? $page['meta_description'] ?? ''),
+            'name' => trim((string) ($seo['service_name'] ?? '')) ?: (string) ($page['public_title'] ?? 'CMS Beratung'),
+            'description' => trim((string) ($seo['service_description'] ?? '')) ?: (string) ($page['meta_description'] ?? ''),
             'provider' => [
                 '@type' => 'Organization',
                 'name' => (string) ($seo['provider_name'] ?? '365CMS'),
@@ -156,7 +168,7 @@ final class CMS_Beratung_SEO
         if (empty($seo['organization_schema_enabled']) && empty($seo['local_business_schema_enabled'])) {
             return;
         }
-        $schema = ['@context' => 'https://schema.org', '@type' => !empty($seo['local_business_schema_enabled']) ? 'LocalBusiness' : 'Organization', 'name' => (string) ($seo['provider_name'] ?? '365CMS'), 'url' => (string) ($seo['provider_url'] ?? (defined('SITE_URL') ? SITE_URL : ''))];
+        $schema = ['@context' => 'https://schema.org', '@type' => !empty($seo['local_business_schema_enabled']) ? 'LocalBusiness' : 'Organization', 'name' => (string) ($seo['provider_name'] ?? '365CMS'), 'url' => self::absolute_url((string) ($seo['provider_url'] ?? '')) ?: (defined('SITE_URL') ? (string) SITE_URL : '')];
         if (!empty($seo['region'])) { $schema['areaServed'] = (string) $seo['region']; }
         echo '<script type="application/ld+json">' . json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>' . "\n";
     }

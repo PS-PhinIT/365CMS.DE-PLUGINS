@@ -38,6 +38,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         CMS\Hooks::addFilter('search_results', [self::class, 'searchResults'], 20);
         CMS\Hooks::addAction('dsgvo_export_data', [self::class, 'privacyExport'], 20);
         CMS\Hooks::addAction('dsgvo_delete_data', [self::class, 'privacyDelete'], 20);
+        CMS\Hooks::addAction('cms_365net_speaker_deleted', [self::class, 'speakerDeleted'], 10);
         CMS\Hooks::addAction('cms_cron_daily', [self::class, 'prunePrivacyExports'], 60);
         CMS\Hooks::addAction('cms_init', [self::class, 'registerNoticeCheck'], 20);
     }
@@ -249,6 +250,16 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         }
     }
 
+    /** Hook `cms_365net_speaker_deleted` (Events & Speaker): Verweise auf den gelöschten Speaker lösen. */
+    public static function speakerDeleted(mixed $speakerId = 0): void
+    {
+        try {
+            self::db()?->clearSpeakerLinks(is_numeric($speakerId) ? (int) $speakerId : 0);
+        } catch (\Throwable $e) {
+            self::log('Lösen gelöschter Speaker', $e);
+        }
+    }
+
     /** @return list<array{name:string,size:int,created_at:string}> */
     public static function listPrivacyExports(): array
     {
@@ -362,14 +373,14 @@ final class CMS_365NET_Experts_And_Companie_Integrations
                 if ($db === null || $db->isSchemaCurrent()) {
                     return null;
                 }
-                $stored = $db->storedSchemaVersion();
+                $stored = $db->tablesPresent() ? $db->storedSchemaVersion() : '';
 
                 return \CMS\Services\AdminNoticeService::makeNotice(
                     'excomp-schema',
                     $stored === '' ? 'danger' : 'warning',
                     $stored === '' ? 'Experts & Companies: Tabellen fehlen' : 'Experts & Companies: Datenbank-Update ausstehend',
                     $stored === ''
-                        ? 'Die Tabellen des Plugins sind nicht angelegt. Plugin einmal deaktivieren und wieder aktivieren.'
+                        ? 'Mindestens eine Tabelle des Plugins fehlt. Beim Öffnen der Übersicht wird sie leer neu angelegt; Inhalte danach aus einer Sicherung einspielen.'
                         : 'Schema ' . $stored . ' ist älter als ' . CMS_365NET_Experts_And_Companie_Database::SCHEMA_VERSION . '. Die Migration läuft beim nächsten Seitenaufruf.',
                     '/admin/plugins/experts-companie',
                     'Übersicht öffnen'

@@ -2,6 +2,26 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.2.0 - 2026-12-22
+
+Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Sicherheit: HTML-Bereiche und SVG-Uploads werden zusätzlich mit einem Parser auf Event-Handler, Skript-Adressen und verschleierte Elemente geprüft.
+- Fix: Das Kontaktformular meldet nur noch Erfolg, wenn die Anfrage gespeichert oder versendet wurde. Ohne Speicherung und ohne Empfänger erscheint eine Fehlermeldung.
+- Fix: Zu lange Angaben im Kontaktformular führen nicht mehr zu Fehler 500 und verlorenen Anfragen; Text nach einem „<“ (z. B. „Budget <5000 EUR“) wird nicht mehr abgeschnitten.
+- Fix: Benachrichtigungen kommen als Textmail mit Zeilenumbrüchen an.
+- Fix: Titel, Beschreibung, Robots, Canonical und Social-Daten stehen nur noch einmal im Seitenkopf und laufen über den SEO-Dienst des Cores; der Meta-Titel wirkt.
+- Fix: Änderungen am Hero gehen beim Bearbeiten der Ankernavigation nicht mehr verloren; nach einem Fehler beim Speichern bleiben alle Eingaben stehen.
+- Fix: E-Mail-Ziele von Buttons sowie importierte Open-Graph-, Schema- und Tracking-Werte bleiben beim erneuten Speichern erhalten.
+- Fix: Lange FAQ-Fragen mit Umlauten löschen nicht mehr die gesamte FAQ-Liste. Die FAQ-Vorlagen werden jetzt angelegt, bei bestehenden Installationen ausgeschaltet (DB-Version 5).
+- Fix: Bereiche lassen sich im Editor löschen. Beleg- und Terminbereich werden Seiten nicht mehr ungefragt hinzugefügt, Platzhalter wie „[X] Postfächer“ erscheinen nicht mehr öffentlich.
+- Fix: Seiten mit Standalone-Variante lassen sich duplizieren; neue Slugs kollidieren nicht mehr mit Standalone-Slugs.
+- Fix: Kontaktlinks folgen der eingestellten Anker-ID, der globale Datenschutztext wird verwendet, die Auswahl eines Design-Presets schaltet das eigene Design ein, Karten lassen sich per Drag & Drop sortieren.
+- Fix: Kontaktbilder werden in der Medienverwendung erfasst; der Import ohne Bilder entfernt alle Bildfelder.
+- Änderung: Die eingebettete Terminbuchung erscheint als Karte mit Link, da die Sicherheitsrichtlinie des Cores fremde Kalender im iframe sperrt.
+- Speed: Einstellungen und FAQ mit einer Abfrage je Seitenaufruf statt zehn Einzelabfragen; Schema-Prüfung nur noch bei Versionswechsel, Listen ohne große JSON-Spalten.
+- Fix: Öffentliche Seiten enthalten nur noch eine Hauptregion (`<main>` kommt vom Theme).
+
 ## 3.1.2 - 2026-12-13
 
 Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).

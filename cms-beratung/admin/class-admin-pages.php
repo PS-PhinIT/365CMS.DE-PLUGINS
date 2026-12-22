@@ -50,20 +50,6 @@ final class CMS_Beratung_Admin_Pages
         'cms-beratung-help' => ['Hilfe', 'ti ti-book'],
     ];
 
-    private const PAGE_TITLES = [
-        'cms-beratung' => 'Übersicht',
-        'cms-beratung-dashboard' => 'Übersicht',
-        'cms-beratung-landingpages' => 'Landingpages',
-        'cms-beratung-new' => 'Neue Landingpage erstellen',
-        'cms-beratung-settings' => 'Globale Einstellungen',
-        'cms-beratung-presets' => 'Design Presets',
-        'cms-beratung-faqs' => 'M365 FAQs',
-        'cms-beratung-submissions' => 'Formular Anfragen',
-        'cms-beratung-import-export' => 'Import und Export',
-        'cms-beratung-preview' => 'Landingpage Vorschau',
-        'cms-beratung-help' => 'Hilfe und Dokumentation',
-    ];
-
     private const PAGE_RENDERERS = [
         'cms-beratung' => 'render_dashboard',
         'cms-beratung-dashboard' => 'render_dashboard',
@@ -240,7 +226,7 @@ final class CMS_Beratung_Admin_Pages
                     'tone' => ($item['status'] ?? '') === 'new' ? 'warning' : 'info',
                 ];
             }
-            foreach (array_slice($storage->all_landingpages(), 0, 3) as $page) {
+            foreach ($storage->all_landingpages(3) as $page) {
                 $activity[] = [
                     'title' => (string) ($page['internal_title'] ?? 'Landingpage'),
                     'url' => self::admin_url('cms-beratung-new', ['id' => (int) $page['id']]),
@@ -354,7 +340,11 @@ final class CMS_Beratung_Admin_Pages
 
         self::render_with_layout('cms-beratung-new', function () use ($storage, $id, $notice, $error): void {
             $page = $id > 0 ? $storage->get_landingpage($id) : null;
-            if ($page === null) {
+            $isFreshPage = $page === null && $error === '';
+            if ($error !== '') {
+                // Eingaben nach einem Fehler behalten, statt den gespeicherten Stand bzw. die Vorlage zu zeigen.
+                $page = CMS_Beratung_Import_Export::sanitize_landingpage_payload($_POST);
+            } elseif ($page === null) {
                 $page = self::default_landingpage((string) ($_GET['proposal'] ?? 'microsoft-365-copilot'));
             }
             if (!empty($_GET['saved'])) {
@@ -364,7 +354,7 @@ final class CMS_Beratung_Admin_Pages
             if ($id <= 0) {
                 self::render_landingpage_proposals((string) ($_GET['proposal'] ?? 'microsoft-365-copilot'));
             }
-            self::render_landingpage_form($page);
+            self::render_landingpage_form($page, $isFreshPage);
         });
     }
 
@@ -907,7 +897,7 @@ final class CMS_Beratung_Admin_Pages
         });
     }
 
-    private static function render_landingpage_form(array $page): void
+    private static function render_landingpage_form(array $page, bool $isFreshPage = false): void
     {
         $statuses = CMS_Beratung_Settings::statuses();
         $templates = CMS_Beratung_Settings::templates();
@@ -980,7 +970,7 @@ final class CMS_Beratung_Admin_Pages
         echo '<section class="beratung-card"><h1>Kontaktbereich</h1><p>Der Anfragebereich am Ende der Landingpage kann hier direkt gepflegt werden: Texte, Bild, Farben, Buttons, Datenschutz und Captcha.</p>';
         self::checkbox('Kontaktbereich anzeigen', 'contact_enabled', ($page['contact']['enabled'] ?? true) !== false);
         echo '<div id="beratung-contact-builder" data-target="contact_json"></div><textarea id="contact_json" name="contact_json" rows="10" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($contactJson) . '</textarea></section>';
-        echo '<section class="beratung-card beratung-root-builder-intro"><h1>Landingpage Bereiche nach Content Header</h1><p>Jeder Bereich nach dem Content Header erscheint darunter als eigener, auf-/zuklappbarer Root-Abschnitt. Es gibt keinen großen Sammelbereich mehr: Partnerband, Belegbare Grundlagen, Terminbuchung, Zusammenarbeit, Cards, CTA, Trenner und weitere Inhaltsbereiche stehen jeweils eigenständig auf Root-Ebene.</p></section><div id="beratung-builder" data-target="sections_json"></div><textarea id="sections_json" name="sections_json" rows="16" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($sectionsJson) . '</textarea>';
+        echo '<section class="beratung-card beratung-root-builder-intro"><h1>Landingpage Bereiche nach Content Header</h1><p>Jeder Bereich nach dem Content Header erscheint darunter als eigener, auf-/zuklappbarer Root-Abschnitt. Es gibt keinen großen Sammelbereich mehr: Partnerband, Belegbare Grundlagen, Terminbuchung, Zusammenarbeit, Cards, CTA, Trenner und weitere Inhaltsbereiche stehen jeweils eigenständig auf Root-Ebene.</p></section><div id="beratung-builder" data-target="sections_json" data-seed="' . ($isFreshPage ? '1' : '0') . '"></div><textarea id="sections_json" name="sections_json" rows="16" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($sectionsJson) . '</textarea>';
         echo '<section class="beratung-card"><h1>Design Preset und individuelles Design</h1><p>Preset wählen und Farben direkt über die Felder anpassen.</p><label class="beratung-field"><span>Design Preset anwenden</span><select id="beratung-design-preset"><option value="">Bitte wählen</option>';
         foreach ($presets as $preset) { echo '<option value="' . self::esc((string) ($preset['slug'] ?? '')) . '" data-design="' . self::esc((string) ($preset['design_json'] ?? '{}')) . '">' . self::esc((string) ($preset['name'] ?? 'Preset')) . '</option>'; }
         echo '</select></label><div id="beratung-design-builder" data-target="design_json"></div><textarea id="design_json" name="design_json" rows="8" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($designJson) . '</textarea></section>';
@@ -1034,13 +1024,18 @@ final class CMS_Beratung_Admin_Pages
         $action = (string) ($_POST['landingpage_action'] ?? '');
         $storage = CMS_Beratung_Storage::instance();
         $messages = ['publish' => 'Landingpage veröffentlicht.', 'deactivate' => 'Landingpage auf Entwurf gesetzt.', 'duplicate' => 'Landingpage als Entwurf dupliziert.', 'delete' => 'Landingpage gelöscht.'];
-        $ok = match ($action) {
-            'publish' => $storage->update_status($id, 'published'),
-            'deactivate' => $storage->update_status($id, 'draft'),
-            'duplicate' => $storage->duplicate_landingpage($id) > 0,
-            'delete' => $storage->delete_landingpage($id),
-            default => false,
-        };
+        try {
+            $ok = match ($action) {
+                'publish' => $storage->update_status($id, 'published'),
+                'deactivate' => $storage->update_status($id, 'draft'),
+                'duplicate' => $storage->duplicate_landingpage($id) > 0,
+                'delete' => $storage->delete_landingpage($id),
+                default => false,
+            };
+        } catch (\Throwable $e) {
+            error_log('[cms-beratung] Aktion „' . $action . '“ für Landingpage ' . $id . ' fehlgeschlagen: ' . $e->getMessage());
+            $ok = false;
+        }
         self::flash($ok, $ok ? ($messages[$action] ?? 'Aktion ausgeführt.') : 'Die Aktion konnte nicht ausgeführt werden.');
         self::redirect('cms-beratung-landingpages');
     }
@@ -1907,17 +1902,38 @@ final class CMS_Beratung_Admin_Pages
             return false;
         }
 
-        if (preg_match('#<(script|foreignObject|iframe|object|embed|form|input|button|textarea|select|link)\b#i', $content) === 1) {
+        // Über den XML-Parser statt per Textsuche: Namensraum-Präfixe (<s:script>), Entities und Animationen
+        // von href-Attributen umgingen die bisherigen Muster. Eigene Entities und externe Stylesheets sind gesperrt.
+        if (preg_match('/<!ENTITY|<!DOCTYPE[^>]*\[|<\?xml-stylesheet/i', $content) === 1) {
+            return false;
+        }
+        if (!class_exists(\DOMDocument::class)) {
+            return false; // ohne XML-Parser nicht prüfbar
+        }
+        $document = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $document->loadXML($content, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        if (!$loaded || strtolower((string) $document->documentElement?->localName) !== 'svg') {
             return false;
         }
 
-        // Auch ohne Leerzeichen vor dem Attribut (<svg/onload=…>, title="x"onclick=…).
-        if (preg_match('/[\s"\'\/]on[a-z]+\s*=/i', $content) === 1) {
-            return false;
-        }
-
-        if (preg_match('/(?:href|xlink:href|src)\s*=\s*["\']?\s*(?:javascript:|vbscript:|data:text\/html|&#)/i', $content) === 1) {
-            return false;
+        $blocked = ['script', 'foreignobject', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'link', 'handler', 'listener'];
+        foreach ($document->getElementsByTagName('*') as $element) {
+            $tag = strtolower((string) $element->localName);
+            if (in_array($tag, $blocked, true)) {
+                return false;
+            }
+            foreach ($element->attributes as $attribute) {
+                $name = strtolower((string) $attribute->localName);
+                $value = strtolower((string) preg_replace('/[\x00-\x20]+/', '', (string) $attribute->nodeValue));
+                if (str_starts_with($name, 'on')
+                    || preg_match('/(?:javascript|vbscript):|data:(?!image\/(?:png|jpe?g|gif|webp);)/', $value) === 1
+                    || ($name === 'attributename' && (str_starts_with($value, 'on') || str_ends_with($value, 'href')))) {
+                    return false;
+                }
+            }
         }
 
         return true;
@@ -2007,7 +2023,7 @@ final class CMS_Beratung_Admin_Pages
     /** @param array<string,mixed> $payload @return array<string,mixed> */
     private static function strip_import_images(array $payload): array
     {
-        foreach (['image_url', 'logo_url', 'background_image_url', 'trust_image_url', 'og_image', 'twitter_image'] as $key) {
+        foreach (['image_url', 'logo_url', 'background_image_url', 'trust_image_url', 'divider_image_url', 'standalone_header_blog_logo_url', 'standalone_header_partner_logo_url', 'og_image', 'twitter_image'] as $key) {
             if (array_key_exists($key, $payload)) { $payload[$key] = ''; }
         }
         foreach ($payload as $key => $value) {

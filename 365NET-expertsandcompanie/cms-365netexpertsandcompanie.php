@@ -1,9 +1,9 @@
 <?php
 /**
  * Plugin Name: 365CMS | Experts & Companies
- * Plugin URI: https://365network.de/cms-365NETexpertsandcompanie
+ * Plugin URI: https://365network.de/cms-365netexpertsandcompanie
  * Description: Vereint Experten und Firmen in einem eigenständigen Plugin mit gemeinsamer Übersicht, Detailseiten, CSV-Import/-Export und Admin-Zentrale.
- * Version: 2.1.2
+ * Version: 2.2.0
  * Author: 365 Network
  * Author URI: https://365network.de
  * Requires CMS: 4.0.0
@@ -22,7 +22,7 @@ if (!defined('ABSPATH')) {
 $pluginDirPath = str_replace('\\', '/', dirname(__FILE__));
 $pluginFolderName = basename($pluginDirPath);
 
-defined('CMS_365NET_EXCOMP_VERSION') || define('CMS_365NET_EXCOMP_VERSION', '2.1.2');
+defined('CMS_365NET_EXCOMP_VERSION') || define('CMS_365NET_EXCOMP_VERSION', '2.2.0');
 defined('CMS_365NET_EXCOMP_PLUGIN_DIR') || define('CMS_365NET_EXCOMP_PLUGIN_DIR', rtrim($pluginDirPath, '/') . '/');
 defined('CMS_365NET_EXCOMP_PLUGIN_URL') || define('CMS_365NET_EXCOMP_PLUGIN_URL', '/plugins/' . $pluginFolderName . '/');
 defined('CMS_365NET_EXCOMP_TEXT_DOMAIN') || define('CMS_365NET_EXCOMP_TEXT_DOMAIN', 'cms-365netexpertsandcompanie');
@@ -67,10 +67,8 @@ if (!class_exists('CMS_365NET_Experts_And_Companie', false)) {
 
             if (preg_match('#^https?://#i', $value) === 1) {
                 $parts = parse_url($value);
-                $siteParts = defined('SITE_URL') ? parse_url((string) SITE_URL) : [];
                 $host = strtolower((string) ($parts['host'] ?? ''));
-                $siteHost = is_array($siteParts) ? strtolower((string) ($siteParts['host'] ?? '')) : '';
-                if ($host !== '' && $siteHost !== '' && $host === $siteHost) {
+                if ($host !== '' && $host === strtolower((string) parse_url((string) SITE_URL, PHP_URL_HOST))) {
                     $path = (string) ($parts['path'] ?? '');
                     $query = isset($parts['query']) ? ('?' . (string) $parts['query']) : '';
                     $fragment = isset($parts['fragment']) ? ('#' . (string) $parts['fragment']) : '';
@@ -91,6 +89,19 @@ if (!class_exists('CMS_365NET_Experts_And_Companie', false)) {
             }
 
             return '';
+        }
+
+        /** Anfangsbuchstaben (höchstens zwei) für Karten ohne Bild; Umlaute bleiben ganze Zeichen. */
+        public static function initials(string $text, string $fallback): string
+        {
+            $letters = '';
+            foreach (preg_split('/\s+/u', trim($text), 3) ?: [] as $part) {
+                if ($part !== '' && mb_strlen($letters, 'UTF-8') < 2) {
+                    $letters .= mb_substr(mb_strtoupper($part, 'UTF-8'), 0, 1, 'UTF-8');
+                }
+            }
+
+            return $letters !== '' ? $letters : $fallback;
         }
 
         private function __construct()
@@ -189,7 +200,8 @@ if (!class_exists('CMS_365NET_Experts_And_Companie', false)) {
         }
 
         /**
-         * Migration nur bei fehlender oder abweichender Schema-Version (eine gebündelte Einstellungsabfrage je Anfrage).
+         * Migration nur bei fehlender oder abweichender Schema-Version (Autoload-Option, keine eigene Abfrage). Auf den
+         * eigenen Admin-Seiten zusätzlich, wenn Tabellen fehlen (z. B. nach einer unvollständigen Wiederherstellung).
          */
         private function maybeUpgradeSchema(): void
         {
@@ -200,7 +212,7 @@ if (!class_exists('CMS_365NET_Experts_And_Companie', false)) {
 
             try {
                 $db = CMS_365NET_Experts_And_Companie_Database::instance();
-                if ($db->needsSchemaUpgrade()) {
+                if ($db->needsSchemaUpgrade() || (str_starts_with($this->requestPath(), '/admin/plugins/experts-companie') && !$db->tablesPresent())) {
                     $db->ensureSchema(false);
                 }
             } catch (\Throwable $e) {
@@ -342,15 +354,29 @@ if (!class_exists('CMS_365NET_Experts_And_Companie', false)) {
                 || str_starts_with($path, '/experts-companies/');
         }
 
-        private function requestPath(): string
+        /** Pfad der Anfrage ohne Installationsverzeichnis und Sprachpräfix. */
+        public function requestPath(): string
         {
             if ($this->requestPathCache !== null) {
                 return $this->requestPathCache;
             }
 
             $path = (string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
-            $this->requestPathCache = '/' . trim($path, '/');
-            return $this->requestPathCache === '/' ? '/' : $this->requestPathCache;
+            $base = defined('SITE_URL_PATH') ? rtrim((string) SITE_URL_PATH, '/') : '';
+            if ($base !== '' && str_starts_with($path, $base . '/')) {
+                $path = substr($path, strlen($base));
+            }
+            $path = '/' . trim($path, '/');
+
+            // Wie im Router: Sprachpräfix (/en/experts) entfernen, sonst fehlen dort Stylesheet und aktiver Menüpunkt.
+            if (class_exists('CMS\\Services\\ContentLocalizationService')) {
+                try {
+                    $path = CMS\Services\ContentLocalizationService::getInstance()->resolveRequestContext($path)['base_uri'];
+                } catch (\Throwable) {
+                }
+            }
+
+            return $this->requestPathCache = $path;
         }
 
         public function getVersion(): string

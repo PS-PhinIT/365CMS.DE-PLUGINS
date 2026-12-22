@@ -3,7 +3,7 @@
  * Plugin Name: CMS Projects
  * Plugin URI: https://365network.de/cms-projects
  * Description: Projektmanagement mit Projekt-Dashboards, Boards, Tickets und Widgets für Member- und Public-Bereiche.
- * Version: 4.0.3
+ * Version: 4.1.0
  * Author: 365 Network
  * Author URI: https://365network.de
  * Requires CMS: 4.0.0
@@ -24,7 +24,7 @@ if (defined('CMS_PROJECTS_BOOTSTRAPPED')) {
 }
 
 define('CMS_PROJECTS_BOOTSTRAPPED', true);
-defined('CMS_PROJECTS_VERSION') || define('CMS_PROJECTS_VERSION', '4.0.3');
+defined('CMS_PROJECTS_VERSION') || define('CMS_PROJECTS_VERSION', '4.1.0');
 defined('CMS_PROJECTS_PLUGIN_DIR') || define('CMS_PROJECTS_PLUGIN_DIR', __DIR__ . DIRECTORY_SEPARATOR);
 defined('CMS_PROJECTS_PLUGIN_URL') || define('CMS_PROJECTS_PLUGIN_URL', '/plugins/cms-projects/');
 
@@ -145,14 +145,16 @@ final class CMS_Projects
             return $entries;
         }
 
-        $entries[] = ['url' => 'projects', 'lastmod' => (string) ($projects[0]['updated_at'] ?? ''), 'changefreq' => 'weekly', 'priority' => 0.5];
-        foreach ($projects as $project) {
-            $entries[] = [
-                'url' => 'projects/' . rawurlencode((string) $project['slug']),
-                'lastmod' => (string) ($project['updated_at'] ?? ''),
-                'changefreq' => 'weekly',
-                'priority' => 0.5,
-            ];
+        foreach (['' => 0.5, 'en/' => 0.4] as $langPrefix => $priority) {
+            $entries[] = ['url' => $langPrefix . 'projects', 'lastmod' => (string) ($projects[0]['updated_at'] ?? ''), 'changefreq' => 'weekly', 'priority' => $priority];
+            foreach ($projects as $project) {
+                $entries[] = [
+                    'url' => $langPrefix . 'projects/' . rawurlencode((string) $project['slug']),
+                    'lastmod' => (string) ($project['updated_at'] ?? ''),
+                    'changefreq' => 'weekly',
+                    'priority' => $priority,
+                ];
+            }
         }
 
         return $entries;
@@ -172,14 +174,16 @@ final class CMS_Projects
             return $results;
         }
 
+        // Pfad ohne Installationsverzeichnis: Das ergänzt die Suche selbst.
+        $isEnglish = (string) ($context['locale'] ?? '') === 'en';
         $words = preg_split('/\s+/u', trim((string) $query)) ?: [];
         foreach ($this->service->searchPublicProjects($words, max(1, min(20, (int) $limit))) as $project) {
             $results[] = [
                 'title' => (string) $project['name'],
-                'url' => '/projects/' . rawurlencode((string) $project['slug']),
+                'url' => ($isEnglish ? '/en' : '') . '/projects/' . rawurlencode((string) $project['slug']),
                 'excerpt' => mb_substr(trim((string) ($project['summary'] !== '' ? $project['summary'] : strip_tags((string) $project['description']))), 0, 240),
                 '_type' => 'projects',
-                '_type_label' => 'Projekte',
+                '_type_label' => $isEnglish ? 'Projects' : 'Projekte',
                 'date' => (string) ($project['updated_at'] ?? ''),
             ];
         }

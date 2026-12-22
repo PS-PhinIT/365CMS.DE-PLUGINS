@@ -24,7 +24,7 @@ Registrierungen: `DataRetentionService::registerRule('cms_booking_customers')`, 
 | Hook | Typ | Parameter | Zeitpunkt |
 |---|---|---|---|
 | `booking_register_providers` | Action | – | Andere Plugins registrieren Anbieter-Typen (siehe API.md) |
-| `booking_created` | Action | `int $bookingId, array $fields` | nach dem Anlegen einer Buchung – versendet Kunden-, Anbieter- und Admin-Mail |
+| `booking_created` | Action | `int $bookingId, array $fields` | nach dem Anlegen einer Buchung – versendet Kunden-, Anbieter- und Admin-Mail; `$fields['auto_confirm']` ist `true`, wenn die Bestätigung direkt folgt (dann ohne Eingangsmail an den Kunden) |
 | `booking_status_confirmed` | Action | `int $bookingId` | nach Bestätigung (Kunden-Mail) |
 | `booking_status_cancelled` | Action | `int $bookingId` | nach Stornierung (Kunden- und Anbieter-Mail) |
 | `booking_status_completed`, `booking_status_no_show` | Action | `int $bookingId` | nach Abschluss bzw. „nicht erschienen“ |

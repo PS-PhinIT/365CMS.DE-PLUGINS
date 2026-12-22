@@ -14,7 +14,7 @@ if (!defined('ABSPATH')) {
 final class CMS_365NET_Events_Database
 {
     private static ?self $instance = null;
-    private const SCHEMA_VERSION = '4.1.0';
+    private const SCHEMA_VERSION = '4.2.0';
     private const MAX_LIST_LIMIT = 300;
     private const BACKFILL_BATCH = 25;
 
@@ -22,10 +22,16 @@ final class CMS_365NET_Events_Database
     public const TABLES = ['365net_event_speaker_rel', '365net_events', '365net_event_speakers', '365net_event_settings'];
 
     /** Einstellungen, die nicht über das allgemeine Einstellungsformular geschrieben werden. */
-    private const INTERNAL_SETTING_KEYS = ['schema_version', 'google_api_key', 'google_cse_id', 'speaker_backfill_cursor'];
+    private const INTERNAL_SETTING_KEYS = ['schema_version', 'google_api_key', 'google_cse_id', 'speaker_backfill_cursor', 'seeded', 'source_schema'];
 
     /** Core-Option mit der installierten Schema-Version (Autoload, keine Abfrage je Anfrage). */
     public const SCHEMA_OPTION = 'cms_365neteventsandspeaker_db_version';
+
+    /** Schema-Option des Nachbar-Plugins: Ändert sie sich, werden dessen Tabellen/Spalten neu eingelesen. */
+    private const EXCOMP_SCHEMA_OPTION = 'cms_365netexpertsandcompanie_db_version';
+
+    /** Adressfelder (VARCHAR(600)), die beim Speichern geprüft werden. */
+    private const URL_FIELDS = ['website', 'online_url', 'registration_url', 'ticket_url', 'linkedin_url', 'x_url', 'youtube_url', 'github_url'];
 
     /** Slug des Nachbar-Plugins „365NET Experts & Companies“ (Verknüpfung nur, wenn aktiv). */
     private const EXCOMP_PLUGIN_SLUG = 'cms-365netexpertsandcompanie';
@@ -47,14 +53,11 @@ final class CMS_365NET_Events_Database
     /** @var array<string, string>|null Einstellungen je Anfrage (wird beim Schreiben verworfen) */
     private ?array $settingsCache = null;
 
-    /** @var array<string, string> aufgelöste Quelltabellen (Firmen/Experten) je Anfrage */
-    private array $sourceTableCache = [];
+    /** @var array{key: string, company: string, expert: string, columns: array<string, array<int, string>>}|null Quelltabellen für Firmen/Experten */
+    private ?array $sourceSchema = null;
 
-    /** @var array<string, array<int, string>> Spalten fremder Tabellen je Anfrage */
-    private array $externalColumnsCache = [];
-
-    /** @var array<string, ?int> Treffer der Signal-Erkennung je Anfrage */
-    private array $signalMatchCache = [];
+    /** Grund, warum saveEvent()/saveSpeaker() zuletzt false geliefert hat (Schlüssel der Admin-Meldung). */
+    private string $saveError = '';
 
     private ?bool $excompActive = null;
 
@@ -79,21 +82,75 @@ final class CMS_365NET_Events_Database
     private function __construct() {}
 
     /**
-     * Legt/aktualisiert Tabellen und Seed-Daten idempotent.
+     * Legt/aktualisiert Tabellen idempotent; Seed-Daten nur bei der Erstinstallation.
      */
-    public function ensureSchema(bool $forceSeed = false): void
+    public function ensureSchema(): void
     {
+        $previous = $this->installedSchemaVersion();
         $this->createTables();
-        $this->seedDefaults($forceSeed);
+        $this->settingsCache = null;
+        $this->settingRowsCache = null;
+
+        // Öffentliche Seiten verlassen sich auf die gespeicherte Version (kein SHOW COLUMNS): nur bei vollständigen Spalten setzen.
+        $missing = $this->missingColumns();
+        if ($missing !== []) {
+            $this->logDatabaseWarning('ensure_schema', new RuntimeException('Fehlende Spalten: ' . implode(', ', $missing)));
+            return;
+        }
+
+        $this->seedDefaults($previous !== '');
         $this->purgeNonPersonSpeakers();
         $this->autoLinkExistingRecords();
-        // 4.1.0: Die Containerbreite folgt standardmäßig dem Theme. Der bisherige Standard 1160 wird einmalig
-        // auf 0 gesetzt; bewusst gesetzte andere Werte bleiben erhalten.
-        if ((string) ($this->getSettings()['layout_container_width'] ?? '') === '1160') {
-            $this->saveSetting('layout_container_width', '0');
-        }
+        $this->migrateSettings($previous !== '' ? $previous : '0');
         $this->saveSetting('schema_version', self::SCHEMA_VERSION);
         self::storeSchemaOption(self::SCHEMA_VERSION);
+    }
+
+    /** Zuletzt eingerichtete Schema-Version ('' = noch nie eingerichtet). */
+    private function installedSchemaVersion(): string
+    {
+        $stored = self::storedSchemaOption();
+        if ($stored !== '') {
+            return $stored;
+        }
+
+        $db = CMS\Database::instance();
+
+        return $db->tableExists($db->prefix() . '365net_event_settings')
+            ? (string) ($this->loadSettingRows()['schema_version'] ?? '')
+            : '';
+    }
+
+    /** @return array<int, string> laut Code nötige, in der Datenbank fehlende Spalten */
+    private function missingColumns(): array
+    {
+        $missing = [];
+        foreach (['365net_events' => $this->allEventColumns(), '365net_event_speakers' => $this->allSpeakerColumns()] as $table => $wanted) {
+            $existing = $this->getExistingColumns($table);
+            foreach ($existing !== [] ? array_diff($wanted, $existing) : [] as $column) {
+                $missing[] = $table . '.' . $column;
+            }
+        }
+
+        return $missing;
+    }
+
+    /** Einmalige Anpassungen gespeicherter Einstellungen beim Versionswechsel. */
+    private function migrateSettings(string $previous): void
+    {
+        $rows = $this->loadSettingRows();
+        // 4.1.0: Die Containerbreite folgt standardmäßig dem Theme. Der bisherige Standard 1160 wird einmalig
+        // auf 0 gesetzt; ein danach bewusst gesetzter Wert 1160 bleibt erhalten.
+        if (version_compare($previous, '4.1.0', '<') && (string) ($rows['layout_container_width'] ?? '') === '1160') {
+            $this->saveSetting('layout_container_width', '0');
+        }
+        // 4.2.0: Diese Event-Arten wurden bisher bei jedem Lesen ergänzt und ließen sich nicht entfernen.
+        if (version_compare($previous, '4.2.0', '<') && isset($rows['taxonomy_event_types'])) {
+            $this->saveSetting('taxonomy_event_types', $this->ensureOptionListContains(
+                (string) $rows['taxonomy_event_types'],
+                ['Konferenz & Messe', 'Konferenz & Workshops', 'Kongress', 'Kongress & Messe', 'Kongress & Workshops', 'Festival']
+            ));
+        }
     }
 
     /**
@@ -363,6 +420,8 @@ final class CMS_365NET_Events_Database
         }
         self::deleteSchemaOption();
         $this->settingsCache = null;
+        $this->settingRowsCache = null;
+        $this->sourceSchema = null;
         $this->tableExistsCache = [];
         $this->tableColumnsCache = [];
     }
@@ -524,16 +583,22 @@ final class CMS_365NET_Events_Database
     }
 
     /**
-     * Seedet die festen Plugin-Defaultdaten. Keine Upload-/Import-Funktion.
+     * Spielt die mitgelieferten Events genau einmal ein. Danach steht „seeded“ in den Einstellungen: Hat der Admin
+     * alle Events gelöscht, dürfen sie weder beim Update noch beim erneuten Aktivieren zurückkommen.
      */
-    private function seedDefaults(bool $force = false): void
+    private function seedDefaults(bool $existingInstall): void
     {
+        if (($this->loadSettingRows()['seeded'] ?? '') === '1') {
+            return;
+        }
+
         $db = CMS\Database::instance();
         $p = $db->prefix();
 
         $countStmt = $db->prepare("SELECT COUNT(*) FROM {$p}365net_events");
         $countStmt->execute([]);
-        if (!$force && (int) $countStmt->fetchColumn() > 0) {
+        if ($existingInstall || (int) $countStmt->fetchColumn() > 0) {
+            $this->saveSetting('seeded', '1');
             return;
         }
 
@@ -548,28 +613,39 @@ final class CMS_365NET_Events_Database
             return;
         }
 
-        $eventStmt = $db->prepare("INSERT INTO {$p}365net_events
+        $pdo = $db->getPdo();
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $this->insertSeedRows($rows);
+            $this->saveSetting('seeded', '1');
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+        } catch (Throwable $e) {
+            // Kein halb eingespielter Bestand: Der nächste Versuch beginnt wieder mit leeren Tabellen.
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /** @param array<int, array<string, string>> $rows */
+    private function insertSeedRows(array $rows): void
+    {
+        $db = CMS\Database::instance();
+        $p = $db->prefix();
+
+        $eventStmt = $db->prepare("INSERT IGNORE INTO {$p}365net_events
             (unique_id, source_nr, title, slug, start_date, end_date, date_label, end_date_label, location, organizer, source_column, category, event_type, price, website, description, excerpt, seo_description, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE
-                title = VALUES(title), start_date = VALUES(start_date), end_date = VALUES(end_date),
-                date_label = VALUES(date_label), end_date_label = VALUES(end_date_label), location = VALUES(location),
-                organizer = VALUES(organizer), source_column = VALUES(source_column), category = VALUES(category),
-                event_type = VALUES(event_type), price = VALUES(price), website = VALUES(website), description = VALUES(description),
-                excerpt = VALUES(excerpt), seo_description = VALUES(seo_description)");
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
-        $eventUpdateStmt = $db->prepare("UPDATE {$p}365net_events
-            SET source_nr = ?, title = ?, start_date = ?, end_date = ?, date_label = ?, end_date_label = ?,
-                location = ?, organizer = ?, source_column = ?, category = ?, event_type = ?, price = ?, website = ?,
-                description = ?, excerpt = ?, seo_description = ?, status = ?
-            WHERE id = ?");
-
-        $speakerStmt = $db->prepare("INSERT INTO {$p}365net_event_speakers
+        $speakerStmt = $db->prepare("INSERT IGNORE INTO {$p}365net_event_speakers
             (unique_id, first_name, last_name, display_name, slug, company, topic, award, website, bio, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE
-                first_name = VALUES(first_name), last_name = VALUES(last_name), display_name = VALUES(display_name),
-                company = VALUES(company), topic = VALUES(topic), award = VALUES(award), website = VALUES(website), bio = VALUES(bio)");
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
 
         $relStmt = $db->prepare("INSERT IGNORE INTO {$p}365net_event_speaker_rel
             (event_id, speaker_id, speaker_nr, topic, award, website, row_payload, sort_order)
@@ -608,54 +684,29 @@ final class CMS_365NET_Events_Database
             $seoDescription = $this->seedSeoDescription($description);
 
             if (!isset($eventsByUnique[$eventUnique])) {
-                $existingEventId = $this->findExistingSeedEventId($sourceNr, $eventUnique, $title, $start, $location);
-                if ($existingEventId > 0) {
-                    $eventUpdateStmt->execute([
-                        $sourceNr,
-                        $title,
-                        $start,
-                        $end,
-                        $dateLabel,
-                        $endDateLabel,
-                        $location,
-                        $organizer,
-                        $sourceColumn,
-                        $category,
-                        $eventType,
-                        $price,
-                        $website,
-                        $description !== '' ? $description : null,
-                        $excerpt,
-                        $seoDescription,
-                        'published',
-                        $existingEventId,
-                    ]);
-                    $eventsByUnique[$eventUnique] = $existingEventId;
-                } else {
-                    $eventStmt->execute([
-                        $eventUnique,
-                        $sourceNr,
-                        $title,
-                        $eventSlug,
-                        $start,
-                        $end,
-                        $dateLabel,
-                        $endDateLabel,
-                        $location,
-                        $organizer,
-                        $sourceColumn,
-                        $category,
-                        $eventType,
-                        $price,
-                        $website,
-                        $description !== '' ? $description : null,
-                        $excerpt,
-                        $seoDescription,
-                        'published',
-                    ]);
+                $eventStmt->execute([
+                    $eventUnique,
+                    $sourceNr,
+                    $title,
+                    $eventSlug,
+                    $start,
+                    $end,
+                    $dateLabel,
+                    $endDateLabel,
+                    $location,
+                    $organizer,
+                    $sourceColumn,
+                    $category,
+                    $eventType,
+                    $price,
+                    $website,
+                    $description !== '' ? $description : null,
+                    $excerpt,
+                    $seoDescription,
+                    'published',
+                ]);
 
-                    $eventsByUnique[$eventUnique] = $this->findIdByUnique('365net_events', $eventUnique);
-                }
+                $eventsByUnique[$eventUnique] = $this->findIdByUnique('365net_events', $eventUnique);
             }
 
             $eventId = (int) ($eventsByUnique[$eventUnique] ?? 0);
@@ -730,166 +781,38 @@ final class CMS_365NET_Events_Database
         return (int) ($stmt->fetchColumn() ?: 0);
     }
 
-    private function findExistingSeedEventId(int $sourceNr, string $eventUnique, string $title, ?string $startDate, string $location): int
+    /**
+     * Anzeigedatum eines Events. Freitext („Herbst 2026“) bleibt; ein leeres Label oder ein reines Datum wird aus
+     * Start-/Enddatum gebildet, damit nach einer Terminänderung kein altes Label stehen bleibt.
+     */
+    public static function eventDateLabel(object $event): string
     {
-        $db = CMS\Database::instance();
-        $p = $db->prefix();
+        $label = trim((string) ($event->date_label ?? ''));
+        $endLabel = trim((string) ($event->end_date_label ?? ''));
+        $format = static function (mixed $value): string {
+            $time = trim((string) $value) !== '' ? strtotime((string) $value) : false;
 
-        if ($sourceNr > 0) {
-            $stmt = $db->prepare("SELECT id FROM {$p}365net_events WHERE source_nr = ? ORDER BY id ASC LIMIT 1");
-            $stmt->execute([$sourceNr]);
-            $id = (int) ($stmt->fetchColumn() ?: 0);
-            if ($id > 0) {
-                return $id;
+            return $time !== false ? date('d.m.Y', $time) : '';
+        };
+        $isPlain = static fn (string $value): bool => $value === '' || preg_match('/^\d{1,2}\.\d{1,2}\.\d{4}$/', $value) === 1;
+
+        $start = $format($event->start_date ?? '');
+        if ($start !== '' && $isPlain($label)) {
+            $label = $start;
+            if ($isPlain($endLabel)) {
+                $endLabel = $format($event->end_date ?? '');
             }
         }
-
-        if ($eventUnique !== '') {
-            $stmt = $db->prepare("SELECT id FROM {$p}365net_events WHERE unique_id = ? ORDER BY id ASC LIMIT 1");
-            $stmt->execute([$eventUnique]);
-            $id = (int) ($stmt->fetchColumn() ?: 0);
-            if ($id > 0) {
-                return $id;
-            }
+        if ($label === '') {
+            return $endLabel;
         }
 
-        $titleNeedle = $this->normalizeMatchValue($title);
-        if ($titleNeedle === '') {
-            return 0;
-        }
-
-        if ($startDate !== null && $startDate !== '') {
-            $stmt = $db->prepare("SELECT id FROM {$p}365net_events WHERE LOWER(TRIM(title)) = ? AND start_date = ? ORDER BY id ASC LIMIT 1");
-            $stmt->execute([$titleNeedle, $startDate]);
-            $id = (int) ($stmt->fetchColumn() ?: 0);
-            if ($id > 0) {
-                return $id;
-            }
-        }
-
-        $locationNeedle = $this->normalizeMatchValue($location);
-        if ($locationNeedle !== '') {
-            $stmt = $db->prepare("SELECT id FROM {$p}365net_events WHERE LOWER(TRIM(title)) = ? AND LOWER(TRIM(location)) = ? ORDER BY id ASC LIMIT 1");
-            $stmt->execute([$titleNeedle, $locationNeedle]);
-            $id = (int) ($stmt->fetchColumn() ?: 0);
-            if ($id > 0) {
-                return $id;
-            }
-        }
-
-        $stmt = $db->prepare("SELECT id FROM {$p}365net_events WHERE LOWER(TRIM(title)) = ? ORDER BY id ASC LIMIT 1");
-        $stmt->execute([$titleNeedle]);
-
-        $id = (int) ($stmt->fetchColumn() ?: 0);
-        if ($id > 0) {
-            return $id;
-        }
-
-        $looseTitleNeedle = $this->normalizeLooseMatchValue($title);
-        if ($looseTitleNeedle === '') {
-            return 0;
-        }
-
-        static $seedCandidateCache = null;
-        if ($seedCandidateCache === null) {
-            $seedCandidateCache = [];
-            $candidateStmt = $db->prepare("SELECT id, title, start_date, location FROM {$p}365net_events ORDER BY id ASC");
-            $candidateStmt->execute([]);
-            $candidates = $candidateStmt->fetchAll();
-            if (is_array($candidates)) {
-                foreach ($candidates as $candidate) {
-                    if (!is_object($candidate)) {
-                        continue;
-                    }
-
-                    $seedCandidateCache[] = $candidate;
-                }
-            }
-        }
-
-        $titleMatches = [];
-        foreach ($seedCandidateCache as $candidate) {
-            $candidateTitle = $this->normalizeLooseMatchValue((string) ($candidate->title ?? ''));
-            if ($candidateTitle === '' || !$this->isLooseTitleCandidateMatch($candidateTitle, $looseTitleNeedle)) {
-                continue;
-            }
-
-            $titleMatches[] = $candidate;
-        }
-
-        if ($titleMatches === []) {
-            return 0;
-        }
-
-        $normalizedStartDate = trim((string) $startDate);
-        if ($normalizedStartDate !== '') {
-            foreach ($titleMatches as $candidate) {
-                if ((string) ($candidate->start_date ?? '') === $normalizedStartDate) {
-                    return (int) ($candidate->id ?? 0);
-                }
-            }
-        }
-
-        $looseLocationNeedle = $this->normalizeLooseMatchValue($location);
-        if ($looseLocationNeedle !== '') {
-            foreach ($titleMatches as $candidate) {
-                $candidateLocation = $this->normalizeLooseMatchValue((string) ($candidate->location ?? ''));
-                if ($candidateLocation !== '' && $candidateLocation === $looseLocationNeedle) {
-                    return (int) ($candidate->id ?? 0);
-                }
-            }
-        }
-
-        if (count($titleMatches) === 1) {
-            return (int) ($titleMatches[0]->id ?? 0);
-        }
-
-        $bestId = 0;
-        $bestScore = 0;
-        foreach ($titleMatches as $candidate) {
-            $candidateTitle = $this->normalizeLooseMatchValue((string) ($candidate->title ?? ''));
-            if ($candidateTitle === '') {
-                continue;
-            }
-
-            $score = 0;
-            if ($candidateTitle === $looseTitleNeedle) {
-                $score += 140;
-            } elseif (str_contains($candidateTitle, $looseTitleNeedle) || str_contains($looseTitleNeedle, $candidateTitle)) {
-                $score += 110;
-            }
-
-            $similarity = 0.0;
-            similar_text($candidateTitle, $looseTitleNeedle, $similarity);
-            $score += (int) round($similarity);
-
-            if ($normalizedStartDate !== '' && (string) ($candidate->start_date ?? '') === $normalizedStartDate) {
-                $score += 60;
-            }
-
-            if ($looseLocationNeedle !== '') {
-                $candidateLocation = $this->normalizeLooseMatchValue((string) ($candidate->location ?? ''));
-                if ($candidateLocation !== '' && $candidateLocation === $looseLocationNeedle) {
-                    $score += 30;
-                }
-            }
-
-            if ($score > $bestScore) {
-                $bestScore = $score;
-                $bestId = (int) ($candidate->id ?? 0);
-            }
-        }
-
-        if ($bestScore >= 120 && $bestId > 0) {
-            return $bestId;
-        }
-
-        return 0;
+        return $endLabel !== '' && $endLabel !== $label ? $label . ' – ' . $endLabel : $label;
     }
 
     /**
-     * Bedingungen für Event-Listen. Unterstützte Argumente: status, search, date_mode (current_month|future|past),
-     * from, before, month_start, month_end, ids.
+     * Bedingungen für Event-Listen. Unterstützte Argumente: status, search, date_mode (future|past|undated),
+     * include_undated (nur mit future: Events ohne Startdatum mitzeigen), from, before, ids.
      *
      * @param array<string, mixed> $args
      * @return array{0: array<int, string>, 1: array<int, mixed>}
@@ -910,15 +833,12 @@ final class CMS_365NET_Events_Database
             array_push($params, $term, $term, $term, $term);
         }
 
-        if (($args['date_mode'] ?? '') === 'current_month') {
-            $monthStart = (string) ($args['month_start'] ?? date('Y-m-01'));
-            $monthEnd = (string) ($args['month_end'] ?? date('Y-m-t'));
-            $where[] = 'e.start_date IS NOT NULL AND e.start_date BETWEEN ? AND ?';
-            array_push($params, $monthStart, $monthEnd);
-        } elseif (($args['date_mode'] ?? '') === 'future') {
+        if (($args['date_mode'] ?? '') === 'future') {
             $from = (string) ($args['from'] ?? date('Y-m-d'));
             // Laufende mehrtägige Events zählen bis zum letzten Tag als kommend.
-            $where[] = 'e.start_date IS NOT NULL AND COALESCE(e.end_date, e.start_date) >= ?';
+            $where[] = !empty($args['include_undated'])
+                ? '(e.start_date IS NULL OR COALESCE(e.end_date, e.start_date) >= ?)'
+                : 'e.start_date IS NOT NULL AND COALESCE(e.end_date, e.start_date) >= ?';
             $params[] = $from;
         } elseif (($args['date_mode'] ?? '') === 'past') {
             $before = (string) ($args['before'] ?? date('Y-m-d'));
@@ -954,13 +874,19 @@ final class CMS_365NET_Events_Database
             'updated_desc' => 'e.updated_at DESC',
             'date_desc' => 'COALESCE(e.start_date, e.created_at) DESC, e.title ASC',
             'title_asc' => 'e.title ASC',
+            'date_asc_undated_last' => 'e.start_date IS NULL, e.start_date ASC, e.title ASC',
             default => 'COALESCE(e.start_date, e.created_at) ASC, e.title ASC',
         };
         $columns = $this->selectColumns('365net_events', self::EVENT_LIST_COLUMNS, 'e');
 
-        $stmt = $db->prepare("SELECT {$columns}, COUNT(r.id) AS speaker_count
+        // Öffentliche Listen zählen nur veröffentlichte Speaker (passend zur Detailseite).
+        [$count, $join] = !empty($args['public_counts'])
+            ? ['COUNT(DISTINCT s.id)', " LEFT JOIN {$p}365net_event_speakers s ON s.id = r.speaker_id AND s.status = 'published'"]
+            : ['COUNT(r.id)', ''];
+
+        $stmt = $db->prepare("SELECT {$columns}, {$count} AS speaker_count
             FROM {$p}365net_events e
-            LEFT JOIN {$p}365net_event_speaker_rel r ON r.event_id = e.id
+            LEFT JOIN {$p}365net_event_speaker_rel r ON r.event_id = e.id{$join}
             WHERE " . implode(' AND ', $where) . "
             GROUP BY e.id
             ORDER BY {$order}
@@ -1024,13 +950,14 @@ final class CMS_365NET_Events_Database
     }
 
     /**
-     * Explizite Spaltenliste (statt SELECT *): nur Spalten, die in der Tabelle existieren.
+     * Explizite Spaltenliste (statt SELECT *). Passt die gespeicherte Schema-Version, sind alle Spalten vorhanden;
+     * SHOW COLUMNS läuft nur bei ausstehender Aktualisierung.
      *
      * @param array<int, string> $wanted
      */
     private function selectColumns(string $table, array $wanted, string $alias = ''): string
     {
-        $existing = $this->getExistingColumns($table);
+        $existing = $this->isSchemaCurrent() ? [] : $this->getExistingColumns($table);
         $columns = $existing !== [] ? array_values(array_intersect($wanted, $existing)) : $wanted;
         if (!in_array('id', $columns, true)) {
             array_unshift($columns, 'id');
@@ -1112,8 +1039,59 @@ final class CMS_365NET_Events_Database
         return $deleted;
     }
 
+    /** Grund des letzten false aus saveEvent()/saveSpeaker(): required_title, required_name, date_range oder url. */
+    public function saveError(): string
+    {
+        return $this->saveError;
+    }
+
+    /**
+     * Prüft die Adressfelder vor dem Speichern: Ungültige Adressen wurden bisher kommentarlos geleert, zu lange
+     * ließen das Speichern mit einem Datenbankfehler scheitern.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function urlFieldsValid(array $data): bool
+    {
+        foreach (self::URL_FIELDS as $field) {
+            $value = trim((string) ($data[$field] ?? ''));
+            if ($value === '') {
+                continue;
+            }
+            $url = $this->cleanUrl($value);
+            if ($url === null || strlen($url) > 600) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Inhalt des Block-Editors: [gültiges Editor-JSON gesendet, bereinigtes JSON, Text-Fassung]. Ein leerer Editor
+     * liefert null/'' – so lässt sich ein vorhandener Text auch wieder entfernen.
+     *
+     * @param array<string, mixed> $data
+     * @return array{0: bool, 1: ?string, 2: string}
+     */
+    private function editorContent(array $data, string $field): array
+    {
+        $raw = (string) ($data[$field] ?? '');
+        $decoded = json_decode(trim($raw), true);
+        if (!is_array($decoded) || !is_array($decoded['blocks'] ?? null)) {
+            return [false, null, ''];
+        }
+        if ($decoded['blocks'] === []) {
+            return [true, null, ''];
+        }
+        $json = $this->cleanEditorJson($raw);
+
+        return [true, $json, $json !== null ? $this->editorJsonToFallbackText($json, 10000) : ''];
+    }
+
     public function saveEvent(array $data): int|false
     {
+        $this->saveError = '';
         $this->ensureSchemaForSave();
         $db = CMS\Database::instance();
         $p = $db->prefix();
@@ -1124,18 +1102,22 @@ final class CMS_365NET_Events_Database
             $title = (string) $existing->title;
         }
         if ($title === '') {
+            $this->saveError = 'required_title';
+            return false;
+        }
+        $startDate = $this->normalizeDate((string) ($data['start_date'] ?? ''));
+        $endDate = $this->normalizeDate((string) ($data['end_date'] ?? ''));
+        if ($startDate !== null && $endDate !== null && $endDate < $startDate) {
+            $this->saveError = 'date_range';
+            return false;
+        }
+        if (!$this->urlFieldsValid($data)) {
+            $this->saveError = 'url';
             return false;
         }
 
-        $descriptionJson = $this->cleanEditorJson((string) ($data['description_json'] ?? ''));
-        $description = $this->cleanTextarea((string) ($data['description'] ?? ''), 10000);
-        $descriptionFromEditorJson = '';
-        if ($description === '' && $descriptionJson !== null) {
-            $descriptionFromEditorJson = $this->editorJsonToFallbackText($descriptionJson, 10000);
-            if ($descriptionFromEditorJson !== '') {
-                $description = $descriptionFromEditorJson;
-            }
-        }
+        [$hasEditorContent, $descriptionJson, $descriptionText] = $this->editorContent($data, 'description_json');
+        $description = $hasEditorContent ? $descriptionText : $this->cleanTextarea((string) ($data['description'] ?? ''), 10000);
 
         $locationValue = $this->cleanText((string) ($data['location'] ?? ''), 255);
         $cityValue = $this->cleanText((string) ($data['city'] ?? ''), 120);
@@ -1148,8 +1130,8 @@ final class CMS_365NET_Events_Database
             'source_nr' => isset($data['source_nr']) && (int) $data['source_nr'] > 0 ? (int) $data['source_nr'] : null,
             'title' => $title,
             'slug' => $this->uniqueSlug(trim((string) ($data['slug'] ?? '')) !== '' ? (string) $data['slug'] : $title, '365net_events', $id),
-            'start_date' => $this->normalizeDate((string) ($data['start_date'] ?? '')),
-            'end_date' => $this->normalizeDate((string) ($data['end_date'] ?? '')),
+            'start_date' => $startDate,
+            'end_date' => $endDate,
             'date_label' => $this->cleanText((string) ($data['date_label'] ?? ''), 80),
             'end_date_label' => $this->cleanText((string) ($data['end_date_label'] ?? ''), 80),
             'location' => $locationValue,
@@ -1167,9 +1149,10 @@ final class CMS_365NET_Events_Database
                 $existing !== null ? (string) ($existing->image_url ?? '') : null
             ),
             'image_alt' => $this->cleanText((string) ($data['image_alt'] ?? ''), 255),
+            // Leeres Feld entfernt die Farbe; nur eine ungültige Eingabe behält den bisherigen Wert.
             'image_bg_color' => $this->cleanHexColor(
                 (string) ($data['image_bg_color'] ?? ''),
-                $existing !== null ? (string) ($existing->image_bg_color ?? '') : null
+                $existing !== null && trim((string) ($data['image_bg_color'] ?? '')) !== '' ? (string) ($existing->image_bg_color ?? '') : null
             ),
             'gallery_json' => $this->cleanJsonList((string) ($data['gallery_json'] ?? '')),
             'categories' => $this->cleanList($data['categories'] ?? '', 500),
@@ -1199,8 +1182,8 @@ final class CMS_365NET_Events_Database
             'contact_name' => $this->cleanText((string) ($data['contact_name'] ?? ''), 180),
             'contact_email' => $this->cleanEmail((string) ($data['contact_email'] ?? '')),
             'contact_phone' => $this->cleanText((string) ($data['contact_phone'] ?? ''), 80),
-            'linked_company_id' => $this->resolveCompanyLink($data, $existing),
-            'linked_expert_id' => $this->resolveExpertLink($data, $existing),
+            'linked_company_id' => $this->resolveLink('company', $data, $existing),
+            'linked_expert_id' => $this->resolveLink('expert', $data, $existing),
             'sponsors' => $this->cleanTextarea((string) ($data['sponsors'] ?? ''), 3000),
             'accessibility' => $this->cleanTextarea((string) ($data['accessibility'] ?? ''), 3000),
             'seo_title' => $this->cleanText((string) ($data['seo_title'] ?? ''), 255),
@@ -1210,7 +1193,7 @@ final class CMS_365NET_Events_Database
                 $existing !== null ? (string) ($existing->og_image_url ?? '') : null
             ),
             'featured' => !empty($data['featured']) ? 1 : 0,
-            'status' => in_array((string) ($data['status'] ?? 'published'), ['draft', 'published'], true) ? (string) $data['status'] : 'published',
+            'status' => (string) ($data['status'] ?? '') === 'draft' ? 'draft' : 'published',
         ];
 
         $payload = $this->applyUpdateFallbacks(
@@ -1220,8 +1203,9 @@ final class CMS_365NET_Events_Database
             $this->looksLikeSparseUpdate($data, $existing, ['title', 'start_date', 'date_label', 'location', 'organizer', 'category', 'website'])
         );
 
-        if ($descriptionFromEditorJson !== '') {
-            $payload['description'] = $descriptionFromEditorJson;
+        if ($hasEditorContent) {
+            $payload['description'] = $descriptionText;
+            $payload['description_json'] = $descriptionJson;
         }
 
         $payloadKeysBeforeFilter = array_keys($payload);
@@ -1307,9 +1291,14 @@ final class CMS_365NET_Events_Database
         };
         $columns = $this->selectColumns('365net_event_speakers', self::SPEAKER_LIST_COLUMNS, 's');
 
-        $stmt = $db->prepare("SELECT {$columns}, COUNT(r.id) AS event_count
+        // Öffentliche Listen zählen nur veröffentlichte Events (passend zur Detailseite).
+        [$count, $join] = !empty($args['public_counts'])
+            ? ['COUNT(DISTINCT e.id)', " LEFT JOIN {$p}365net_events e ON e.id = r.event_id AND e.status = 'published'"]
+            : ['COUNT(r.id)', ''];
+
+        $stmt = $db->prepare("SELECT {$columns}, {$count} AS event_count
             FROM {$p}365net_event_speakers s
-            LEFT JOIN {$p}365net_event_speaker_rel r ON r.speaker_id = s.id
+            LEFT JOIN {$p}365net_event_speaker_rel r ON r.speaker_id = s.id{$join}
             WHERE " . implode(' AND ', $where) . "
             GROUP BY s.id
             ORDER BY {$order}
@@ -1355,6 +1344,7 @@ final class CMS_365NET_Events_Database
 
     public function saveSpeaker(array $data): int|false
     {
+        $this->saveError = '';
         $this->ensureSchemaForSave();
         $db = CMS\Database::instance();
         $p = $db->prefix();
@@ -1378,23 +1368,17 @@ final class CMS_365NET_Events_Database
             $displayName = trim($firstName . ' ' . $lastName);
         }
 
-        if ($displayName === '' && !$hasNamePair) {
+        if ($displayName === '' || ($hasNamePair && !$this->isRealPersonSpeaker($firstName, $lastName, $displayName))) {
+            $this->saveError = 'required_name';
+            return false;
+        }
+        if (!$this->urlFieldsValid($data)) {
+            $this->saveError = 'url';
             return false;
         }
 
-        if ($hasNamePair && !$this->isRealPersonSpeaker($firstName, $lastName, $displayName)) {
-            return false;
-        }
-
-        $bioJson = $this->cleanEditorJson((string) ($data['bio_json'] ?? ''));
-        $bio = $this->cleanTextarea((string) ($data['bio'] ?? ''), 10000);
-        $bioFromEditorJson = '';
-        if ($bio === '' && $bioJson !== null) {
-            $bioFromEditorJson = $this->editorJsonToFallbackText($bioJson, 10000);
-            if ($bioFromEditorJson !== '') {
-                $bio = $bioFromEditorJson;
-            }
-        }
+        [$hasEditorContent, $bioJson, $bioText] = $this->editorContent($data, 'bio_json');
+        $bio = $hasEditorContent ? $bioText : $this->cleanTextarea((string) ($data['bio'] ?? ''), 10000);
 
         $payload = [
             'unique_id' => (string) ($data['unique_id'] ?? ('manual-speaker-' . substr(hash('sha256', $displayName . microtime(true)), 0, 12))),
@@ -1432,8 +1416,8 @@ final class CMS_365NET_Events_Database
             'email' => $this->cleanEmail((string) ($data['email'] ?? '')),
             'phone' => $this->cleanText((string) ($data['phone'] ?? ''), 80),
             'location' => $this->cleanText((string) ($data['location'] ?? ''), 180),
-            'linked_expert_id' => $this->resolveExpertLink($data, $existing),
-            'linked_company_id' => $this->resolveCompanyLink($data, $existing),
+            'linked_expert_id' => $this->resolveLink('expert', $data, $existing),
+            'linked_company_id' => $this->resolveLink('company', $data, $existing),
             'linkedin_url' => $this->cleanUrl((string) ($data['linkedin_url'] ?? '')),
             'x_url' => $this->cleanUrl((string) ($data['x_url'] ?? '')),
             'youtube_url' => $this->cleanUrl((string) ($data['youtube_url'] ?? '')),
@@ -1445,7 +1429,7 @@ final class CMS_365NET_Events_Database
                 $existing !== null ? (string) ($existing->og_image_url ?? '') : null
             ),
             'featured' => !empty($data['featured']) ? 1 : 0,
-            'status' => in_array((string) ($data['status'] ?? 'published'), ['draft', 'published'], true) ? (string) $data['status'] : 'published',
+            'status' => (string) ($data['status'] ?? '') === 'draft' ? 'draft' : 'published',
         ];
 
         $payload = $this->applyUpdateFallbacks(
@@ -1455,8 +1439,9 @@ final class CMS_365NET_Events_Database
             $this->looksLikeSparseUpdate($data, $existing, ['display_name', 'first_name', 'last_name', 'company', 'topic', 'award', 'website'])
         );
 
-        if ($bioFromEditorJson !== '') {
-            $payload['bio'] = $bioFromEditorJson;
+        if ($hasEditorContent) {
+            $payload['bio'] = $bioText;
+            $payload['bio_json'] = $bioJson;
         }
         $payloadKeysBeforeFilter = array_keys($payload);
         $payload = $this->filterPayloadByExistingColumns('365net_event_speakers', $payload);
@@ -1495,6 +1480,8 @@ final class CMS_365NET_Events_Database
         $stmt = $db->prepare("DELETE FROM {$db->prefix()}365net_event_speakers WHERE id = ?");
         $ok = $stmt->execute([$id]);
         if ($ok) {
+            // Verweise der Experts/Companies auf diesen Speaker lösen (keine toten Links im Nachbar-Plugin).
+            $this->syncExcompLinksFromSpeaker($id, null, null);
             CMS\Hooks::doAction('cms_365net_speaker_deleted', $id);
         }
 
@@ -1533,8 +1520,20 @@ final class CMS_365NET_Events_Database
         return $stmt->fetchAll() ?: [];
     }
 
+    /**
+     * Gleicht die Speaker-Zuordnung eines Events mit der Auswahl ab. Bestehende Zuordnungen bleiben unverändert,
+     * damit Thema, Auszeichnung, Website und Reihenfolge je Auftritt beim Speichern nicht verloren gehen.
+     */
     public function saveEventSpeakers(int $eventId, array $speakerIds): void
     {
+        $selected = [];
+        foreach ($speakerIds as $speakerId) {
+            $speakerId = (int) $speakerId;
+            if ($speakerId > 0) {
+                $selected[$speakerId] = $speakerId;
+            }
+        }
+
         $db = CMS\Database::instance();
         $p = $db->prefix();
         $pdo = $db->getPdo();
@@ -1543,16 +1542,23 @@ final class CMS_365NET_Events_Database
             $pdo->beginTransaction();
         }
         try {
-            $db->prepare("DELETE FROM {$p}365net_event_speaker_rel WHERE event_id = ?")->execute([$eventId]);
-            $stmt = $db->prepare("INSERT IGNORE INTO {$p}365net_event_speaker_rel (event_id, speaker_id, speaker_nr, sort_order) VALUES (?, ?, ?, ?)");
+            $current = $db->prepare("SELECT speaker_id, speaker_nr, sort_order FROM {$p}365net_event_speaker_rel WHERE event_id = ?");
+            $current->execute([$eventId]);
+            $assigned = [];
             $order = 0;
-            foreach ($speakerIds as $speakerId) {
-                $speakerId = (int) $speakerId;
-                if ($speakerId <= 0) {
-                    continue;
-                }
+            foreach ($current->fetchAll() ?: [] as $row) {
+                $assigned[(int) $row->speaker_id] = (int) $row->speaker_id;
+                $order = max($order, (int) ($row->speaker_nr ?? 0), (int) ($row->sort_order ?? 0));
+            }
+
+            $delete = $db->prepare("DELETE FROM {$p}365net_event_speaker_rel WHERE event_id = ? AND speaker_id = ?");
+            foreach (array_diff_key($assigned, $selected) as $speakerId) {
+                $delete->execute([$eventId, $speakerId]);
+            }
+            $insert = $db->prepare("INSERT IGNORE INTO {$p}365net_event_speaker_rel (event_id, speaker_id, speaker_nr, sort_order) VALUES (?, ?, ?, ?)");
+            foreach (array_diff_key($selected, $assigned) as $speakerId) {
                 $order++;
-                $stmt->execute([$eventId, $speakerId, $order, $order]);
+                $insert->execute([$eventId, $speakerId, $order, $order]);
             }
             if ($ownTransaction) {
                 $pdo->commit();
@@ -1568,7 +1574,7 @@ final class CMS_365NET_Events_Database
     /** @return array<int, object> */
     public function getAvailableCompanies(int $limit = 300): array
     {
-        $sourceTable = $this->resolveCompanySourceTable();
+        $sourceTable = $this->sourceTable('company');
 
         if ($sourceTable === '') {
             return [];
@@ -1630,7 +1636,7 @@ final class CMS_365NET_Events_Database
     /** @return array<int, object> */
     public function getAvailableExperts(int $limit = 300): array
     {
-        $sourceTable = $this->resolveExpertSourceTable();
+        $sourceTable = $this->sourceTable('expert');
 
         if ($sourceTable === '') {
             return [];
@@ -1709,133 +1715,183 @@ final class CMS_365NET_Events_Database
 
     public function getLinkedCompany(?int $companyId): ?object
     {
-        if (!$companyId) {
-            return null;
-        }
+        return $companyId ? ($this->getLinkedCompanies([$companyId])[$companyId] ?? null) : null;
+    }
 
-        $sourceTable = $this->resolveCompanySourceTable();
-        if ($sourceTable === '') {
-            return null;
-        }
-
-        $columns = $this->getExternalTableColumns($sourceTable);
-        if ($columns === []) {
-            return null;
-        }
-
-        $selectColumns = [];
-        foreach (['id', 'name', 'website', 'logo_url', 'location_city', 'industry', 'linked_expert_id', 'linked_speaker_id', 'status'] as $column) {
-            if (in_array($column, $columns, true)) {
-                $selectColumns[] = $column;
-            }
-        }
-        if (!in_array('id', $selectColumns, true)) {
-            $selectColumns[] = 'id';
-        }
-
-        $db = CMS\Database::instance();
-        $stmt = $db->prepare('SELECT ' . implode(', ', $selectColumns) . " FROM {$db->prefix()}{$sourceTable} WHERE id = ? LIMIT 1");
-        $stmt->execute([$companyId]);
-        $row = $stmt->fetch();
-
-        return $row ?: null;
+    /**
+     * @param array<int, mixed> $ids
+     * @return array<int, object> id → Firma (eine Abfrage)
+     */
+    public function getLinkedCompanies(array $ids): array
+    {
+        return $this->fetchSourceRows('company', $ids, ['id', 'name', 'website', 'logo_url', 'location_city', 'industry', 'linked_expert_id', 'linked_speaker_id', 'status']);
     }
 
     public function getLinkedExpert(?int $expertId): ?object
     {
-        if (!$expertId) {
-            return null;
-        }
-
-        $sourceTable = $this->resolveExpertSourceTable();
-        if ($sourceTable === '') {
-            return null;
-        }
-
-        $columns = $this->getExternalTableColumns($sourceTable);
-        if ($columns === []) {
-            return null;
-        }
-
-        $selectColumns = [];
-        foreach (['id', 'first_name', 'last_name', 'email', 'position', 'company', 'photo_url', 'location_city', 'linked_company_id', 'linked_speaker_id', 'status'] as $column) {
-            if (in_array($column, $columns, true)) {
-                $selectColumns[] = $column;
-            }
-        }
-        if (!in_array('id', $selectColumns, true)) {
-            $selectColumns[] = 'id';
-        }
-
-        $db = CMS\Database::instance();
-        $stmt = $db->prepare('SELECT ' . implode(', ', $selectColumns) . " FROM {$db->prefix()}{$sourceTable} WHERE id = ? LIMIT 1");
-        $stmt->execute([$expertId]);
-        $row = $stmt->fetch();
-
-        return $row ?: null;
+        return $expertId ? ($this->getLinkedExperts([$expertId])[$expertId] ?? null) : null;
     }
 
-    /** @param array<string, mixed> $data */
-    private function resolveCompanyLink(array $data, ?object $existing): ?int
+    /**
+     * @param array<int, mixed> $ids
+     * @return array<int, object> id → Expert (eine Abfrage)
+     */
+    public function getLinkedExperts(array $ids): array
     {
-        if (array_key_exists('linked_company_id', $data)) {
-            $manual = $this->cleanPositiveInt($data['linked_company_id']);
-            if ($manual && $this->getLinkedCompany($manual)) {
-                return $manual;
+        return $this->fetchSourceRows('expert', $ids, ['id', 'first_name', 'last_name', 'position', 'company', 'photo_url', 'location_city', 'linked_company_id', 'linked_speaker_id', 'status']);
+    }
+
+    /**
+     * @param 'company'|'expert' $kind
+     * @param array<int, mixed> $ids
+     * @param array<int, string> $wanted
+     * @return array<int, object>
+     */
+    private function fetchSourceRows(string $kind, array $ids, array $wanted): array
+    {
+        $ids = $this->cleanIdList($ids);
+        $sourceTable = $ids !== [] ? $this->sourceTable($kind) : '';
+        $columns = $sourceTable !== '' ? array_values(array_intersect($wanted, $this->getExternalTableColumns($sourceTable))) : [];
+        if (!in_array('id', $columns, true)) {
+            return [];
+        }
+
+        try {
+            $db = CMS\Database::instance();
+            $stmt = $db->prepare('SELECT ' . implode(', ', $columns) . " FROM {$db->prefix()}{$sourceTable} WHERE id IN (" . implode(', ', array_fill(0, count($ids), '?')) . ')');
+            $stmt->execute($ids);
+            $rows = [];
+            foreach ($stmt->fetchAll() ?: [] as $row) {
+                $rows[(int) $row->id] = $row;
             }
 
-            return $this->findCompanyIdBySignals($data);
-        }
+            return $rows;
+        } catch (Throwable $e) {
+            $this->logDatabaseWarning('fetch_source_rows_' . $kind, $e);
 
-        if ($existing !== null && !empty($existing->linked_company_id)) {
-            return (int) $existing->linked_company_id;
+            return [];
         }
-
-        return $this->findCompanyIdBySignals($data);
     }
 
-    /** @param array<string, mixed> $data */
-    private function resolveExpertLink(array $data, ?object $existing): ?int
+    /**
+     * Verknüpfung beim Speichern: NULL = automatisch erkennen, 0 = bewusst keine Verknüpfung, sonst Datensatz-ID.
+     *
+     * @param 'company'|'expert' $kind
+     * @param array<string, mixed> $data
+     */
+    private function resolveLink(string $kind, array $data, ?object $existing): ?int
     {
-        if (array_key_exists('linked_expert_id', $data)) {
-            $manual = $this->cleanPositiveInt($data['linked_expert_id']);
-            if ($manual && $this->getLinkedExpert($manual)) {
-                return $manual;
+        $field = 'linked_' . $kind . '_id';
+        $stored = $existing !== null && isset($existing->{$field}) ? (int) $existing->{$field} : null;
+        if (!array_key_exists($field, $data)) {
+            if ($stored !== null) {
+                return $stored;
+            }
+        } else {
+            $posted = trim((string) $data[$field]);
+            if ($posted === '0') {
+                return 0;
+            }
+            $manual = $this->cleanPositiveInt($posted);
+            if ($manual !== null) {
+                $record = $kind === 'company' ? $this->getLinkedCompany($manual) : $this->getLinkedExpert($manual);
+                // Ohne „Experts & Companies“ lässt sich die ID nicht prüfen: die gespeicherte Verknüpfung behalten.
+                if ($record !== null || ($stored === $manual && !$this->isExcompActive())) {
+                    return $manual;
+                }
+            }
+        }
+
+        return $kind === 'company' ? $this->findCompanyIdBySignals($data) : $this->findExpertIdBySignals($data);
+    }
+
+    /**
+     * Quelltabelle für Firmen bzw. Experten ('' = keine vorhanden).
+     *
+     * @param 'company'|'expert' $kind
+     */
+    private function sourceTable(string $kind): string
+    {
+        return $this->sourceSchema()[$kind];
+    }
+
+    /**
+     * Quelltabellen und deren Spalten. Das Ergebnis steht in den Einstellungen, damit öffentliche Seiten weder
+     * SHOW COLUMNS noch COUNT(*) brauchen; neu ermittelt wird es bei jeder Änderung am Nachbar-Plugin
+     * (aktiv/inaktiv, Schema-Version) sowie beim Bearbeiten und Synchronisieren im Admin.
+     *
+     * @return array{key: string, company: string, expert: string, columns: array<string, array<int, string>>}
+     */
+    private function sourceSchema(): array
+    {
+        if ($this->sourceSchema !== null) {
+            return $this->sourceSchema;
+        }
+
+        $cached = json_decode((string) ($this->loadSettingRows()['source_schema'] ?? ''), true);
+        if (is_array($cached) && ($cached['key'] ?? '') === $this->sourceSchemaKey()
+            && in_array($cached['company'] ?? null, ['', '365net_excomp_companies', 'companies'], true)
+            && in_array($cached['expert'] ?? null, ['', '365net_excomp_experts', 'experts'], true)
+            && is_array($cached['columns'] ?? null)
+        ) {
+            $columns = [];
+            foreach ($cached['columns'] as $table => $names) {
+                $columns[(string) $table] = array_values(array_filter((array) $names, static fn (mixed $name): bool => is_string($name) && preg_match('/^[A-Za-z0-9_]+$/', $name) === 1));
             }
 
-            return $this->findExpertIdBySignals($data);
+            return $this->sourceSchema = ['key' => (string) $cached['key'], 'company' => $cached['company'], 'expert' => $cached['expert'], 'columns' => $columns];
         }
 
-        if ($existing !== null && !empty($existing->linked_expert_id)) {
-            return (int) $existing->linked_expert_id;
+        return $this->refreshSourceSchema();
+    }
+
+    private function sourceSchemaKey(): string
+    {
+        $version = '';
+        try {
+            if (class_exists('CMS\\Services\\OptionStore')) {
+                $version = (string) CMS\Services\OptionStore::getInstance()->get(self::EXCOMP_SCHEMA_OPTION, '');
+            }
+        } catch (Throwable) {
         }
 
-        return $this->findExpertIdBySignals($data);
+        return ($this->isExcompActive() ? '1' : '0') . '|' . $version;
     }
 
-    private function resolveCompanySourceTable(): string
+    /**
+     * @return array{key: string, company: string, expert: string, columns: array<string, array<int, string>>}
+     */
+    public function refreshSourceSchema(): array
     {
-        return $this->resolvePreferredSourceTable(['365net_excomp_companies', 'companies']);
-    }
+        $schema = [
+            'key' => $this->sourceSchemaKey(),
+            'company' => $this->resolvePreferredSourceTable(['365net_excomp_companies', 'companies']),
+            'expert' => $this->resolvePreferredSourceTable(['365net_excomp_experts', 'experts']),
+            'columns' => [],
+        ];
+        foreach (array_filter([$schema['company'], $schema['expert']]) as $table) {
+            $schema['columns'][$table] = $this->readTableColumns($table);
+        }
 
-    private function resolveExpertSourceTable(): string
-    {
-        return $this->resolvePreferredSourceTable(['365net_excomp_experts', 'experts']);
+        $json = (string) json_encode($schema);
+        try {
+            if (($this->loadSettingRows()['source_schema'] ?? '') !== $json) {
+                $this->saveSetting('source_schema', $json);
+            }
+        } catch (Throwable $e) {
+            $this->logDatabaseWarning('source_schema', $e);
+        }
+
+        return $this->sourceSchema = $schema;
     }
 
     /**
      * Quelltabelle für Firmen/Experten: Tabellen von „Experts & Companies“ nur, wenn das Plugin aktiv ist.
-     * Ergebnis je Anfrage zwischengespeichert (vorher je Event/Speaker COUNT(*) + SHOW TABLES).
      *
      * @param array<int, string> $candidates
      */
     private function resolvePreferredSourceTable(array $candidates): string
     {
-        $cacheKey = implode('|', $candidates);
-        if (isset($this->sourceTableCache[$cacheKey])) {
-            return $this->sourceTableCache[$cacheKey];
-        }
-
         $available = [];
         foreach ($candidates as $candidate) {
             if (str_starts_with($candidate, '365net_excomp_') && !$this->isExcompActive()) {
@@ -1857,7 +1913,7 @@ final class CMS_365NET_Events_Database
             $resolved = $available[0];
         }
 
-        return $this->sourceTableCache[$cacheKey] = $resolved;
+        return $resolved;
     }
 
     /**
@@ -1869,7 +1925,7 @@ final class CMS_365NET_Events_Database
     public function getTopPartnerFlags(array $companyIds): array
     {
         $ids = $this->cleanIdList($companyIds);
-        $sourceTable = $this->resolveCompanySourceTable();
+        $sourceTable = $this->sourceTable('company');
         if ($ids === [] || $sourceTable === '') {
             return [];
         }
@@ -1896,18 +1952,55 @@ final class CMS_365NET_Events_Database
     }
 
     /**
-     * Firmen-ID per Signalen (Veranstalter, Website …), je Anfrage zwischengespeichert.
+     * Firmen mit exakt diesem Namen (ohne Rücksicht auf Groß-/Kleinschreibung und doppelte Leerzeichen), eine Abfrage.
      *
-     * @param array<string, mixed> $signals
+     * @param array<int, string> $names
+     * @return array<string, int> normalisierter Name → Firmen-ID
      */
-    public function detectCompanyIdBySignals(array $signals): ?int
+    public function matchCompanyNames(array $names): array
     {
-        $key = 'c|' . md5((string) json_encode($signals));
-        if (!array_key_exists($key, $this->signalMatchCache)) {
-            $this->signalMatchCache[$key] = $this->findCompanyIdBySignals($signals);
+        $names = array_values(array_unique(array_filter(array_map([$this, 'normalizeMatchValue'], $names), static fn (string $name): bool => $name !== '')));
+        $sourceTable = $names !== [] ? $this->sourceTable('company') : '';
+        $columns = $sourceTable !== '' ? $this->getExternalTableColumns($sourceTable) : [];
+        $nameColumn = $this->firstExistingColumn($columns, ['name', 'company_name', 'title']);
+        if ($nameColumn === null || !in_array('id', $columns, true)) {
+            return [];
         }
 
-        return $this->signalMatchCache[$key];
+        $orderParts = [];
+        foreach (['is_sponsor', 'is_top_partner', 'is_partner'] as $partnerColumn) {
+            if (in_array($partnerColumn, $columns, true)) {
+                $orderParts[] = $partnerColumn . ' DESC';
+            }
+        }
+        $orderParts[] = 'id ASC';
+
+        $matches = [];
+        try {
+            $db = CMS\Database::instance();
+            $stmt = $db->prepare("SELECT id, {$nameColumn} AS name FROM {$db->prefix()}{$sourceTable} WHERE LOWER(TRIM({$nameColumn})) IN ("
+                . implode(', ', array_fill(0, count($names), '?')) . ') ORDER BY ' . implode(', ', $orderParts));
+            $stmt->execute($names);
+            foreach ($stmt->fetchAll() ?: [] as $row) {
+                // Die Datenbank-Sortierung setzt „ü“ und „u“ gleich; hier zählt nur der exakte Name.
+                $name = $this->normalizeMatchValue((string) ($row->name ?? ''));
+                if (in_array($name, $names, true) && !isset($matches[$name])) {
+                    $matches[$name] = (int) $row->id;
+                }
+            }
+        } catch (Throwable $e) {
+            $this->logDatabaseWarning('match_company_names', $e);
+        }
+
+        return $matches;
+    }
+
+    /** Vergleichsform eines Namens (Schlüssel von matchCompanyNames()). */
+    public function normalizeMatchValue(string $value): string
+    {
+        $value = preg_replace('/\s+/u', ' ', trim($value)) ?: '';
+
+        return mb_strtolower($value);
     }
 
     private function tableRowCount(string $table): int
@@ -1948,155 +2041,67 @@ final class CMS_365NET_Events_Database
         return $expertId !== null ? $this->getLinkedExpert($expertId) : null;
     }
 
-    public function findLinkedCompanyBySpeakerId(int $speakerId): ?object
+    /**
+     * Firmen bzw. Experten, die im Nachbar-Plugin auf diese Speaker verweisen (nur aktive, eine Abfrage).
+     *
+     * @param 'company'|'expert' $kind
+     * @param array<int, mixed> $speakerIds
+     * @return array<int, int> Speaker-ID → Datensatz-ID
+     */
+    public function findSourceIdsBySpeakers(string $kind, array $speakerIds): array
     {
-        if ($speakerId <= 0) {
-            return null;
-        }
-
-        $sourceTable = $this->resolveCompanySourceTable();
-        if ($sourceTable === '') {
-            return null;
-        }
-
-        $columns = $this->getExternalTableColumns($sourceTable);
+        $speakerIds = $this->cleanIdList($speakerIds);
+        $sourceTable = $speakerIds !== [] ? $this->sourceTable($kind) : '';
+        $columns = $sourceTable !== '' ? $this->getExternalTableColumns($sourceTable) : [];
         if (!in_array('linked_speaker_id', $columns, true)) {
-            return null;
+            return [];
         }
 
-        $where = ['linked_speaker_id = ?'];
-        $params = [$speakerId];
-        if (in_array('status', $columns, true)) {
-            $where[] = 'LOWER(status) IN (?, ?)';
-            $params[] = 'active';
-            $params[] = 'published';
-        }
+        $order = $kind === 'company' ? ['is_sponsor', 'is_top_partner', 'is_partner'] : ['updated_at'];
+        $order = array_map(static fn (string $column): string => $column . ' DESC', array_values(array_intersect($order, $columns)));
+        $order[] = 'id DESC';
+        $status = in_array('status', $columns, true) ? " AND LOWER(status) IN ('active', 'published')" : '';
 
-        $orderParts = [];
-        foreach (['is_sponsor', 'is_top_partner', 'is_partner'] as $partnerColumn) {
-            if (in_array($partnerColumn, $columns, true)) {
-                $orderParts[] = $partnerColumn . ' DESC';
+        $map = [];
+        try {
+            $db = CMS\Database::instance();
+            $stmt = $db->prepare("SELECT id, linked_speaker_id FROM {$db->prefix()}{$sourceTable} WHERE linked_speaker_id IN ("
+                . implode(', ', array_fill(0, count($speakerIds), '?')) . "){$status} ORDER BY " . implode(', ', $order));
+            $stmt->execute($speakerIds);
+            foreach ($stmt->fetchAll() ?: [] as $row) {
+                $map[(int) $row->linked_speaker_id] ??= (int) $row->id;
             }
+        } catch (Throwable $e) {
+            $this->logDatabaseWarning('source_ids_by_speakers_' . $kind, $e);
         }
-        $orderParts[] = in_array('name', $columns, true) ? 'name ASC' : 'id ASC';
 
-        $db = CMS\Database::instance();
-        $stmt = $db->prepare(
-            "SELECT id FROM {$db->prefix()}{$sourceTable} WHERE " . implode(' AND ', $where) . ' ORDER BY ' . implode(', ', $orderParts) . ' LIMIT 1'
-        );
-        $stmt->execute($params);
-        $companyId = (int) ($stmt->fetchColumn() ?: 0);
-
-        return $companyId > 0 ? $this->getLinkedCompany($companyId) : null;
+        return $map;
     }
 
-    public function findLinkedExpertBySpeakerId(int $speakerId): ?object
-    {
-        if ($speakerId <= 0) {
-            return null;
-        }
-
-        $sourceTable = $this->resolveExpertSourceTable();
-        if ($sourceTable === '') {
-            return null;
-        }
-
-        $columns = $this->getExternalTableColumns($sourceTable);
-        if (!in_array('linked_speaker_id', $columns, true)) {
-            return null;
-        }
-
-        $where = ['linked_speaker_id = ?'];
-        $params = [$speakerId];
-        if (in_array('status', $columns, true)) {
-            $where[] = 'LOWER(status) IN (?, ?)';
-            $params[] = 'active';
-            $params[] = 'published';
-        }
-
-        $orderBy = in_array('updated_at', $columns, true) ? 'updated_at DESC' : 'id DESC';
-        $db = CMS\Database::instance();
-        $stmt = $db->prepare(
-            "SELECT id FROM {$db->prefix()}{$sourceTable} WHERE " . implode(' AND ', $where) . ' ORDER BY ' . $orderBy . ' LIMIT 1'
-        );
-        $stmt->execute($params);
-        $expertId = (int) ($stmt->fetchColumn() ?: 0);
-
-        return $expertId > 0 ? $this->getLinkedExpert($expertId) : null;
-    }
-
-    /** @param array<string, mixed> $data */
+    /**
+     * Firma zu Veranstalter, Firma oder Kontaktname. Nur exakte Namen: Der frühere Abgleich über die Website-Domain
+     * verknüpfte Events auf Plattformen wie meetup.com mit fremden Firmen.
+     *
+     * @param array<string, mixed> $data
+     */
     private function findCompanyIdBySignals(array $data): ?int
     {
-        $sourceTable = $this->resolveCompanySourceTable();
-        if ($sourceTable === '') {
-            return null;
-        }
-
-        $columns = $this->getExternalTableColumns($sourceTable);
-        if ($columns === [] || !in_array('id', $columns, true)) {
-            return null;
-        }
-
-        $nameColumn = $this->firstExistingColumn($columns, ['name', 'company_name', 'title']);
-        $websiteColumn = $this->firstExistingColumn($columns, ['website', 'url', 'homepage']);
-
-        $names = array_filter(array_unique(array_map([$this, 'normalizeMatchValue'], [
-            (string) ($data['organizer'] ?? ''),
-            (string) ($data['company'] ?? ''),
-            (string) ($data['contact_name'] ?? ''),
-        ])));
-        $domain = $this->extractDomain((string) (($data['website'] ?? '') ?: ($data['registration_url'] ?? '') ?: ($data['ticket_url'] ?? '')));
-
-        if ($names === [] && $domain === '') {
-            return null;
-        }
-
-        $conditions = [];
-        $params = [];
-        if ($nameColumn !== null) {
-            foreach ($names as $name) {
-                $conditions[] = 'LOWER(TRIM(' . $nameColumn . ')) = ?';
-                $params[] = $name;
+        $names = [(string) ($data['organizer'] ?? ''), (string) ($data['company'] ?? ''), (string) ($data['contact_name'] ?? '')];
+        $matches = $this->matchCompanyNames($names);
+        foreach ($names as $name) {
+            $id = $matches[$this->normalizeMatchValue($name)] ?? 0;
+            if ($id > 0) {
+                return $id;
             }
         }
-        if ($domain !== '' && $websiteColumn !== null) {
-            $conditions[] = $websiteColumn . ' LIKE ?';
-            $params[] = '%' . $domain . '%';
-        }
 
-        if ($conditions === []) {
-            return null;
-        }
-
-        $where = ['(' . implode(' OR ', $conditions) . ')'];
-
-        $orderParts = [];
-        foreach (['is_sponsor', 'is_top_partner', 'is_partner'] as $partnerColumn) {
-            if (in_array($partnerColumn, $columns, true)) {
-                $orderParts[] = $partnerColumn . ' DESC';
-            }
-        }
-        if ($nameColumn !== null) {
-            $orderParts[] = $nameColumn . ' ASC';
-        } else {
-            $orderParts[] = 'id ASC';
-        }
-
-        $db = CMS\Database::instance();
-        $stmt = $db->prepare(
-            "SELECT id FROM {$db->prefix()}{$sourceTable} WHERE " . implode(' AND ', $where) . ' ORDER BY ' . implode(', ', $orderParts) . ' LIMIT 1'
-        );
-        $stmt->execute($params);
-        $id = (int) ($stmt->fetchColumn() ?: 0);
-
-        return $id > 0 ? $id : null;
+        return null;
     }
 
     /** @param array<string, mixed> $data */
     private function findExpertIdBySignals(array $data): ?int
     {
-        $sourceTable = $this->resolveExpertSourceTable();
+        $sourceTable = $this->sourceTable('expert');
         if ($sourceTable === '') {
             return null;
         }
@@ -2134,18 +2139,39 @@ final class CMS_365NET_Events_Database
             return null;
         }
 
-        $where = ['(' . implode(' OR ', $conditions) . ')'];
+        $orderBy = in_array('updated_at', $columns, true) ? 'updated_at DESC, id DESC' : 'id DESC';
+        $select = ['id'];
+        foreach (['email' => $emailColumn, 'first_name' => $firstNameColumn, 'last_name' => $lastNameColumn] as $alias => $column) {
+            if ($column !== null) {
+                $select[] = $column . ' AS ' . $alias;
+            }
+        }
 
-        $orderBy = in_array('updated_at', $columns, true) ? 'updated_at DESC' : 'id DESC';
+        try {
+            $db = CMS\Database::instance();
+            $stmt = $db->prepare('SELECT ' . implode(', ', $select) . " FROM {$db->prefix()}{$sourceTable} WHERE " . implode(' OR ', $conditions) . ' ORDER BY ' . $orderBy . ' LIMIT 50');
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll() ?: [];
+        } catch (Throwable $e) {
+            $this->logDatabaseWarning('find_expert_by_signals', $e);
 
-        $db = CMS\Database::instance();
-        $stmt = $db->prepare(
-            "SELECT id FROM {$db->prefix()}{$sourceTable} WHERE " . implode(' AND ', $where) . ' ORDER BY ' . $orderBy . ' LIMIT 1'
-        );
-        $stmt->execute($params);
-        $id = (int) ($stmt->fetchColumn() ?: 0);
+            return null;
+        }
 
-        return $id > 0 ? $id : null;
+        // Eindeutige E-Mail zuerst, dann der exakte Name (die Datenbank-Sortierung setzt „ü“ und „u“ gleich).
+        foreach ($rows as $row) {
+            if ($email !== '' && mb_strtolower(trim((string) ($row->email ?? ''))) === $email) {
+                return (int) $row->id;
+            }
+        }
+        $wantedNames = array_filter([$display, $first !== '' && $last !== '' ? $first . ' ' . $last : ''], static fn (string $name): bool => $name !== '');
+        foreach ($rows as $row) {
+            if (in_array($this->normalizeMatchValue((string) ($row->first_name ?? '') . ' ' . (string) ($row->last_name ?? '')), $wantedNames, true)) {
+                return (int) $row->id;
+            }
+        }
+
+        return null;
     }
 
     private function tableExists(string $table): bool
@@ -2169,21 +2195,6 @@ final class CMS_365NET_Events_Database
         return $this->tableExistsCache[$table];
     }
 
-    private function normalizeMatchValue(string $value): string
-    {
-        $value = preg_replace('/\s+/u', ' ', trim($value)) ?: '';
-        return mb_strtolower($value);
-    }
-
-    private function normalizeLooseMatchValue(string $value): string
-    {
-        $value = html_entity_decode(trim($value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $value = preg_replace('/[\x{2010}-\x{2015}\x{2212}\-]+/u', '-', $value) ?: $value;
-        $value = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $value) ?: $value;
-        $value = preg_replace('/\s+/u', ' ', trim($value)) ?: '';
-        return $this->lower($value);
-    }
-
     private function extractDomain(string $url): string
     {
         $url = trim($url);
@@ -2198,47 +2209,39 @@ final class CMS_365NET_Events_Database
         return preg_replace('/^www\./i', '', mb_strtolower($host)) ?: '';
     }
 
+    /** Ergänzt fehlende Verknüpfungen (NULL). „Keine Verknüpfung“ (0) und gesetzte Werte bleiben unangetastet. */
     public function autoLinkExistingRecords(): void
     {
         try {
-            $db = CMS\Database::instance();
-            $p = $db->prefix();
-
-            if ($this->tableExists('365net_events')) {
-                $events = $db->prepare("SELECT id, organizer, contact_name, website, registration_url, ticket_url FROM {$p}365net_events WHERE linked_company_id IS NULL OR linked_expert_id IS NULL LIMIT 500");
-                $events->execute([]);
-                $updateEvent = $db->prepare("UPDATE {$p}365net_events SET linked_company_id = COALESCE(linked_company_id, ?), linked_expert_id = COALESCE(linked_expert_id, ?) WHERE id = ?");
-                foreach ($events->fetchAll() as $event) {
-                    $signals = [
-                        'organizer' => $event->organizer ?? '',
-                        'contact_name' => $event->contact_name ?? '',
-                        'website' => $event->website ?? '',
-                        'registration_url' => $event->registration_url ?? '',
-                        'ticket_url' => $event->ticket_url ?? '',
-                    ];
-                    $updateEvent->execute([$this->findCompanyIdBySignals($signals), $this->findExpertIdBySignals($signals), (int) $event->id]);
-                }
-            }
-
-            if ($this->tableExists('365net_event_speakers')) {
-                $speakers = $db->prepare("SELECT id, first_name, last_name, display_name, company, email, website FROM {$p}365net_event_speakers WHERE linked_company_id IS NULL OR linked_expert_id IS NULL LIMIT 500");
-                $speakers->execute([]);
-                $updateSpeaker = $db->prepare("UPDATE {$p}365net_event_speakers SET linked_company_id = COALESCE(linked_company_id, ?), linked_expert_id = COALESCE(linked_expert_id, ?) WHERE id = ?");
-                foreach ($speakers->fetchAll() as $speaker) {
-                    $signals = [
-                        'first_name' => $speaker->first_name ?? '',
-                        'last_name' => $speaker->last_name ?? '',
-                        'display_name' => $speaker->display_name ?? '',
-                        'company' => $speaker->company ?? '',
-                        'email' => $speaker->email ?? '',
-                        'website' => $speaker->website ?? '',
-                    ];
-                    $updateSpeaker->execute([$this->findCompanyIdBySignals($signals), $this->findExpertIdBySignals($signals), (int) $speaker->id]);
-                }
-            }
+            $this->refreshSourceSchema();
+            $this->autoLinkTable('365net_events', ['organizer', 'contact_name']);
+            $this->autoLinkTable('365net_event_speakers', ['first_name', 'last_name', 'display_name', 'company', 'email']);
         } catch (Throwable $e) {
             $this->logDatabaseWarning('auto_link_existing_records', $e);
         }
+    }
+
+    /** @param array<int, string> $signalColumns */
+    private function autoLinkTable(string $table, array $signalColumns): void
+    {
+        $db = CMS\Database::instance();
+        $fullTable = $db->prefix() . $table;
+        $select = $db->prepare('SELECT id, ' . implode(', ', $signalColumns) . " FROM {$fullTable} WHERE id > ? AND (linked_company_id IS NULL OR linked_expert_id IS NULL) ORDER BY id ASC LIMIT 500");
+        $update = $db->prepare("UPDATE {$fullTable} SET linked_company_id = COALESCE(linked_company_id, ?), linked_expert_id = COALESCE(linked_expert_id, ?) WHERE id = ?");
+        $lastId = 0;
+        do {
+            // Weiter ab der letzten ID: Einträge ohne Treffer blockierten sonst alles hinter den ersten 500.
+            $select->execute([$lastId]);
+            $rows = $select->fetchAll() ?: [];
+            foreach ($rows as $row) {
+                $lastId = (int) $row->id;
+                $companyId = $this->findCompanyIdBySignals((array) $row);
+                $expertId = $this->findExpertIdBySignals((array) $row);
+                if ($companyId !== null || $expertId !== null) {
+                    $update->execute([$companyId, $expertId, $lastId]);
+                }
+            }
+        } while (count($rows) === 500);
     }
 
     public function purgeNonPersonSpeakers(): void
@@ -2300,7 +2303,7 @@ final class CMS_365NET_Events_Database
 
         try {
             if ($this->tableExists('365net_excomp_experts')) {
-                $expertColumns = $this->getExternalTableColumns('365net_excomp_experts');
+                $expertColumns = $this->readTableColumns('365net_excomp_experts');
                 if (in_array('linked_speaker_id', $expertColumns, true)) {
                     $expertsTable = $db->prefix() . '365net_excomp_experts';
 
@@ -2312,7 +2315,8 @@ final class CMS_365NET_Events_Database
                         $clearOtherExperts->execute([$speakerId, $linkedExpertId]);
 
                         if (in_array('linked_company_id', $expertColumns, true)) {
-                            $updateExpert = $db->prepare("UPDATE {$expertsTable} SET linked_speaker_id = ?, linked_company_id = ? WHERE id = ?");
+                            // Ohne Firma am Speaker bleibt die am Expert gepflegte Firma erhalten.
+                            $updateExpert = $db->prepare("UPDATE {$expertsTable} SET linked_speaker_id = ?, linked_company_id = COALESCE(?, linked_company_id) WHERE id = ?");
                             $updateExpert->execute([$speakerId, $linkedCompanyId, $linkedExpertId]);
                         } else {
                             $updateExpert = $db->prepare("UPDATE {$expertsTable} SET linked_speaker_id = ? WHERE id = ?");
@@ -2323,7 +2327,7 @@ final class CMS_365NET_Events_Database
             }
 
             if ($this->tableExists('365net_excomp_companies')) {
-                $companyColumns = $this->getExternalTableColumns('365net_excomp_companies');
+                $companyColumns = $this->readTableColumns('365net_excomp_companies');
                 if (in_array('linked_speaker_id', $companyColumns, true)) {
                     $companiesTable = $db->prefix() . '365net_excomp_companies';
 
@@ -2357,11 +2361,7 @@ final class CMS_365NET_Events_Database
     /** @return array<int, string> */
     private function getExternalTableColumns(string $table): array
     {
-        if (isset($this->externalColumnsCache[$table])) {
-            return $this->externalColumnsCache[$table];
-        }
-
-        return $this->externalColumnsCache[$table] = $this->readTableColumns($table);
+        return $this->sourceSchema()['columns'][$table] ?? [];
     }
 
     /** @return array<int, string> */
@@ -2391,6 +2391,9 @@ final class CMS_365NET_Events_Database
 
     private function ensureSchemaForSave(): void
     {
+        // Das Nachbar-Plugin kann seit dem letzten Einlesen erstmals Daten bekommen haben.
+        $this->sourceSchema = null;
+        $this->refreshSourceSchema();
         if ($this->isSchemaCurrent()) {
             return;
         }
@@ -2581,11 +2584,6 @@ final class CMS_365NET_Events_Database
                 $settings[$key] = $value;
             }
         }
-
-        $settings['taxonomy_event_types'] = $this->ensureOptionListContains(
-            (string) ($settings['taxonomy_event_types'] ?? ''),
-            ['Konferenz & Messe', 'Konferenz & Workshops', 'Kongress', 'Kongress & Messe', 'Kongress & Workshops', 'Festival']
-        );
 
         return $this->settingsCache = $settings;
     }
@@ -2889,14 +2887,81 @@ final class CMS_365NET_Events_Database
         return $this->parseGermanDate($value);
     }
 
-    private function backfillSeedEventDescriptions(): void
-    {
-        $this->backfillSeedEventDescriptionsInternal();
-    }
-
+    /**
+     * Übernimmt die mitgelieferten Beschreibungen. Ein Event gilt nur dann als Seed-Event, wenn es die Seed-Kennung
+     * trägt oder Titel samt Quellnummer bzw. Titel, Datum und Ort exakt übereinstimmen; ähnliche Titel (z. B. die
+     * Ausgabe des Folgejahres) werden nicht überschrieben.
+     */
     public function backfillSeedEventDescriptionsFromSeed(): int
     {
-        return $this->backfillSeedEventDescriptionsInternal();
+        $seedFile = CMS_365NET_EVENTS_PLUGIN_DIR . 'defaults/seed-data.php';
+        if (!is_file($seedFile) || !$this->tableExists('365net_events')) {
+            return 0;
+        }
+
+        try {
+            /** @var array<int, array<string, string>> $rows */
+            $rows = require $seedFile;
+            $seeds = [];
+            $seedByFingerprint = [];
+            foreach ($rows as $row) {
+                $sourceNr = (int) ($row['nr'] ?? 0);
+                if ($sourceNr <= 0 || isset($seeds[$sourceNr])) {
+                    continue;
+                }
+                $seeds[$sourceNr] = $row;
+                $fingerprint = $this->seedEventFingerprint(
+                    (string) ($row['event_name'] ?? ''),
+                    $this->parseGermanDate((string) ($row['wann'] ?? '')),
+                    (string) ($row['ort'] ?? '')
+                );
+                if ($fingerprint !== '') {
+                    $seedByFingerprint[$fingerprint] ??= $sourceNr;
+                }
+            }
+
+            $db = CMS\Database::instance();
+            $p = $db->prefix();
+            $eventsStmt = $db->prepare("SELECT id, unique_id, source_nr, title, start_date, location FROM {$p}365net_events ORDER BY id ASC");
+            $eventsStmt->execute([]);
+
+            // description_json hat auf der Detailseite Vorrang und würde die neue Beschreibung verdecken.
+            $updateStmt = $db->prepare("UPDATE {$p}365net_events
+                SET description = ?, description_json = NULL, excerpt = ?, seo_description = ?, source_nr = ?
+                WHERE id = ?");
+            $updated = 0;
+
+            foreach ($eventsStmt->fetchAll() ?: [] as $event) {
+                $seedNr = 0;
+                if (preg_match('/^event-(\d+)$/', (string) ($event->unique_id ?? ''), $match) === 1 && isset($seeds[(int) $match[1]])) {
+                    $seedNr = (int) $match[1];
+                } else {
+                    $sourceNr = (int) ($event->source_nr ?? 0);
+                    if (isset($seeds[$sourceNr]) && $this->normalizeMatchValue((string) ($seeds[$sourceNr]['event_name'] ?? '')) === $this->normalizeMatchValue((string) ($event->title ?? ''))) {
+                        $seedNr = $sourceNr;
+                    } else {
+                        $seedNr = $seedByFingerprint[$this->seedEventFingerprint((string) ($event->title ?? ''), $this->normalizeDate((string) ($event->start_date ?? '')), (string) ($event->location ?? ''))] ?? 0;
+                    }
+                }
+
+                $description = $seedNr > 0 ? $this->cleanTextarea((string) ($seeds[$seedNr]['description'] ?? ''), 10000) : '';
+                if ($description === '') {
+                    continue;
+                }
+
+                $eventId = (int) $event->id;
+                $updateStmt->execute([$description, $this->seedExcerpt($description), $this->seedSeoDescription($description), $seedNr, $eventId]);
+                if ($updateStmt->rowCount() > 0) {
+                    $updated++;
+                    CMS\Hooks::doAction('cms_365net_event_updated', $eventId, ['description' => $description, 'description_json' => null]);
+                }
+            }
+
+            return $updated;
+        } catch (Throwable $e) {
+            $this->logDatabaseWarning('backfill_seed_event_descriptions', $e);
+            return 0;
+        }
     }
 
     /** @return array{configured:bool,processed:int,updated:int,skipped:int,failed:int,more:bool} */
@@ -2937,17 +3002,9 @@ final class CMS_365NET_Events_Database
                 LIMIT {$batch}");
             $select->execute(['published', $cursor]);
             $speakers = $select->fetchAll() ?: [];
-            $lastId = 0;
-            foreach ($speakers as $speakerRow) {
-                $lastId = max($lastId, (int) ($speakerRow->id ?? 0));
-            }
-            $this->saveSetting('speaker_backfill_cursor', (string) (count($speakers) < $batch ? 0 : $lastId));
             $result['more'] = count($speakers) >= $batch;
 
-            if ($speakers === []) {
-                return $result;
-            }
-
+            $aborted = false;
             $update = $db->prepare("UPDATE {$p}365net_event_speakers
                 SET website = ?, bio = ?, seo_description = ?, linkedin_url = ?, x_url = ?, youtube_url = ?, github_url = ?
                 WHERE id = ?");
@@ -2966,7 +3023,17 @@ final class CMS_365NET_Events_Database
                         continue;
                     }
 
-                    $items = $this->fetchGoogleSearchItems($query, (string) $config['apiKey'], (string) $config['cseId']);
+                    try {
+                        $items = $this->fetchGoogleSearchItems($query, (string) $config['apiKey'], (string) $config['cseId']);
+                    } catch (RuntimeException $e) {
+                        // Kontingent, Key oder Netz: Weitere Abfragen scheitern ebenso. Abbrechen und beim nächsten
+                        // Lauf mit genau diesem Speaker fortsetzen.
+                        $result['failed']++;
+                        $result['more'] = true;
+                        $aborted = true;
+                        $this->logDatabaseWarning('speaker_google_backfill_api', $e);
+                        break;
+                    }
                     if ($items === []) {
                         $result['skipped']++;
                         continue;
@@ -2997,151 +3064,21 @@ final class CMS_365NET_Events_Database
                 } catch (Throwable $e) {
                     $result['failed']++;
                     $this->logDatabaseWarning('speaker_google_backfill_' . (int) ($speaker->id ?? 0), $e);
+                } finally {
+                    if (!$aborted) {
+                        // Je Speaker sichern: Nach einem Zeitlimit geht der Fortschritt nicht verloren.
+                        $this->saveSetting('speaker_backfill_cursor', (string) (int) ($speaker->id ?? 0));
+                    }
                 }
+            }
+            if (!$aborted && !$result['more']) {
+                $this->saveSetting('speaker_backfill_cursor', '0');
             }
         } catch (Throwable $e) {
             $this->logDatabaseWarning('speaker_google_backfill', $e);
         }
 
         return $result;
-    }
-
-    private function backfillSeedEventDescriptionsInternal(): int
-    {
-        $seedFile = CMS_365NET_EVENTS_PLUGIN_DIR . 'defaults/seed-data.php';
-        if (!is_file($seedFile) || !$this->tableExists('365net_events')) {
-            return 0;
-        }
-
-        try {
-            /** @var array<int, array<string, string>> $rows */
-            $rows = require $seedFile;
-            $seedBySourceNr = [];
-            $seedByUniqueId = [];
-            $seedByFingerprint = [];
-            $seedByLooseFingerprint = [];
-            $seedByLooseTitle = [];
-            foreach ($rows as $row) {
-                $sourceNr = (int) ($row['nr'] ?? 0);
-                if ($sourceNr <= 0 || isset($seedBySourceNr[$sourceNr])) {
-                    continue;
-                }
-                $seedBySourceNr[$sourceNr] = $row;
-                $seedByUniqueId['event-' . $sourceNr] = $row;
-
-                $title = $this->cleanText((string) ($row['event_name'] ?? ''), 255);
-                $start = $this->parseGermanDate((string) ($row['wann'] ?? ''));
-                $location = $this->cleanText((string) ($row['ort'] ?? ''), 255);
-                $fingerprint = $this->seedEventFingerprint($title, $start, $location);
-                if ($fingerprint !== '' && !isset($seedByFingerprint[$fingerprint])) {
-                    $seedByFingerprint[$fingerprint] = $row;
-                }
-
-                $looseFingerprint = $this->seedEventLooseFingerprint($title, $start, $location);
-                if ($looseFingerprint !== '' && !isset($seedByLooseFingerprint[$looseFingerprint])) {
-                    $seedByLooseFingerprint[$looseFingerprint] = $row;
-                }
-
-                $looseTitle = $this->normalizeLooseMatchValue($title);
-                if ($looseTitle !== '') {
-                    if (!array_key_exists($looseTitle, $seedByLooseTitle)) {
-                        $seedByLooseTitle[$looseTitle] = $row;
-                    } elseif (is_array($seedByLooseTitle[$looseTitle])) {
-                        $existingNr = (int) (($seedByLooseTitle[$looseTitle]['nr'] ?? 0));
-                        if ($existingNr !== $sourceNr) {
-                            $seedByLooseTitle[$looseTitle] = null;
-                        }
-                    }
-                }
-            }
-
-            $db = CMS\Database::instance();
-            $p = $db->prefix();
-            $eventsStmt = $db->prepare("SELECT id, unique_id, source_nr, title, start_date, location FROM {$p}365net_events ORDER BY id ASC");
-            $eventsStmt->execute([]);
-            $events = $eventsStmt->fetchAll();
-            if (!is_array($events) || $events === []) {
-                return 0;
-            }
-
-            $updateStmt = $db->prepare("UPDATE {$p}365net_events
-                SET description = ?, excerpt = ?, seo_description = ?, source_nr = COALESCE(?, source_nr)
-                WHERE id = ?");
-            $updated = 0;
-
-            foreach ($events as $event) {
-                if (!is_object($event)) {
-                    continue;
-                }
-
-                $sourceNr = (int) ($event->source_nr ?? 0);
-                $seedRow = $seedBySourceNr[$sourceNr] ?? [];
-
-                if ($seedRow === []) {
-                    $uniqueId = trim((string) ($event->unique_id ?? ''));
-                    if ($uniqueId !== '' && isset($seedByUniqueId[$uniqueId])) {
-                        $seedRow = $seedByUniqueId[$uniqueId];
-                    }
-                }
-
-                if ($seedRow === []) {
-                    $fingerprint = $this->seedEventFingerprint(
-                        (string) ($event->title ?? ''),
-                        $this->normalizeDate((string) ($event->start_date ?? '')),
-                        (string) ($event->location ?? '')
-                    );
-                    if ($fingerprint !== '' && isset($seedByFingerprint[$fingerprint])) {
-                        $seedRow = $seedByFingerprint[$fingerprint];
-                    }
-                }
-
-                if ($seedRow === []) {
-                    $looseFingerprint = $this->seedEventLooseFingerprint(
-                        (string) ($event->title ?? ''),
-                        $this->normalizeDate((string) ($event->start_date ?? '')),
-                        (string) ($event->location ?? '')
-                    );
-                    if ($looseFingerprint !== '' && isset($seedByLooseFingerprint[$looseFingerprint])) {
-                        $seedRow = $seedByLooseFingerprint[$looseFingerprint];
-                    }
-                }
-
-                if ($seedRow === []) {
-                    $looseTitle = $this->normalizeLooseMatchValue((string) ($event->title ?? ''));
-                    if ($looseTitle !== '' && isset($seedByLooseTitle[$looseTitle]) && is_array($seedByLooseTitle[$looseTitle])) {
-                        $seedRow = $seedByLooseTitle[$looseTitle];
-                    }
-                }
-
-                if ($seedRow === []) {
-                    $seedRow = $this->findSeedRowByFuzzyMatch($event, $rows);
-                }
-
-                $description = $this->cleanTextarea((string) ($seedRow['description'] ?? ''), 10000);
-                $seedSourceNr = (int) ($seedRow['nr'] ?? 0);
-
-                if ($description === '') {
-                    continue;
-                }
-
-                $updateStmt->execute([
-                    $description,
-                    $this->seedExcerpt($description),
-                    $this->seedSeoDescription($description),
-                    $seedSourceNr > 0 ? $seedSourceNr : null,
-                    (int) ($event->id ?? 0),
-                ]);
-
-                if ($updateStmt->rowCount() > 0) {
-                    $updated++;
-                }
-            }
-
-            return $updated;
-        } catch (Throwable $e) {
-            $this->logDatabaseWarning('backfill_seed_event_descriptions', $e);
-            return 0;
-        }
     }
 
     private function seedEventFingerprint(string $title, ?string $startDate, string $location): string
@@ -3155,88 +3092,6 @@ final class CMS_365NET_Events_Database
         $locationPart = $this->normalizeMatchValue($location);
 
         return $titlePart . '|' . $datePart . '|' . $locationPart;
-    }
-
-    private function seedEventLooseFingerprint(string $title, ?string $startDate, string $location): string
-    {
-        $titlePart = $this->normalizeLooseMatchValue($title);
-        if ($titlePart === '') {
-            return '';
-        }
-
-        $datePart = trim((string) $startDate);
-        $locationPart = $this->normalizeLooseMatchValue($location);
-
-        return $titlePart . '|' . $datePart . '|' . $locationPart;
-    }
-
-    /** @param array<int, array<string, string>> $rows @return array<string, string> */
-    private function findSeedRowByFuzzyMatch(object $event, array $rows): array
-    {
-        $eventLooseTitle = $this->normalizeLooseMatchValue((string) ($event->title ?? ''));
-        if ($eventLooseTitle === '') {
-            return [];
-        }
-
-        $eventStartDate = $this->normalizeDate((string) ($event->start_date ?? ''));
-        $eventLooseLocation = $this->normalizeLooseMatchValue((string) ($event->location ?? ''));
-
-        $bestRow = [];
-        $bestScore = 0;
-
-        foreach ($rows as $row) {
-            $seedTitle = $this->normalizeLooseMatchValue((string) ($row['event_name'] ?? ''));
-            if ($seedTitle === '' || !$this->isLooseTitleCandidateMatch($seedTitle, $eventLooseTitle)) {
-                continue;
-            }
-
-            $score = 0;
-            if ($seedTitle === $eventLooseTitle) {
-                $score += 140;
-            } elseif (str_contains($seedTitle, $eventLooseTitle) || str_contains($eventLooseTitle, $seedTitle)) {
-                $score += 100;
-            }
-
-            $similarity = 0.0;
-            similar_text($seedTitle, $eventLooseTitle, $similarity);
-            $score += (int) round($similarity);
-
-            $seedStartDate = $this->parseGermanDate((string) ($row['wann'] ?? ''));
-            if ($eventStartDate !== null && $eventStartDate !== '' && $seedStartDate !== null && $seedStartDate === $eventStartDate) {
-                $score += 45;
-            }
-
-            $seedLocation = $this->normalizeLooseMatchValue((string) ($row['ort'] ?? ''));
-            if ($eventLooseLocation !== '' && $seedLocation !== '' && $seedLocation === $eventLooseLocation) {
-                $score += 25;
-            }
-
-            if ($score > $bestScore) {
-                $bestScore = $score;
-                $bestRow = $row;
-            }
-        }
-
-        return $bestScore >= 120 ? $bestRow : [];
-    }
-
-    private function isLooseTitleCandidateMatch(string $candidate, string $needle): bool
-    {
-        if ($candidate === '' || $needle === '') {
-            return false;
-        }
-
-        if ($candidate === $needle) {
-            return true;
-        }
-
-        if (str_contains($candidate, $needle) || str_contains($needle, $candidate)) {
-            return true;
-        }
-
-        $similarity = 0.0;
-        similar_text($candidate, $needle, $similarity);
-        return $similarity >= 82.0;
     }
 
     /** Für das Admin-Dashboard: Ist die Google-Suche für den Speaker-Backfill konfiguriert? */
@@ -3487,11 +3342,12 @@ final class CMS_365NET_Events_Database
 
     /**
      * @return array<int, array<string, mixed>>
+     * @throws RuntimeException wenn die Abfrage selbst scheitert (leeres Ergebnis = keine Treffer)
      */
     private function fetchGoogleSearchItems(string $query, string $apiKey, string $cseId): array
     {
         if (!class_exists('CMS\\Http\\Client')) {
-            return [];
+            throw new RuntimeException('Der HTTP-Client des Cores ist nicht verfügbar.');
         }
 
         $url = 'https://customsearch.googleapis.com/customsearch/v1?' . http_build_query([
@@ -3511,12 +3367,13 @@ final class CMS_365NET_Events_Database
             'allowedContentTypes' => ['application/json'],
         ]);
 
-        if (($response['success'] ?? false) !== true) {
-            return [];
-        }
-
+        $status = (int) ($response['status'] ?? 0);
         $decoded = json_decode((string) ($response['body'] ?? ''), true);
-        if (!is_array($decoded) || !isset($decoded['items']) || !is_array($decoded['items'])) {
+        if (($response['success'] ?? false) !== true || $status >= 400 || !is_array($decoded)) {
+            // Ohne URL protokollieren: Sie enthält den API-Key.
+            throw new RuntimeException('Google-Suche nicht erfolgreich (HTTP ' . $status . ').');
+        }
+        if (!is_array($decoded['items'] ?? null)) {
             return [];
         }
 
@@ -3729,7 +3586,7 @@ final class CMS_365NET_Events_Database
             $table = $p . '365net_event_speakers';
         } else {
             $fields = ['title', 'location', 'organizer', 'category', 'tags', 'excerpt'];
-            $select = 'id, title, slug, excerpt, description, location, date_label, start_date, updated_at';
+            $select = 'id, title, slug, excerpt, description, location, date_label, end_date_label, start_date, end_date, updated_at';
             $table = $p . '365net_events';
         }
 
@@ -3769,6 +3626,72 @@ final class CMS_365NET_Events_Database
         }
 
         return $rows;
+    }
+
+    /**
+     * Alle zu einer E-Mail-Adresse gespeicherten Daten (DSGVO-Auskunft): Speaker-Profile samt Auftritten und Events
+     * mit dieser Kontaktadresse.
+     *
+     * @return array{speakers: array<int, array<string, mixed>>, event_contacts: array<int, array<string, mixed>>}
+     */
+    public function collectPersonalData(string $email): array
+    {
+        $email = $this->cleanEmail($email);
+        if ($email === null) {
+            return ['speakers' => [], 'event_contacts' => []];
+        }
+
+        $db = CMS\Database::instance();
+        $p = $db->prefix();
+        $stmt = $db->prepare('SELECT ' . $this->selectColumns('365net_event_speakers', $this->allSpeakerColumns()) . " FROM {$p}365net_event_speakers WHERE LOWER(email) = ? ORDER BY id ASC");
+        $stmt->execute([$this->lower($email)]);
+        $speakers = [];
+        foreach ($stmt->fetchAll() ?: [] as $row) {
+            $speakers[(int) $row->id] = (array) $row + ['events' => []];
+        }
+        if ($speakers !== []) {
+            $relations = $db->prepare("SELECT r.speaker_id, e.title, e.start_date, r.topic, r.award, r.website
+                FROM {$p}365net_event_speaker_rel r INNER JOIN {$p}365net_events e ON e.id = r.event_id
+                WHERE r.speaker_id IN (" . implode(', ', array_fill(0, count($speakers), '?')) . ') ORDER BY e.start_date ASC, e.id ASC');
+            $relations->execute(array_keys($speakers));
+            foreach ($relations->fetchAll() ?: [] as $row) {
+                $speakers[(int) $row->speaker_id]['events'][] = ['title' => $row->title, 'start_date' => $row->start_date, 'topic' => $row->topic, 'award' => $row->award, 'website' => $row->website];
+            }
+        }
+
+        $contacts = $db->prepare("SELECT id, title, start_date, contact_name, contact_email, contact_phone FROM {$p}365net_events WHERE LOWER(contact_email) = ? ORDER BY id ASC");
+        $contacts->execute([$this->lower($email)]);
+
+        return [
+            'speakers' => array_values($speakers),
+            'event_contacts' => array_map(static fn (mixed $row): array => (array) $row, $contacts->fetchAll() ?: []),
+        ];
+    }
+
+    /**
+     * DSGVO-Löschung: Speaker-Profile mit dieser Adresse samt Bildverweisen, Auftritten und Verknüpfungen löschen,
+     * Kontaktdaten aus Events entfernen. Die Events selbst bleiben bestehen.
+     *
+     * @return array{speakers: int, event_contacts: int, images: int} images = Bilddateien, die in der Mediathek verbleiben
+     */
+    public function deletePersonalData(string $email): array
+    {
+        $data = $this->collectPersonalData($email);
+        $result = ['speakers' => 0, 'event_contacts' => 0, 'images' => 0];
+        foreach ($data['speakers'] as $speaker) {
+            if ($this->deleteSpeaker((int) $speaker['id'])) {
+                $result['speakers']++;
+                $result['images'] += count(array_unique(array_filter([$speaker['avatar_url'] ?? '', $speaker['theme_image_url'] ?? '', $speaker['og_image_url'] ?? ''])));
+            }
+        }
+        if ($data['event_contacts'] !== []) {
+            $db = CMS\Database::instance();
+            $stmt = $db->prepare("UPDATE {$db->prefix()}365net_events SET contact_name = NULL, contact_email = NULL, contact_phone = NULL WHERE LOWER(contact_email) = ?");
+            $stmt->execute([$this->lower(trim($email))]);
+            $result['event_contacts'] = (int) $stmt->rowCount();
+        }
+
+        return $result;
     }
 
     /**

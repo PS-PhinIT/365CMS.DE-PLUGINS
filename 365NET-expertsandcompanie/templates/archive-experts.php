@@ -89,8 +89,7 @@ $expertName = static function (object $expert): string {
 $expertInitials = static function (object $expert): string {
     $first = trim((string) ($expert->first_name ?? ''));
     $last = trim((string) ($expert->last_name ?? ''));
-    $letters = strtoupper(substr($first, 0, 1) . substr($last, 0, 1));
-    return $letters !== '' ? $letters : 'EX';
+    return CMS_365NET_Experts_And_Companie::initials(mb_substr($first, 0, 1, 'UTF-8') . ' ' . $last, 'EX');
 };
 
 $expertCardExcerpt = static function (object $expert): string {
@@ -110,7 +109,7 @@ $expertCardExcerpt = static function (object $expert): string {
 };
 ?>
 
-<main class="cms-excomp-public cms-excomp-archive cms-excomp-archive--experts">
+<div class="cms-excomp-public cms-excomp-archive cms-excomp-archive--experts">
     <div class="cms-excomp-container">
         <section class="cms-excomp-hero cms-excomp-hero--compact cms-excomp-hero--experts<?= $expertsHeaderButtons !== [] ? ' cms-excomp-hero--has-actions' : '' ?><?= !$expertsHeaderHasTextContent ? ' cms-excomp-hero--no-text' : '' ?><?= $expertsHeaderKickerOnly ? ' cms-excomp-hero--kicker-only' : '' ?>" aria-label="Experts">
             <?php if ($expertsHeaderTextEnabled): ?>
@@ -239,4 +238,4 @@ $expertCardExcerpt = static function (object $expert): string {
             <?php endif; ?>
         <?php endif; ?>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

@@ -30,7 +30,11 @@ if ($selectedTaskId > 0) {
     }
 }
 $activeTaskId = (int) ($taskFormValues['id'] ?? 0);
-$today = date('Y-m-d');
+$formInput = CMS_Projects_Admin::takeFormInput('save_task', $projectId, 'task_id', $activeTaskId);
+if ($formInput !== []) {
+    $taskFormValues = array_merge($taskFormValues, ['is_public' => 0, 'is_active' => 0], $formInput);
+}
+$projectRunning = in_array((string) ($project['status'] ?? ''), ['active', 'paused'], true);
 ?>
 <form method="post" hidden data-cp-task-move-form>
     <input type="hidden" name="csrf_token" value="<?php echo $e($csrfToken); ?>">
@@ -69,7 +73,7 @@ $today = date('Y-m-d');
                     <thead><tr><th scope="col">Ticket</th><th scope="col">Spalte</th><th scope="col">Priorität</th><th scope="col">Fällig</th><th scope="col"><span class="visually-hidden">Aktionen</span></th></tr></thead>
                     <tbody>
                     <?php foreach ($projectTasks as $task): ?>
-                        <?php $due = (string) ($task['due_date'] ?? ''); $overdue = $due !== '' && $due < $today && !empty($task['is_active']); ?>
+                        <?php $due = (string) ($task['due_date'] ?? ''); $overdue = $projectRunning && CMS_Projects_Service::isTaskOverdue($task); ?>
                         <tr<?php echo (int) $task['id'] === $activeTaskId ? ' class="cp-row--active"' : ''; ?>>
                             <td>
                                 <a class="cp-admin-link" href="<?php echo $e(CMS_Projects_Admin::projectUrl($projectId, 'tasks', ['task_id' => (int) $task['id']])); ?>"><?php echo $e($task['title']); ?></a>

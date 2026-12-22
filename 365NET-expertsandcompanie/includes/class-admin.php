@@ -508,6 +508,13 @@ final class CMS_365NET_Experts_And_Companie_Admin
     private static function renderEntityForm(string $entity, ?object $item): void
     {
         $db = self::db();
+        // Bereits verknüpfte Einträge immer anbieten: Außerhalb der Listengrenze stünde sonst „keine“ im Formular und
+        // das nächste Speichern würde die Verknüpfung löschen.
+        $speakers = self::withLinked($db?->getAvailableSpeakers(300) ?? [], [$item->linked_speaker_id ?? 0], static fn (int $id): ?object => $db?->getLinkedSpeaker($id));
+        $companies = self::withLinked($db?->getCompaniesAdmin('', 400) ?? [], [$item->linked_company_id ?? 0, $item->parent_company_id ?? 0], static fn (int $id): ?object => $db?->getCompanyById($id));
+        $experts = $entity === 'companies'
+            ? self::withLinked($db?->getExpertsAdmin('', 400) ?? [], [$item->linked_expert_id ?? 0], static fn (int $id): ?object => $db?->getExpertById($id))
+            : [];
         $data = [
             'item' => $item,
             'notice' => self::notice(),
@@ -515,14 +522,53 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'csrfList' => $item !== null ? self::token('excomp_list') : '',
             'action' => self::url(self::entityPageSlug($entity)),
             'listUrl' => self::url(self::entityPageSlug($entity)),
-            'speakers' => $db?->getAvailableSpeakers(300) ?? [],
-            'companies' => $db?->getCompaniesAdmin('', 400) ?? [],
-            'experts' => $entity === 'companies' ? ($db?->getExpertsAdmin('', 400) ?? []) : [],
+            'speakers' => $speakers,
+            'companies' => $companies,
+            'experts' => $experts,
             'siteUrl' => rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/'),
         ];
 
         self::printAssets(true);
         self::view($entity === 'experts' ? 'expert-form' : 'company-form', $data);
+    }
+
+    /**
+     * @param array<int, object> $rows
+     * @param list<mixed> $linkedIds
+     * @param callable(int):?object $load
+     * @return array<int, object>
+     */
+    private static function withLinked(array $rows, array $linkedIds, callable $load): array
+    {
+        $ids = array_map(static fn (object $row): int => (int) ($row->id ?? 0), $rows);
+        foreach ($linkedIds as $linkedId) {
+            $linkedId = (int) $linkedId;
+            if ($linkedId > 0 && !in_array($linkedId, $ids, true) && ($row = $load($linkedId)) !== null) {
+                $rows[] = $row;
+                $ids[] = $linkedId;
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Verknüpfungsfelder aus dem Formular. Nicht gesendete Felder (gesperrte Auswahl ohne „Events & Speaker“) fehlen
+     * im Ergebnis; die Datenbankklasse lässt sie dann unverändert.
+     *
+     * @param list<string> $fields
+     * @return array<string, int>
+     */
+    private static function linkPayload(array $fields): array
+    {
+        $links = [];
+        foreach ($fields as $field) {
+            if (isset($_POST[$field]) && is_scalar($_POST[$field])) {
+                $links[$field] = max(0, (int) $_POST[$field]);
+            }
+        }
+
+        return $links;
     }
 
     private static function handleEntityPost(string $entity): void
@@ -607,10 +653,8 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'biography_json' => self::limit((string) ($_POST['biography_json'] ?? ''), 200000),
             'biography' => $p('biography', 18000),
             'photo_url' => $p('photo_url', 600),
-            'linked_company_id' => max(0, (int) ($_POST['linked_company_id'] ?? 0)),
-            'linked_speaker_id' => max(0, (int) ($_POST['linked_speaker_id'] ?? 0)),
             'status' => ((string) ($_POST['status'] ?? 'active')) === 'inactive' ? 'inactive' : 'active',
-        ];
+        ] + self::linkPayload(['linked_company_id', 'linked_speaker_id']);
     }
 
     /** @return array<string, mixed> */
@@ -631,9 +675,6 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'country' => $p('country', 120),
             'founded_year' => $p('founded_year', 10),
             'employee_count' => $p('employee_count', 20),
-            'parent_company_id' => max(0, (int) ($_POST['parent_company_id'] ?? 0)),
-            'linked_expert_id' => max(0, (int) ($_POST['linked_expert_id'] ?? 0)),
-            'linked_speaker_id' => max(0, (int) ($_POST['linked_speaker_id'] ?? 0)),
             'description_json' => self::limit((string) ($_POST['description_json'] ?? ''), 200000),
             'description' => $p('description', 20000),
             'logo_url' => $p('logo_url', 600),
@@ -641,7 +682,7 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'is_top_partner' => !empty($_POST['is_top_partner']) ? 1 : 0,
             'is_sponsor' => !empty($_POST['is_sponsor']) ? 1 : 0,
             'status' => ((string) ($_POST['status'] ?? 'active')) === 'inactive' ? 'inactive' : 'active',
-        ];
+        ] + self::linkPayload(['parent_company_id', 'linked_expert_id', 'linked_speaker_id']);
     }
 
     private static function entityPageSlug(string $entity): string
@@ -669,14 +710,14 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'saved' => ['success', 'Änderungen wurden gespeichert.'],
             'created' => ['success', 'Eintrag wurde angelegt.'],
             'saved_partial' => ['warning', 'Einstellungen gespeichert. Ungültige Design-Werte oder Links wurden nicht übernommen (markiert).'],
-            'save_failed' => ['danger', 'Speichern fehlgeschlagen. Pflichtfelder: Vorname und Nachname (Experts) bzw. Name (Companies).'],
+            'save_failed' => ['danger', 'Speichern fehlgeschlagen. Pflichtfelder: Vorname und Nachname (Experts) bzw. Name (Companies). Wurde der Eintrag inzwischen gelöscht, bitte neu anlegen.'],
             'deleted' => ['success', $count === 1 ? '1 Eintrag wurde gelöscht.' : $count . ' Einträge wurden gelöscht.'],
             'status_changed' => ['success', 'Status von ' . $count . ($count === 1 ? ' Eintrag' : ' Einträgen') . ' geändert.'],
             'nothing_selected' => ['warning', 'Bitte mindestens einen Eintrag und eine Aktion auswählen.'],
             'notfound' => ['warning', 'Der Eintrag wurde nicht gefunden.'],
             'csrf' => ['danger', 'Sicherheitsprüfung fehlgeschlagen. Bitte erneut versuchen.'],
             'forbidden' => ['danger', 'Für diese Aktion fehlt die Berechtigung.'],
-            'seeded' => ['success', 'Seed-Daten wurden geprüft; fehlende Seed-Einträge sind wieder angelegt.'],
+            'seeded' => ['success', 'Seed-Daten wurden geprüft; neue Seed-Einträge sind angelegt. Gelöschte Einträge kommen nicht zurück.'],
             'imported' => ['success', 'Import abgeschlossen.'],
             'import_failed' => ['danger', 'Import fehlgeschlagen.'],
             'privacy_deleted' => ['success', 'Auskunftsdatei wurde gelöscht.'],
@@ -869,9 +910,9 @@ final class CMS_365NET_Experts_And_Companie_Admin
     }
 
     /** @param array<string, string> $options */
-    public static function selectField(string $name, string $label, string $value, array $options): string
+    public static function selectField(string $name, string $label, string $value, array $options, string $id = ''): string
     {
-        $id = 'excomp-' . str_replace('_', '-', $name);
+        $id = $id !== '' ? $id : 'excomp-' . str_replace('_', '-', $name);
         $html = '<div class="cms-excomp-field"><label class="form-label" for="' . self::e($id) . '">' . self::e($label) . '</label><select class="form-select" id="' . self::e($id) . '" name="' . self::e($name) . '">';
         foreach ($options as $optionValue => $optionLabel) {
             $html .= '<option value="' . self::e((string) $optionValue) . '"' . ((string) $optionValue === $value ? ' selected' : '') . '>' . self::e($optionLabel) . '</option>';

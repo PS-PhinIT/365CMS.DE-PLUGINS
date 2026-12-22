@@ -39,6 +39,7 @@ $entityOptions = ['experts' => 'Experts', 'companies' => 'Companies'];
         <ul class="cms-excomp-result__stats">
             <li><strong><?= (int) ($importResult['created'] ?? 0) ?></strong> angelegt</li>
             <li><strong><?= (int) ($importResult['updated'] ?? 0) ?></strong> aktualisiert</li>
+            <li><strong><?= (int) ($importResult['unchanged'] ?? 0) ?></strong> unverändert</li>
             <li><strong><?= (int) ($importResult['skipped'] ?? 0) ?></strong> übersprungen</li>
         </ul>
         <?php if (!empty($importResult['errors']) && is_array($importResult['errors'])): ?>
@@ -57,8 +58,8 @@ $entityOptions = ['experts' => 'Experts', 'companies' => 'Companies'];
         <p class="cms-excomp-muted">CSV mit allen Feldern außer der Editor-Formatierung. Zellen, die mit = + - @ beginnen, werden gegen Formel-Injektion mit ' maskiert.</p>
         <form method="post" action="<?= $e($action) ?>" class="cms-excomp-form-grid">
             <input type="hidden" name="csrf_token" value="<?= $e($csrfExport) ?>">
-            <?= CMS_365NET_Experts_And_Companie_Admin::selectField('entity', 'Bereich', 'experts', $entityOptions) ?>
-            <?= CMS_365NET_Experts_And_Companie_Admin::selectField('status', 'Status', '', ['' => 'Alle', 'active' => 'Nur aktive', 'inactive' => 'Nur inaktive']) ?>
+            <?= CMS_365NET_Experts_And_Companie_Admin::selectField('entity', 'Bereich', 'experts', $entityOptions, 'excomp-export-entity') ?>
+            <?= CMS_365NET_Experts_And_Companie_Admin::selectField('status', 'Status', '', ['' => 'Alle', 'active' => 'Nur aktive', 'inactive' => 'Nur inaktive'], 'excomp-export-status') ?>
             <div class="cms-excomp-form-actions cms-excomp-field--wide">
                 <button type="submit" name="excomp_action" value="template" class="btn btn-outline-secondary"><i class="ti ti-file-spreadsheet" aria-hidden="true"></i> Leere Vorlage</button>
                 <button type="submit" name="excomp_action" value="export" class="btn btn-primary"><i class="ti ti-download" aria-hidden="true"></i> CSV exportieren</button>
@@ -73,7 +74,7 @@ $entityOptions = ['experts' => 'Experts', 'companies' => 'Companies'];
             <input type="hidden" name="csrf_token" value="<?= $e($csrfTransfer) ?>">
             <input type="hidden" name="excomp_action" value="import">
             <input type="hidden" name="MAX_FILE_SIZE" value="<?= (int) $maxBytes ?>">
-            <?= CMS_365NET_Experts_And_Companie_Admin::selectField('entity', 'Bereich', 'experts', $entityOptions) ?>
+            <?= CMS_365NET_Experts_And_Companie_Admin::selectField('entity', 'Bereich', 'experts', $entityOptions, 'excomp-import-entity') ?>
             <div class="cms-excomp-field">
                 <label class="form-label" for="excomp-csv-file">CSV-Datei</label>
                 <input class="form-control" type="file" id="excomp-csv-file" name="csv_file" accept=".csv,text/csv" required>
@@ -91,7 +92,7 @@ $entityOptions = ['experts' => 'Experts', 'companies' => 'Companies'];
 <section class="admin-card cms-excomp-card">
     <details class="cms-excomp-details">
         <summary>Spalten der CSV-Dateien</summary>
-        <p class="cms-excomp-muted">Pflichtspalten: FIRST_NAME und LAST_NAME (Experts) bzw. NAME (Companies). Fehlende Spalten behalten beim Aktualisieren ihren bisherigen Wert; ID, UPDATED_AT und unbekannte Spalten werden beim Anlegen ignoriert. Ja/Nein-Felder: 1/0, ja/nein, true/false.</p>
+        <p class="cms-excomp-muted">Pflichtspalten: FIRST_NAME und LAST_NAME (Experts) bzw. NAME (Companies). Beim Aktualisieren ändern sich nur Zellen mit neuem Inhalt: Fehlende Spalten und leere Zellen behalten den bisherigen Wert. Ein geänderter Text (BIOGRAPHY, DESCRIPTION) ersetzt die Editor-Formatierung dieses Eintrags. STATUS: active/aktiv oder inactive/inaktiv; ohne oder mit unbekanntem Status werden Einträge ausgeblendet (inaktiv). ID, UPDATED_AT und unbekannte Spalten werden beim Anlegen ignoriert. Ja/Nein-Felder: 1/0, ja/nein, true/false.</p>
         <?php foreach ($columns as $entity => $headers): ?>
             <h4><?= $e($entityOptions[$entity] ?? $entity) ?></h4>
             <p class="cms-excomp-columns"><code><?= $e(implode(';', $headers)) ?></code></p>

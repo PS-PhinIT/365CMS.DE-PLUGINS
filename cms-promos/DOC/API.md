@@ -8,6 +8,7 @@
 | `init_plugin()` | `cms_init`: Migration + Systemhinweis |
 | `sitemap_entries(mixed $entries): array` | Filter `cms_sitemap_entries` |
 | `enqueue_styles()` | Action `head` |
+| `check_promo_windows()` | Action `cms_cron_hourly`: Seitencache bei Laufzeitbeginn/-ende erneuern |
 
 ## `CMS_Promos_Installer` (statisch)
 
@@ -15,7 +16,7 @@
 |---|---|
 | `maybe_install()` | Migration nur bei abweichender `cms_promos_db_version` |
 | `install()` | Tabellen/Spalten/Indizes anlegen, Standardwerte, Version setzen |
-| `uninstall()` | Tabellen und Option entfernen |
+| `uninstall()` | Tabellen und Optionen entfernen |
 | `installed_version(): string` | gespeicherte Schema-Version |
 
 ## `CMS_Promos_Repository` (Singleton)
@@ -27,7 +28,10 @@ Alle Schreibmethoden liefern `['success' => bool, 'message' => string]` bzw. `['
 | `get_promos()`, `get_promo(int)`, `get_promo_by_slug(string)` | Lesen (explizite Spaltenlisten) |
 | `find_promos(string $status, string $search, int $placementId)` | Filter; `$status` auch `live` oder `expired` |
 | `get_active_promos(?string $placementSlug)` | aktive Promos innerhalb der Laufzeit |
-| `get_active_promos_for_placement(int $id, int $limit)` | Ausspielung einer Hook-Fläche |
+| `get_active_promos_for_placement(int $id, int $limit = 0)` | Ausspielung einer Hook-Fläche (0 = alle, `max_items` greift nach dem Frequency-Cap) |
+| `has_window_change(string $since, string $until)` | hat im Zeitraum eine Laufzeit begonnen oder geendet? |
+| `public_placement_texts(array)` | öffentlicher Name/Beschreibung ohne interne Standardtexte |
+| `sanitize_html(string)` | Zusatztext filtern (Tag-Whitelist, Linkziele) |
 | `save_promo(array $post)`, `delete_promo(int)`, `duplicate_promo(int)` | CRUD; Duplikat als Entwurf |
 | `reset_stats(int $id = 0)` | Zähler einer bzw. aller Promos auf 0 |
 | `increment_click(int)`, `increment_impressions(array $ids)` | Zähler |
@@ -48,6 +52,7 @@ Alle Schreibmethoden liefern `['success' => bool, 'message' => string]` bzw. `['
 | `archive_page(string $slug = '')` | Archiv bzw. Platzierungsansicht, setzt SEO-Metadaten |
 | `redirect_promo(string $slug)` | Klick zählen, `cms_promos_click_export`, Weiterleitung (nur live Promos) |
 | `render_*_promos()` | Ausgabe je Theme-Hook |
+| `static is_public_theme_page()` | `false` im Mitgliederbereich und in der Feed-Einbettung |
 
 ## `CMS_Promos_Admin_Pages` (statisch)
 

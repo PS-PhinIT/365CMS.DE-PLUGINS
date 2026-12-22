@@ -46,6 +46,15 @@
     padding: 0.25rem 0 1rem;
 }
 
+/* Inhaltsbreite des Themes (--tv4-max, Core-Theme --container-max-width) wie bei den übrigen Plugins */
+.cp-public-shell {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: calc(var(--tv4-max, var(--container-max-width, var(--container-max, 1160px))) + 2rem);
+    margin-inline: auto;
+    padding: 1.5rem 1rem 2rem;
+}
+
 .cp-header-card,
 .cp-public-hero {
     padding: 1.6rem;

@@ -1,5 +1,24 @@
 # Changelog – 365CMS | Experts & Companies
 
+## 2.2.0 - 2026-12-22
+
+Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Sicherheit: SVG-Dateien können nicht mehr hochgeladen werden (wie im Core); die bisherige Prüfung war umgehbar.
+- Datenschutz: Die DSGVO-Löschung entfernt auch das hochgeladene Profilbild, sofern es nirgends sonst verwendet wird.
+- Fix: CSV-Import ändert nur Zellen mit neuem Inhalt. Fehlende Spalten, leere Zellen und unveränderte Zeilen lassen vorhandene Einträge samt Editor-Formatierung unberührt.
+- Fix: CSV-Import mit mehr als 1000 vorhandenen Einträgen erzeugt keine Dubletten mehr; neue Einträge ohne gültigen Status werden ausgeblendet angelegt, unbekannte Statuswerte ändern vorhandene Einträge nicht.
+- Fix: Beträge wie „1.200“ und „1.200,50“ werden in Import und Formular richtig übernommen.
+- Fix: Biografien und Beschreibungen werden so gespeichert, wie sie eingegeben sind; es wird kein Fülltext mehr ergänzt.
+- Fix: Gelöschte Seed-Einträge kommen weder beim Aktivieren noch über „Seed neu einspielen“ zurück.
+- Fix: Verknüpfungen zwischen Experts, Companies und Speakern gehen beim Speichern nicht mehr verloren, auch bei sehr vielen Einträgen; Verweise auf gelöschte Speaker werden entfernt.
+- Fix: Eindeutige Sortierung, Einträge erscheinen nicht mehr doppelt auf mehreren Seiten; der gemeinsame Hub zeigt die tatsächliche Trefferzahl und verlinkt auf die vollständigen Verzeichnisse.
+- Fix: Englische Seiten (/en/…) laden wieder das Stylesheet; Initialen mit Umlauten werden richtig angezeigt.
+- Fix: Eine bewusst eingestellte Breite von 1160px bleibt beim Update erhalten; fehlende Tabellen werden im Systemstatus gemeldet und beim Öffnen der Plugin-Seiten neu angelegt.
+- Neu: Strukturierte Daten für Personen und Unternehmen (ohne E-Mail, Telefon und Honorare); Detailseiten zeigen Erfahrung, Zertifizierungen, Mitarbeitendenzahl, Gründungsjahr, PLZ und Mutterfirma.
+- Speed: Keine Schema-Abfragen mehr auf öffentlichen Seiten, Schema-Version 2.2.0 über eine Autoload-Option.
+- Fix: Öffentliche Seiten enthalten nur noch eine Hauptregion (`<main>` kommt vom Theme).
+
 ## 2.1.2 - 2026-12-13
 
 Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).

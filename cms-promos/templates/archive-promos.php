@@ -38,52 +38,9 @@ $t = static function (string $key) use ($lang): string {
     return $labels[$key][$lang] ?? $labels[$key]['de'] ?? '';
 };
 
-$sanitizePromoUrl = static function (string $url): string {
-    $url = trim($url);
-    if ($url === '' || strlen($url) > 2048 || preg_match('/[[:cntrl:]]/', $url) === 1 || !filter_var($url, FILTER_VALIDATE_URL)) {
-        return '';
-    }
-
-    $parts = parse_url($url);
-    if (!is_array($parts)) {
-        return '';
-    }
-
-    $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-    if (!in_array($scheme, ['http', 'https'], true)) {
-        return '';
-    }
-
-    if (($parts['user'] ?? '') !== '' || ($parts['pass'] ?? '') !== '') {
-        return '';
-    }
-
-    $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
-    if ($host === '' || in_array($host, ['localhost', 'localhost.localdomain'], true) || str_ends_with($host, '.local')) {
-        return '';
-    }
-
-    $ip = filter_var($host, FILTER_VALIDATE_IP);
-    if ($ip !== false && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-        return '';
-    }
-
-    return $url;
-};
-
-$sanitizePromoHtml = static function (string $html) use ($sanitizePromoUrl): string {
-    $html = trim(strip_tags($html, '<p><a><strong><em><ul><ol><li><br><h2><h3><h4><span>'));
-    $html = preg_replace_callback('/<[a-z][^>]*>/i', static fn (array $tag): string => preg_replace('/(?<=[\s"\'\/])on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $tag[0]) ?? '', $html) ?? ''; // Event-Handler auch ohne Leerzeichen davor
-    $html = preg_replace('/\s+style\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html) ?? '';
-    return preg_replace_callback('/(?:\s+|(?<=["\'])|(?<=\/))href\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', static function (array $matches) use ($sanitizePromoUrl): string {
-        $href = html_entity_decode((string) (($matches[2] ?? '') . ($matches[3] ?? '') . ($matches[4] ?? '')), ENT_QUOTES, 'UTF-8');
-        $safeHref = $sanitizePromoUrl($href);
-        return $safeHref !== '' ? ' href="' . htmlspecialchars($safeHref, ENT_QUOTES, 'UTF-8') . '"' : '';
-    }, $html) ?? '';
-};
 ?>
 
-<main class="promos-archive">
+<div class="promos-archive">
     <section class="promos-hero">
         <span class="promos-kicker"><?php echo htmlspecialchars($t('kicker'), ENT_QUOTES, 'UTF-8'); ?></span>
         <h1 class="promos-title"><?php echo htmlspecialchars($i18nValue($settings, 'archive_title', 'Promotions & Highlights'), ENT_QUOTES, 'UTF-8'); ?></h1>
@@ -98,7 +55,7 @@ $sanitizePromoHtml = static function (string $html) use ($sanitizePromoUrl): str
             <?php foreach ($placements as $placement): ?>
                 <a class="promos-placement-link" href="<?php echo htmlspecialchars($localizedPath('promos/placement/' . rawurlencode((string) $placement['slug'])), ENT_QUOTES, 'UTF-8'); ?>">
                     <strong><?php echo htmlspecialchars($i18nValue($placement, 'name', ''), ENT_QUOTES, 'UTF-8'); ?></strong><br>
-                    <span><?php echo htmlspecialchars($i18nValue($placement, 'description', ''), ENT_QUOTES, 'UTF-8'); ?></span>
+                    <span><?php echo htmlspecialchars($repository->public_placement_texts($placement)['description'], ENT_QUOTES, 'UTF-8'); ?></span>
                 </a>
             <?php endforeach; ?>
         </nav>
@@ -114,18 +71,22 @@ $sanitizePromoHtml = static function (string $html) use ($sanitizePromoUrl): str
         <?php else: ?>
             <?php foreach ($promos as $promo): ?>
                 <article class="promos-card">
-                    <span class="promos-card__eyebrow"><?php echo htmlspecialchars($i18nValue($promo, 'placement_name', $t('generic_promo')), ENT_QUOTES, 'UTF-8'); ?></span>
+                    <?php if (!empty($promo['image_url'])): ?>
+                        <div class="promos-card__media"><img src="<?php echo htmlspecialchars((string) $promo['image_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="<?php echo htmlspecialchars($i18nValue($promo, 'title', $t('generic_promo')), ENT_QUOTES, 'UTF-8'); ?>" loading="lazy"></div>
+                    <?php endif; ?>
+                    <?php $promoPlacementName = $repository->public_placement_texts(['name' => $promo['placement_name'] ?? ''])['name']; ?>
+                    <span class="promos-card__eyebrow"><?php echo htmlspecialchars($promoPlacementName !== '' ? $promoPlacementName : $t('generic_promo'), ENT_QUOTES, 'UTF-8'); ?></span>
                     <h2 class="promos-card__title"><?php echo htmlspecialchars($i18nValue($promo, 'title', ''), ENT_QUOTES, 'UTF-8'); ?></h2>
                     <?php $promoTeaser = $i18nValue($promo, 'teaser', ''); if ($promoTeaser !== ''): ?><p><?php echo htmlspecialchars($promoTeaser, ENT_QUOTES, 'UTF-8'); ?></p><?php endif; ?>
-                    <?php $promoContent = $i18nValue($promo, 'content_html', ''); if ($promoContent !== ''): ?><div class="promos-card__body"><?php echo $sanitizePromoHtml($promoContent); ?></div><?php endif; ?>
+                    <?php $promoContent = $i18nValue($promo, 'content_html', ''); if ($promoContent !== ''): ?><div class="promos-card__body"><?php echo $repository->sanitize_html($promoContent); ?></div><?php endif; ?>
                     <?php if (!empty($promo['target_url'])): ?>
                         <p class="promos-card__actions">
                             <?php $buttonLabel = $i18nValue($promo, 'button_label', $i18nValue($settings, 'default_button_label', $t('default_button'))); ?>
-                            <a class="promos-card__button" href="<?php echo htmlspecialchars($localizedPath('promo/click/' . rawurlencode((string) $promo['slug'])), ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($buttonLabel, ENT_QUOTES, 'UTF-8'); ?></a>
+                            <a class="promos-card__button" href="<?php echo htmlspecialchars($localizedPath('promo/click/' . rawurlencode((string) $promo['slug'])), ENT_QUOTES, 'UTF-8'); ?>"<?php echo $this->promo_link_attributes($settings, true); ?>><?php echo htmlspecialchars($buttonLabel, ENT_QUOTES, 'UTF-8'); ?></a>
                         </p>
                     <?php endif; ?>
                 </article>
             <?php endforeach; ?>
         <?php endif; ?>
     </section>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

@@ -130,6 +130,7 @@ final class CMS_Booking_Frontend
 
         $siteUrl = (string) (defined('SITE_URL') ? SITE_URL : '');
         $bookingBasePath = $this->localized_path('booking', $lang);
+        $avatarUrl = $this->avatar_url($provider);
         include CMS_BOOKING_PLUGIN_DIR . 'templates/page-provider.php';
         exit;
     }
@@ -163,14 +164,11 @@ final class CMS_Booking_Frontend
             $csrfToken = \CMS\Security::instance()->generateToken('booking_submit');
         }
 
+        // Die Seite enthält ein CSRF-Token: nicht in gemeinsamen Caches ablegen.
+        $this->send_private_cache_headers();
+
         // Verfügbare Tage
-        $availability = CMS_Booking_Availability::instance();
-        $availDates   = $availability->get_available_dates(
-            (int) $provider['id'],
-            (int) $service['duration_min'],
-            90
-        );
-        $availDates = $this->filter_dates_by_daily_limits($availDates, $provider, $service);
+        $availDates = $this->bookable_dates($provider, $service);
 
         $error   = '';
         $success = '';
@@ -183,7 +181,7 @@ final class CMS_Booking_Frontend
 
         $this->set_seo(
             $serviceTitle . ' – ' . $providerTitle,
-            $serviceDescription
+            mb_substr(trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($serviceDescription), ENT_QUOTES, 'UTF-8'))), 0, 160)
         );
 
         $siteUrl = (string) (defined('SITE_URL') ? SITE_URL : '');
@@ -207,12 +205,13 @@ final class CMS_Booking_Frontend
             return;
         }
 
+        $this->send_private_cache_headers();
         $error   = '';
         $success = '';
         $old     = $_POST;
 
         // CSRF
-        if (!class_exists('CMS\Security') || !\CMS\Security::instance()->verifyToken($_POST['csrf_token'] ?? '', 'booking_submit')) {
+        if (!class_exists('CMS\Security') || !\CMS\Security::instance()->verifyToken($this->post_string('csrf_token'), 'booking_submit')) {
             $error = $this->t('error_security_check_failed', $lang, 'Sicherheitscheck fehlgeschlagen. Bitte versuchen Sie es erneut.');
         }
 
@@ -228,12 +227,13 @@ final class CMS_Booking_Frontend
 
         // Validierung
         if ($error === '') {
-            $customerName  = sanitize_text_field($_POST['customer_name'] ?? '');
-            $customerEmail = filter_var($_POST['customer_email'] ?? '', FILTER_VALIDATE_EMAIL);
-            $customerPhone = sanitize_text_field($_POST['customer_phone'] ?? '');
-            $bookingDate   = sanitize_text_field($_POST['booking_date'] ?? '');
-            $startTime     = sanitize_text_field($_POST['start_time'] ?? '');
-            $notes         = mb_substr(trim(strip_tags((string) ($_POST['notes'] ?? ''))), 0, 2000);
+            // Längen wie in der Datenbank (Name/E-Mail 255, Telefon 50): zu lange Werte endeten in „Fehler beim Speichern“.
+            $customerName  = mb_substr(sanitize_text_field($this->post_string('customer_name')), 0, 255);
+            $customerEmail = filter_var(trim($this->post_string('customer_email')), FILTER_VALIDATE_EMAIL);
+            $customerPhone = mb_substr(sanitize_text_field($this->post_string('customer_phone')), 0, 50);
+            $bookingDate   = sanitize_text_field($this->post_string('booking_date'));
+            $startTime     = sanitize_text_field($this->post_string('start_time'));
+            $notes         = mb_substr(trim(strip_tags($this->post_string('notes'))), 0, 2000);
 
             if ($customerName === '') {
                 $error = $this->t('error_name_required', $lang, 'Bitte geben Sie Ihren Namen an.');
@@ -251,20 +251,18 @@ final class CMS_Booking_Frontend
             $durationMin = (int) $service['duration_min'];
             $bufferMin   = (int) $service['buffer_min'];
 
-            // Booking-Advance-Window prüfen (Min/Max Vorlaufzeit)
-            $advanceMinDays = (int) $this->get_setting('booking_advance_min', '1');
-            $advanceMaxDays = (int) $this->get_setting('booking_advance_max', '90');
-            $bookingTs      = strtotime($bookingDate);
-            $todayTs        = strtotime('today');
-            $diffDays       = (int) round(($bookingTs - $todayTs) / 86400);
-            $noticeHours    = max(0, (int) $this->get_setting('booking_min_notice_hours', '0'));
+            // Vorlaufzeiten prüfen: dieselben Regeln wie für Kalender und Zeitfenster (booking_window()).
+            $window         = $this->booking_window($provider);
+            $advanceMinDays = $window['min_days'];
+            $advanceMaxDays = $window['max_days'];
+            $noticeHours    = $window['notice_hours'];
 
-            if ($diffDays < $advanceMinDays) {
+            if ($bookingDate < $window['min_date']) {
                 $error = sprintf(
                     $this->t('error_advance_min_days', $lang, 'Buchungen sind frühestens %d Tag(e) im Voraus möglich.'),
                     $advanceMinDays
                 );
-            } elseif ($diffDays > $advanceMaxDays) {
+            } elseif ($bookingDate > $window['max_date']) {
                 $error = sprintf(
                     $this->t('error_advance_max_days', $lang, 'Buchungen sind maximal %d Tage im Voraus möglich.'),
                     $advanceMaxDays
@@ -272,10 +270,8 @@ final class CMS_Booking_Frontend
             }
 
             if ($error === '') {
-                $providerTimezone = $this->provider_timezone($provider);
-                $tz = new \DateTimeZone($providerTimezone);
-                $bookingStart = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', $bookingDate . ' ' . $startTime, $tz);
-                $now = new \DateTimeImmutable('now', $tz);
+                $now = $window['now'];
+                $bookingStart = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', $bookingDate . ' ' . $startTime, $now->getTimezone());
                 if (!$bookingStart || $bookingStart <= $now) {
                     // Auch ohne Mindestvorlauf: bereits vergangene Zeitfenster des heutigen Tages nicht annehmen.
                     $error = $this->t('error_slot_unavailable', $lang, 'Der gewählte Zeitpunkt ist leider nicht mehr verfügbar.');
@@ -306,7 +302,9 @@ final class CMS_Booking_Frontend
                     $bookingDate,
                     $startTime,
                     $durationMin,
-                    $bufferMin
+                    $bufferMin,
+                    (int) $service['id'],
+                    max(1, (int) $service['max_bookings'])
                 );
 
                 if (!$isAvailable) {
@@ -320,8 +318,12 @@ final class CMS_Booking_Frontend
 
         // Buchung anlegen
         if ($error === '') {
-            $endTs  = strtotime("{$bookingDate} {$startTime}") + ($durationMin * 60);
-            $endTime = date('H:i', $endTs);
+            $endTime = $bookingStart->modify('+' . $durationMin . ' minutes')->format('H:i');
+
+            // „Anfrage“ verlangt immer eine Freigabe, auch wenn sonst automatisch bestätigt wird.
+            $bookingType = $service['booking_type'] ?? 'confirmation';
+            $autoConfirm = $bookingType === 'instant'
+                || ($bookingType !== 'request' && $this->get_setting('auto_confirm', '0') === '1');
 
             try {
                 $bookingId = CMS_Booking_Bookings::instance()->create([
@@ -340,14 +342,15 @@ final class CMS_Booking_Frontend
                     'price_cents'    => (int) $service['price_cents'],
                     'currency'       => $provider['currency'] ?? 'EUR',
                     'notes'          => $notes,
-                ]);
-                $this->release_slot_lock();
+                    'meta'           => ['lang' => $lang],
+                    'auto_confirm'   => $autoConfirm,
+                ], function (): void {
+                    // Vor dem Mailversand freigeben: sonst warten andere Kunden auf den Mailserver und
+                    // bekommen nach 5 Sekunden „nicht mehr verfügbar“.
+                    $this->release_slot_lock();
+                });
 
-                // booking_type / auto_confirm auswerten
-                $bookingType = $service['booking_type'] ?? 'confirmation';
-                $autoConfirm = $this->get_setting('auto_confirm', '0') === '1';
-
-                if ($bookingType === 'instant' || $autoConfirm) {
+                if ($autoConfirm) {
                     CMS_Booking_Bookings::instance()->confirm($bookingId);
                 }
 
@@ -382,14 +385,13 @@ final class CMS_Booking_Frontend
         if (class_exists('CMS\Security')) {
             $csrfToken = \CMS\Security::instance()->generateToken('booking_submit');
         }
-        $availability  = CMS_Booking_Availability::instance();
-        $availDates    = $availability->get_available_dates((int) $provider['id'], (int) $service['duration_min'], 90);
-        $availDates    = $this->filter_dates_by_daily_limits($availDates, $provider, $service);
+        $availDates    = $this->bookable_dates($provider, $service);
         $useContactForm = $this->should_use_contact_form($service, $provider);
         $providerTitle = $this->i18n_entity_value($provider, 'display_name', $lang, (string) ($provider['display_name'] ?? ''));
         $serviceTitle = $this->i18n_entity_value($service, 'title', $lang, (string) ($service['title'] ?? ''));
         $serviceDescription = $this->i18n_entity_value($service, 'description', $lang, (string) ($service['description'] ?? ''));
         $siteName = defined('SITE_NAME') ? (string) SITE_NAME : '365CMS';
+        $this->set_seo($serviceTitle . ' – ' . $providerTitle, '');
 
         $siteUrl = (string) (defined('SITE_URL') ? SITE_URL : '');
         $bookingBasePath = $this->localized_path('booking', $lang);
@@ -405,6 +407,8 @@ final class CMS_Booking_Frontend
     private function render_confirmation(int $bookingId): void
     {
         $this->send_security_headers();
+        // Kundendaten: weder Browser noch Proxy dürfen die Seite zwischenspeichern.
+        $this->send_private_cache_headers();
         $lang = $this->detect_lang();
         $i18n = $this->template_translations($lang);
 
@@ -415,7 +419,7 @@ final class CMS_Booking_Frontend
         }
 
         // Token-basierter Zugangsschutz (DSGVO)
-        $token = (string) ($_GET['token'] ?? '');
+        $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
         $expectedToken = $this->generate_access_token($bookingId, $booking['ical_uid'] ?? '');
         if (!$this->is_valid_access_token($bookingId, (string) ($booking['ical_uid'] ?? ''), $token)) {
             http_response_code(403);
@@ -428,10 +432,17 @@ final class CMS_Booking_Frontend
 
         $calExport = CMS_Booking_Calendar_Export::instance();
         $googleUrl = $calExport->google_calendar_url($booking);
+        $meetingUrl = CMS_Booking_Calendar_Export::visible_meeting_url($booking);
+        $statusNote = $this->confirmation_status_text((string) $booking['status'], $lang);
+        $cancelHours = max(0, (int) $this->get_setting('cancellation_hours', '0'));
+        $cancelNote = $booking['status'] === CMS_Booking_Bookings::STATUS_CONFIRMED && $cancelHours > 0
+            ? sprintf($this->t('confirmation_cancel_hint', $lang, 'Falls Sie den Termin nicht wahrnehmen können, sagen Sie bitte mindestens %d Stunde(n) vorher ab.'), $cancelHours)
+            : '';
 
         $this->set_seo(
-            $this->t('seo_confirmation_title', $lang, 'Buchung bestätigt'),
-            $this->t('seo_confirmation_description', $lang, 'Ihre Buchung wurde erfolgreich registriert.')
+            $this->t('confirmation_page_title', $lang, 'Ihre Buchung'),
+            $this->t('seo_confirmation_description', $lang, 'Ihre Buchung wurde erfolgreich registriert.'),
+            false
         );
 
         $siteUrl = (string) (defined('SITE_URL') ? SITE_URL : '');
@@ -457,8 +468,7 @@ final class CMS_Booking_Frontend
         }
 
         // Token-basierter Zugangsschutz (DSGVO)
-        $token = (string) ($_GET['token'] ?? '');
-        $expectedToken = $this->generate_access_token($bookingId, $booking['ical_uid'] ?? '');
+        $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
         if (!$this->is_valid_access_token($bookingId, (string) ($booking['ical_uid'] ?? ''), $token)) {
             http_response_code(403);
             echo htmlspecialchars($this->t('access_denied', $lang, 'Zugriff verweigert'), ENT_QUOTES, 'UTF-8');
@@ -477,8 +487,10 @@ final class CMS_Booking_Frontend
         $this->send_security_headers();
         $lang = $this->detect_lang();
         header('Content-Type: application/json; charset=utf-8');
+        // Freie Zeiten ändern sich mit jeder Buchung.
+        header('Cache-Control: no-store, max-age=0');
 
-        if ($providerId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        if ($providerId <= 0 || !$this->is_valid_date($date)) {
             http_response_code(400);
             echo json_encode(['error' => $this->t('api_error_invalid_request', $lang, 'Ungültige Anfrage')], JSON_HEX_TAG | JSON_HEX_AMP);
             exit;
@@ -492,7 +504,8 @@ final class CMS_Booking_Frontend
         }
 
         // Service-ID optional per GET
-        $serviceId   = (int) ($_GET['service_id'] ?? 0);
+        $serviceId   = is_string($_GET['service_id'] ?? null) ? (int) $_GET['service_id'] : 0;
+        $maxBookings = 1;
         $durationMin = 60;
         $bufferMin   = 15;
 
@@ -501,6 +514,7 @@ final class CMS_Booking_Frontend
             if ($service && (int) ($service['provider_id'] ?? 0) === $providerId && ($service['status'] ?? '') === 'active') {
                 $durationMin = (int) $service['duration_min'];
                 $bufferMin   = (int) $service['buffer_min'];
+                $maxBookings = max(1, (int) $service['max_bookings']);
             } else {
                 http_response_code(404);
                 echo json_encode(['error' => $this->t('api_error_service_not_found', $lang, 'Leistung nicht gefunden')], JSON_HEX_TAG | JSON_HEX_AMP);
@@ -519,8 +533,11 @@ final class CMS_Booking_Frontend
             $providerId,
             $date,
             $durationMin,
-            $bufferMin
+            $bufferMin,
+            $serviceId,
+            $maxBookings
         );
+        $slots = $this->filter_slots_by_window($slots, $date, $this->booking_window($provider));
 
         echo json_encode(['success' => true, 'slots' => $slots], JSON_HEX_TAG | JSON_HEX_AMP);
         exit;
@@ -542,13 +559,132 @@ final class CMS_Booking_Frontend
         return !empty($service['contact_template']) || !empty($provider['contact_form_id']);
     }
 
-    private function set_seo(string $title, string $description): void
+    private function set_seo(string $title, string $description, bool $index = true): void
     {
-        if (class_exists('CMS\Services\SEOService')) {
-            $seo = \CMS\Services\SEOService::instance();
-            $seo->setTitle($title);
-            $seo->setDescription($description);
+        if (!class_exists('CMS\Services\SEOService')) {
+            return;
         }
+        $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        \CMS\Services\SEOService::getInstance()->setRequestMeta([
+            'title' => $title,
+            'description' => $description,
+            'canonical_url' => rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/') . $path,
+            'robots_index' => $index,
+            'robots_follow' => $index,
+        ]);
+    }
+
+    private function send_private_cache_headers(): void
+    {
+        if (class_exists('CMS\CacheManager') && method_exists('CMS\CacheManager', 'instance')) {
+            \CMS\CacheManager::instance()->sendResponseHeaders('private');
+        } elseif (!headers_sent()) {
+            header('Cache-Control: private, no-store, max-age=0');
+        }
+    }
+
+    /** POST-Wert nur als Zeichenkette übernehmen (feld[]=x ergibt '' statt eines Fehlers). */
+    private function post_string(string $key): string
+    {
+        return is_string($_POST[$key] ?? null) ? $_POST[$key] : '';
+    }
+
+    /** Anbieterbild (lokaler Pfad oder http/https), sonst ''. */
+    private function avatar_url(array $provider): string
+    {
+        $url = trim((string) ($provider['avatar_url'] ?? ''));
+        if (str_starts_with($url, '/') && !str_starts_with($url, '//')) {
+            return $url;
+        }
+
+        return preg_match('#^https?://#i', $url) === 1 && filter_var($url, FILTER_VALIDATE_URL) !== false ? $url : '';
+    }
+
+    private function confirmation_status_text(string $status, string $lang): string
+    {
+        return match ($status) {
+            CMS_Booking_Bookings::STATUS_PENDING   => $this->t('confirmation_subtitle_pending', $lang),
+            CMS_Booking_Bookings::STATUS_CANCELLED => $this->t('confirmation_subtitle_cancelled', $lang),
+            CMS_Booking_Bookings::STATUS_COMPLETED,
+            CMS_Booking_Bookings::STATUS_NO_SHOW   => $this->t('confirmation_subtitle_past', $lang),
+            default                                => $this->t('confirmation_subtitle_confirmed', $lang),
+        };
+    }
+
+    /**
+     * Buchbarer Zeitraum eines Anbieters in seiner Zeitzone. Kalender, Zeitfenster-API und Absenden
+     * verwenden dieselben Regeln, damit kein angebotener Termin beim Absenden abgelehnt wird.
+     *
+     * @param array<string,mixed> $provider
+     * @return array{now:\DateTimeImmutable,earliest:\DateTimeImmutable,min_date:string,max_date:string,min_days:int,max_days:int,notice_hours:int}
+     */
+    private function booking_window(array $provider): array
+    {
+        $now     = new \DateTimeImmutable('now', new \DateTimeZone($this->provider_timezone($provider)));
+        $minDays = max(0, (int) $this->get_setting('booking_advance_min', '1'));
+        $maxDays = max($minDays, (int) $this->get_setting('booking_advance_max', '90'));
+        $notice  = max(0, (int) $this->get_setting('booking_min_notice_hours', '0'));
+
+        return [
+            'now'          => $now,
+            'earliest'     => $now->modify('+' . $notice . ' hours'),
+            'min_date'     => $now->modify('+' . $minDays . ' days')->format('Y-m-d'),
+            'max_date'     => $now->modify('+' . $maxDays . ' days')->format('Y-m-d'),
+            'min_days'     => $minDays,
+            'max_days'     => $maxDays,
+            'notice_hours' => $notice,
+        ];
+    }
+
+    /**
+     * @param array<int,string> $slots
+     * @param array<string,mixed> $window Ergebnis von booking_window()
+     * @return list<string>
+     */
+    private function filter_slots_by_window(array $slots, string $date, array $window): array
+    {
+        if ($date < $window['min_date'] || $date > $window['max_date']) {
+            return [];
+        }
+        $earliestDate = $window['earliest']->format('Y-m-d');
+        if ($date > $earliestDate) {
+            return array_values($slots);
+        }
+        $timezone = $window['now']->getTimezone();
+
+        return array_values(array_filter($slots, static function (string $slot) use ($date, $timezone, $window): bool {
+            $start = \DateTimeImmutable::createFromFormat('!Y-m-d H:i', $date . ' ' . $slot, $timezone);
+
+            return $start !== false && $start > $window['now'] && $start >= $window['earliest'];
+        }));
+    }
+
+    /**
+     * Tage mit mindestens einem wirklich buchbaren Zeitfenster.
+     *
+     * @param array<string,mixed> $provider
+     * @param array<string,mixed> $service
+     * @return array<int,string>
+     */
+    private function bookable_dates(array $provider, array $service): array
+    {
+        $window       = $this->booking_window($provider);
+        $availability = CMS_Booking_Availability::instance();
+        $providerId   = (int) $provider['id'];
+        $duration     = (int) $service['duration_min'];
+        $buffer       = (int) $service['buffer_min'];
+        $serviceId    = (int) $service['id'];
+        $maxBookings  = max(1, (int) $service['max_bookings']);
+
+        $dates = [];
+        foreach ($availability->get_available_dates($providerId, $duration, $window['max_days'] + 1, $buffer, $serviceId, $maxBookings) as $date) {
+            $slots = $availability->get_available_slots($providerId, $date, $duration, $buffer, $serviceId, $maxBookings);
+            if ($this->filter_slots_by_window($slots, $date, $window) !== []) {
+                $dates[] = $date;
+            }
+        }
+
+        return $this->filter_dates_by_daily_limits($dates, $provider, $service);
     }
 
     private function render_404(): void
@@ -784,7 +920,6 @@ final class CMS_Booking_Frontend
         return [
             'seo_provider_title' => ['text' => 'Termin buchen', 'text_en' => 'Book appointment'],
             'seo_provider_description' => ['text' => 'Buchen Sie einen Termin bei', 'text_en' => 'Book an appointment with'],
-            'seo_confirmation_title' => ['text' => 'Buchung bestätigt', 'text_en' => 'Booking confirmed'],
             'seo_confirmation_description' => ['text' => 'Ihre Buchung wurde erfolgreich registriert.', 'text_en' => 'Your booking was successfully registered.'],
             'error_security_check_failed' => ['text' => 'Sicherheitscheck fehlgeschlagen. Bitte versuchen Sie es erneut.', 'text_en' => 'Security check failed. Please try again.'],
             'error_spam_detected' => ['text' => 'Spam erkannt.', 'text_en' => 'Spam detected.'],
@@ -863,7 +998,11 @@ final class CMS_Booking_Frontend
             'booking_placeholder_email' => ['text' => 'max@muster.de', 'text_en' => 'john@example.com'],
             'booking_placeholder_notes' => ['text' => 'Haben Sie besondere Wünsche?', 'text_en' => 'Do you have special requests?'],
             'booking_submit' => ['text' => 'Verbindlich buchen', 'text_en' => 'Confirm booking'],
-            'confirmation_page_title' => ['text' => 'Buchung bestätigt', 'text_en' => 'Booking confirmed'],
+            'confirmation_page_title' => ['text' => 'Ihre Buchung', 'text_en' => 'Your booking'],
+            'confirmation_headline_cancelled' => ['text' => 'Diese Buchung wurde storniert', 'text_en' => 'This booking was cancelled'],
+            'confirmation_subtitle_cancelled' => ['text' => 'Der Termin findet nicht statt.', 'text_en' => 'The appointment will not take place.'],
+            'confirmation_subtitle_past' => ['text' => 'Dieser Termin ist abgeschlossen.', 'text_en' => 'This appointment is closed.'],
+            'confirmation_cancel_hint' => ['text' => 'Falls Sie den Termin nicht wahrnehmen können, sagen Sie bitte mindestens %d Stunde(n) vorher ab.', 'text_en' => 'If you cannot attend, please cancel at least %d hour(s) in advance.'],
             'confirmation_thank_you' => ['text' => 'Vielen Dank für Ihre Buchung!', 'text_en' => 'Thank you for your booking!'],
             'confirmation_subtitle_confirmed' => ['text' => 'Ihr Termin wurde bestätigt.', 'text_en' => 'Your appointment has been confirmed.'],
             'confirmation_subtitle_pending' => ['text' => 'Ihre Buchung ist eingegangen und wird in Kürze bestätigt.', 'text_en' => 'Your booking was received and will be confirmed shortly.'],
@@ -877,8 +1016,7 @@ final class CMS_Booking_Frontend
             'confirmation_add_to_calendar' => ['text' => 'Zum Kalender hinzufügen:', 'text_en' => 'Add to calendar:'],
             'confirmation_google_calendar' => ['text' => 'Google Kalender', 'text_en' => 'Google Calendar'],
             'confirmation_pending_notice' => ['text' => 'Sie erhalten eine E-Mail, sobald Ihre Buchung bestätigt wurde.', 'text_en' => 'You will receive an email once your booking has been confirmed.'],
-            'confirmation_sent_prefix' => ['text' => 'Eine Bestätigung wurde an', 'text_en' => 'A confirmation was sent to'],
-            'confirmation_sent_suffix' => ['text' => 'gesendet.', 'text_en' => 'sent.'],
+            'confirmation_sent_prefix' => ['text' => 'Nachrichten zu dieser Buchung gehen an', 'text_en' => 'Messages about this booking are sent to'],
             'confirmation_back_home' => ['text' => '← Zur Startseite', 'text_en' => '← Back to homepage'],
             'confirmation_open_meeting_link' => ['text' => 'Meeting-Link öffnen ↗', 'text_en' => 'Open meeting link ↗'],
         ];
@@ -922,10 +1060,9 @@ final class CMS_Booking_Frontend
             'bookingPlaceholderEmail' => $this->t('booking_placeholder_email', $lang, 'max@muster.de'),
             'bookingPlaceholderNotes' => $this->t('booking_placeholder_notes', $lang, 'Haben Sie besondere Wünsche?'),
             'bookingSubmit' => $this->t('booking_submit', $lang, 'Verbindlich buchen'),
-            'confirmationPageTitle' => $this->t('confirmation_page_title', $lang, 'Buchung bestätigt'),
+            'confirmationPageTitle' => $this->t('confirmation_page_title', $lang),
+            'confirmationHeadlineCancelled' => $this->t('confirmation_headline_cancelled', $lang),
             'confirmationThankYou' => $this->t('confirmation_thank_you', $lang, 'Vielen Dank für Ihre Buchung!'),
-            'confirmationSubtitleConfirmed' => $this->t('confirmation_subtitle_confirmed', $lang, 'Ihr Termin wurde bestätigt.'),
-            'confirmationSubtitlePending' => $this->t('confirmation_subtitle_pending', $lang, 'Ihre Buchung ist eingegangen und wird in Kürze bestätigt.'),
             'confirmationBookingNo' => $this->t('confirmation_booking_no', $lang, 'Buchungs-Nr.'),
             'confirmationService' => $this->t('confirmation_service', $lang, 'Leistung'),
             'confirmationProvider' => $this->t('confirmation_provider', $lang, 'Anbieter'),
@@ -936,8 +1073,7 @@ final class CMS_Booking_Frontend
             'confirmationAddToCalendar' => $this->t('confirmation_add_to_calendar', $lang, 'Zum Kalender hinzufügen:'),
             'confirmationGoogleCalendar' => $this->t('confirmation_google_calendar', $lang, 'Google Kalender'),
             'confirmationPendingNotice' => $this->t('confirmation_pending_notice', $lang, 'Sie erhalten eine E-Mail, sobald Ihre Buchung bestätigt wurde.'),
-            'confirmationSentPrefix' => $this->t('confirmation_sent_prefix', $lang, 'Eine Bestätigung wurde an'),
-            'confirmationSentSuffix' => $this->t('confirmation_sent_suffix', $lang, 'gesendet.'),
+            'confirmationSentPrefix' => $this->t('confirmation_sent_prefix', $lang),
             'confirmationBackHome' => $this->t('confirmation_back_home', $lang, '← Zur Startseite'),
             'confirmationOpenMeetingLink' => $this->t('confirmation_open_meeting_link', $lang, 'Meeting-Link öffnen ↗'),
             'monthNames' => [
@@ -1000,17 +1136,7 @@ final class CMS_Booking_Frontend
      */
     private function provider_timezone(array $provider): string
     {
-        $timezone = (string) ($provider['timezone'] ?? '');
-        if ($timezone !== '' && in_array($timezone, timezone_identifiers_list(), true)) {
-            return $timezone;
-        }
-
-        $defaultTimezone = $this->get_setting('default_timezone', 'Europe/Berlin');
-        if ($defaultTimezone !== '' && in_array($defaultTimezone, timezone_identifiers_list(), true)) {
-            return $defaultTimezone;
-        }
-
-        return 'Europe/Berlin';
+        return CMS_Booking_Providers::resolve_timezone((string) ($provider['timezone'] ?? ''));
     }
 
     /**
@@ -1093,6 +1219,7 @@ final class CMS_Booking_Frontend
             return $dates;
         }
 
+        CMS_Booking_Bookings::instance()->prime_active_counts($providerId, (string) min($dates), (string) max($dates));
         $filtered = [];
         foreach ($dates as $date) {
             if (!$this->is_daily_limit_reached($providerId, $serviceId, (string) $date, $provider, $service)) {
@@ -1122,17 +1249,7 @@ final class CMS_Booking_Frontend
      */
     private function get_setting(string $key, string $default = ''): string
     {
-        static $cache = null;
-        if ($cache === null) {
-            try {
-                $db   = \CMS\Database::instance();
-                $stmt = $db->prepare("SELECT setting_key, setting_value FROM {$db->getPrefix()}booking_settings");
-                $stmt->execute();
-                $cache = $stmt->fetchAll(\PDO::FETCH_KEY_PAIR);
-            } catch (\Throwable $e) {
-                $cache = [];
-            }
-        }
-        return $cache[$key] ?? $default;
+        // Gemeinsamer Request-Cache des Installers (bisher eine zweite, identische Abfrage je Seite).
+        return (string) (CMS_Booking_Installer::read_settings()[$key] ?? $default);
     }
 }

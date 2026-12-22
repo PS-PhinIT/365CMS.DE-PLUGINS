@@ -8,4 +8,4 @@
 - Bild-Upload und Mediathek-Auswahl für Profilbilder und Logos
 - Sitemap, Seitensuche und SEO-Meta für Verzeichnisse und Detailseiten
 - DSGVO-Auskunft und -Löschung über die E-Mail-Adresse
-- Seed-Refresh aus plugin-eigenen CSV-Daten
+- Seed-Refresh aus plugin-eigenen CSV-Daten (nur neue Einträge, gelöschte kommen nicht zurück)

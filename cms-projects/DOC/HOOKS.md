@@ -7,12 +7,12 @@
 | `cms_init` | Action | Schema-Prüfung (nur bei neuer Version), Aufbewahrungsregel und Systemhinweis registrieren |
 | `cms_admin_menu` | Action | Menü `365CMS \| Projekte` (Übersicht, Projekte, Audit-Log, Einstellungen) |
 | `register_routes` | Action | `/projects`, `/projects/:slug` (+ `/en/…`) |
-| `head` | Action | öffentliches CSS auf `/projects*` |
+| `head` | Action | öffentliches CSS auf `/projects*` und `/en/projects*` |
 | `member_dashboard_init` | Action | Member-Bereich `projects` über `PluginDashboardRegistry` (Capability `member`) |
 | `member_plugin_section_head` | Action | CSS im Member-Bereich „Projekte“ |
-| `content_render`, `cms_content` | Filter | Shortcodes `[cms_projects]`, `[cms_projects_widget]` |
+| `content_render` | Filter | Shortcodes `[cms_projects]`, `[cms_projects_widget]` |
 | `cms_sitemap_entries` | Filter | Archiv und öffentliche Projekte für `plugins.xml`; Speichern/Löschen eines Projekts verwirft das gespeicherte Sitemap-Bundle (`SEOService::invalidateSavedSitemaps()`) |
-| `search_results` | Filter | öffentliche Projekte in `/search` (`_type = projects`, `_type_label = Projekte`) |
+| `search_results` | Filter | öffentliche Projekte in `/search` (`_type = projects`, `_type_label = Projekte` bzw. `Projects`; auf der englischen Suche mit `/en/`-Adresse) |
 
 Registrierungen an Core-Diensten:
 

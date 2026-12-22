@@ -1,12 +1,12 @@
 # 365CMS | Experts & Companies
 
-Version: 2.1.2 (getestet mit 365CMS 4.2.24)
+Version: 2.2.0 (getestet mit 365CMS 4.3.1)
 
 Kombi-Plugin für Experts und Companies mit gemeinsamer Public-Übersicht, eigenen Verzeichnissen und Detailseiten.
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer (getestet mit 4.2.24)
+- 365CMS 4.0.0 oder neuer (getestet mit 4.3.1)
 - PHP 8.4.1 oder neuer
 - Optional: Plugin „Events & Speaker“ (Verknüpfung von Experts/Companies mit Speakern)
 
@@ -29,7 +29,7 @@ Kombi-Plugin für Experts und Companies mit gemeinsamer Public-Übersicht, eigen
 ## Technische Struktur
 
 - `cms-365netexpertsandcompanie.php` – Bootstrap, Frontend-Styles, Design-Variablen, Lifecycle-Funktionen
-- `includes/class-database.php` – Schema (Version in `365net_excomp_settings`), Seed, CRUD, Batch-Abfragen
+- `includes/class-database.php` – Schema (Version in der Core-Option `cms_365netexpertsandcompanie_db_version`), Seed, CRUD, Batch-Abfragen
 - `includes/class-admin.php` – Admin-Menü, Seiten-Controller; Views in `admin/views/`
 - `includes/class-post-type.php` – öffentliche Routen, Bild-Upload, Weiterleitungen alter Admin-Adressen
 - `includes/class-transfer.php` – CSV-Import/-Export
@@ -40,4 +40,7 @@ Kombi-Plugin für Experts und Companies mit gemeinsamer Public-Übersicht, eigen
 ## Hinweise
 
 - Eigene Tabellen: `365net_excomp_experts`, `365net_excomp_companies`, `365net_excomp_settings` (werden auch vom Plugin „Events & Speaker“ gelesen).
-- Seed-Daten: `defaults/experts.csv`, `defaults/companies.csv`.
+- Seed-Daten: `defaults/experts.csv`, `defaults/companies.csv`. Sie werden bei der ersten Installation einmal angelegt; „Seed neu einspielen“ ergänzt nur Einträge, die es hier noch nie gab. Gelöschte Seeds kommen nicht zurück.
+- CSV-Import: Bei vorhandenen Einträgen ändern sich nur Zellen mit neuem Inhalt; fehlende Spalten und leere Zellen bleiben unverändert. Ohne gültigen Status angelegte Einträge sind ausgeblendet.
+- Bild-Upload: JPG, PNG, GIF, WebP, AVIF (kein SVG).
+- DSGVO-Löschung entfernt auch das ins Plugin hochgeladene Profilbild, sofern es nirgends sonst verwendet wird.

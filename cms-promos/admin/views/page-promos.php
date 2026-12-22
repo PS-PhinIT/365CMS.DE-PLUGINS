@@ -150,11 +150,11 @@ $listUrl = CMS_Promos_Admin_Pages::page_url('promos-items');
 <?php else: ?>
 <div class="admin-page-header">
     <div>
-        <h2><?php echo $promo ? 'Promo bearbeiten' : 'Neue Promo'; ?></h2>
+        <h2><?php echo !empty($promo['id']) ? 'Promo bearbeiten' : 'Neue Promo'; ?></h2>
         <p>Titel, CTA-Ziel, Platzierung, Laufzeit und Tracking in einem Schritt festlegen.</p>
     </div>
     <div class="header-actions">
-        <?php if ($promo): ?>
+        <?php if (!empty($promo['id'])): ?>
             <form method="post" data-cms-confirm="Impressions und Klicks dieser Promo auf 0 setzen?">
                 <input type="hidden" name="csrf_token" value="<?php echo $e($csrfToken); ?>">
                 <input type="hidden" name="action" value="reset_promo_stats">
@@ -183,15 +183,15 @@ $listUrl = CMS_Promos_Admin_Pages::page_url('promos-items');
             <div class="form-group"><label class="form-label" for="pr-teaser-en">Teaser (EN)</label><textarea id="pr-teaser-en" name="teaser_en" class="form-control" rows="3" maxlength="255"><?php echo $e($promo['teaser_en'] ?? ''); ?></textarea></div>
         </div>
         <div class="pr-form-grid">
-            <div class="form-group"><label class="form-label" for="pr-content">Zusatztext</label><textarea id="pr-content" name="content_html" class="form-control" rows="5"><?php echo $e($promo['content_html'] ?? ''); ?></textarea><div class="form-hint">Erlaubt: p, a, strong, em, ul, ol, li, br, h2–h4, span.</div></div>
+            <div class="form-group"><label class="form-label" for="pr-content">Zusatztext</label><textarea id="pr-content" name="content_html" class="form-control" rows="5"><?php echo $e($promo['content_html'] ?? ''); ?></textarea><div class="form-hint">Erlaubt: p, a, strong, em, ul, ol, li, br, h2–h4, span. Linkziele: interner Pfad (/kontakt), http(s)://, mailto:, tel:.</div></div>
             <div class="form-group"><label class="form-label" for="pr-content-en">Zusatztext (EN)</label><textarea id="pr-content-en" name="content_html_en" class="form-control" rows="5"><?php echo $e($promo['content_html_en'] ?? ''); ?></textarea></div>
         </div>
-        <div class="form-group"><label class="form-label" for="pr-image">Bild-URL</label><input id="pr-image" type="text" inputmode="url" name="image_url" class="form-control" maxlength="2048" value="<?php echo $e($promo['image_url'] ?? ''); ?>" placeholder="/uploads/… oder https://"><div class="form-hint">Am besten ein Bild aus der Mediathek (Pfad /uploads/…): Die Content-Security-Policy lädt öffentlich nur Bilder der eigenen Website.</div></div>
+        <div class="form-group"><label class="form-label" for="pr-image">Bild-URL</label><input id="pr-image" type="text" inputmode="url" name="image_url" class="form-control" maxlength="500" value="<?php echo $e($promo['image_url'] ?? ''); ?>" placeholder="/uploads/… oder https://"><div class="form-hint">Am besten ein Bild aus der Mediathek (Pfad /uploads/…): Die Content-Security-Policy lädt öffentlich nur Bilder der eigenen Website.</div></div>
     </div>
 
     <div class="admin-card">
         <div class="pr-panel-header"><h3>Ziel &amp; Tracking</h3></div>
-        <div class="form-group"><label class="form-label" for="promo-target-url">Ziel-URL</label><input id="promo-target-url" type="url" name="target_url" class="form-control" value="<?php echo $e($promo['target_url'] ?? ''); ?>" placeholder="https://"><div class="form-hint">Nur öffentliche http(s)-Adressen. Klicks werden über /promo/click/&lt;slug&gt; gezählt.</div></div>
+        <div class="form-group"><label class="form-label" for="promo-target-url">Ziel-URL</label><input id="promo-target-url" type="url" name="target_url" class="form-control" maxlength="500" value="<?php echo $e($promo['target_url'] ?? ''); ?>" placeholder="https://"><div class="form-hint">Nur öffentliche http(s)-Adressen. Klicks werden über /promo/click/&lt;slug&gt; gezählt.</div></div>
         <div class="pr-form-grid">
             <div class="form-group"><label class="form-label" for="pr-button">Button-Label</label><input id="pr-button" type="text" name="button_label" class="form-control" maxlength="80" value="<?php echo $e($promo['button_label'] ?? ($settings['default_button_label'] ?? 'Mehr erfahren')); ?>"></div>
             <div class="form-group"><label class="form-label" for="pr-button-en">Button-Label (EN)</label><input id="pr-button-en" type="text" name="button_label_en" class="form-control" maxlength="80" value="<?php echo $e($promo['button_label_en'] ?? ($settings['default_button_label_en'] ?? '')); ?>"></div>

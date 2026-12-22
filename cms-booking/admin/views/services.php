@@ -25,7 +25,7 @@ if (!defined('ABSPATH')) {
 $e = static fn (mixed $v): string => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 $listUrl = CMS_Booking_Admin_Pages::url('services');
 $locations = ['online' => 'Online', 'onsite' => 'Vor Ort', 'hybrid' => 'Hybrid'];
-$bookingTypes = ['confirmation' => 'Mit Bestätigung', 'instant' => 'Sofort bestätigt', 'request' => 'Anfrage (ohne festen Slot)'];
+$bookingTypes = ['confirmation' => 'Mit Bestätigung', 'instant' => 'Sofort bestätigt', 'request' => 'Anfrage (immer mit manueller Freigabe)'];
 ?>
 <?php if (!$showForm): ?>
 <div class="admin-page-header">
@@ -63,7 +63,7 @@ $bookingTypes = ['confirmation' => 'Mit Bestätigung', 'instant' => 'Sofort best
                         <td><a class="bk-link" href="<?php echo $e(CMS_Booking_Admin_Pages::url('services', ['edit' => $id])); ?>"><?php echo $e($item['title']); ?></a><div class="bk-muted"><?php echo $e($locations[$item['location_type']] ?? $item['location_type']); ?> · <?php echo $e($bookingTypes[$item['booking_type']] ?? $item['booking_type']); ?></div></td>
                         <td><?php echo $e($item['provider_name'] ?? '–'); ?></td>
                         <td class="bk-nowrap"><?php echo $e(CMS_Booking_Services::format_duration((int) $item['duration_min'])); ?> / <?php echo (int) $item['buffer_min']; ?> Min.</td>
-                        <td class="bk-num"><?php echo $e(CMS_Booking_Services::format_price((int) $item['price_cents'], (string) ($settings['default_currency'] ?? 'EUR'))); ?></td>
+                        <td class="bk-num"><?php echo $e(CMS_Booking_Services::format_price((int) $item['price_cents'], (string) ($item['provider_currency'] ?? $settings['default_currency'] ?? 'EUR'))); ?></td>
                         <td><span class="bk-badge bk-badge--<?php echo $item['status'] === 'active' ? 'success' : 'muted'; ?>"><?php echo $item['status'] === 'active' ? 'Aktiv' : 'Inaktiv'; ?></span></td>
                         <td>
                             <div class="bk-actions">
@@ -133,7 +133,7 @@ $dailyLimit = is_array($serviceSettings) ? (int) ($serviceSettings['daily_bookin
         <div class="bk-form-grid">
             <div class="form-group"><label class="form-label" for="bs-duration">Dauer (Min.)</label><input id="bs-duration" class="form-control" type="number" name="duration_min" min="5" max="1440" step="5" value="<?php echo (int) $s['duration_min']; ?>"></div>
             <div class="form-group"><label class="form-label" for="bs-buffer">Puffer danach (Min.)</label><input id="bs-buffer" class="form-control" type="number" name="buffer_min" min="0" max="240" step="5" value="<?php echo (int) $s['buffer_min']; ?>"></div>
-            <div class="form-group"><label class="form-label" for="bs-max">Parallele Buchungen</label><input id="bs-max" class="form-control" type="number" name="max_bookings" min="1" max="500" value="<?php echo (int) $s['max_bookings']; ?>"></div>
+            <div class="form-group"><label class="form-label" for="bs-max">Parallele Buchungen</label><input id="bs-max" class="form-control" type="number" name="max_bookings" min="1" max="500" value="<?php echo (int) $s['max_bookings']; ?>"><div class="form-hint">Plätze je Zeitfenster, z. B. für Gruppentermine</div></div>
             <div class="form-group"><label class="form-label" for="bs-daily">Tageslimit</label><input id="bs-daily" class="form-control" type="number" name="daily_booking_limit" min="0" max="1000" value="<?php echo $dailyLimit; ?>"><div class="form-hint">0 = unbegrenzt</div></div>
             <div class="form-group"><label class="form-label" for="bs-price">Preis</label><input id="bs-price" class="form-control" type="number" name="price" min="0" step="0.01" value="<?php echo $e(number_format(((int) $s['price_cents']) / 100, 2, '.', '')); ?>"></div>
             <div class="form-group">

@@ -38,7 +38,7 @@ $heroTrustImageAlt = trim((string) ($hero['trust_image_alt'] ?? '')) ?: 'Portrai
 $bookingUrl = trim((string) ($page['booking_url'] ?? ''));
 
 // Nur ECHTE, belegbare Angaben eintragen. Keine erfundenen Kundenzitate (UWG).
-// Projektzahlen wie [X] und [Y] erst durch belegbare echte Werte ersetzen, wenn sie freigegeben sind.
+// Keine Platzhalter wie [X]: Diese Karten erscheinen öffentlich, solange der Bereich keine eigenen Karten hat.
 $proof = [
     [
         'type' => 'credential',
@@ -60,20 +60,6 @@ $proof = [
         'title' => 'Mehrfach zertifiziert',
         'text' => 'LPIC 1 & 2 sowie Microsoft-Zertifizierungen ergänzen die praktische Erfahrung aus Microsoft-Infrastruktur, Security und Automatisierung.',
         'meta' => 'Breite Basis für hybride Umgebungen und Microsoft-Cloud-Betrieb.',
-    ],
-    [
-        'type' => 'outcome',
-        'label' => 'Projektbeleg',
-        'title' => 'Exchange-Migration zu Exchange Online',
-        'text' => 'Echte Projektzahl eintragen: [X] Postfächer. Nur verwenden, wenn die Zahl belegbar und zur Veröffentlichung freigegeben ist.',
-        'meta' => 'Editierbares Feld: [X] Postfächer.',
-    ],
-    [
-        'type' => 'outcome',
-        'label' => 'Projektbeleg',
-        'title' => 'Copilot-Readiness für Mittelstand',
-        'text' => 'Echte Projektgröße eintragen: [Y] MA. Geeignet für freigegebene, anonymisierte Projektergebnisse ohne Kundenzitat.',
-        'meta' => 'Editierbares Feld: [Y] MA.',
     ],
     [
         'type' => 'network',
@@ -120,9 +106,19 @@ $buttonClass = static function (string $style): string {
     return 'cms-beratung__btn cms-beratung__btn--' . preg_replace('/[^a-z0-9_-]/i', '', $style ?: 'primary');
 };
 
-$renderLinkButton = static function (string $label, string $url, string $style = 'primary') use ($renderer, $buttonClass, &$primaryCtaUsed): void {
+// Der Kontaktbereich hat eine frei wählbare Anker-ID; gespeicherte Ziele lauten immer #kontakt.
+$contactVisible = ($contact['enabled'] ?? true) !== false;
+$contactAnchor = '#' . (trim((string) ($contact['anchor_id'] ?? '')) ?: 'kontakt');
+// Der Seiteneditor speichert immer einen Datenschutztext. Unverändert (Standardtext) oder leer gilt der globale Text.
+$defaultPrivacyText = CMS_Beratung_Settings::defaults()['privacy_text'];
+$privacyText = trim((string) ($contact['privacy_text'] ?? ''));
+if ($privacyText === '' || $privacyText === $defaultPrivacyText) {
+    $privacyText = trim((string) ($settings['privacy_text'] ?? '')) ?: $defaultPrivacyText;
+}
+
+$renderLinkButton = static function (string $label, string $url, string $style = 'primary') use ($renderer, $buttonClass, $contactAnchor, &$primaryCtaUsed): void {
     $label = trim($label);
-    $url = trim($url);
+    $url = trim($url) === '#kontakt' ? $contactAnchor : trim($url);
     if ($label === '' || $url === '') {
         return;
     }
@@ -209,7 +205,7 @@ $renderCard = static function (array $card, int $index, string $sectionType = 'c
     }
 
     if ($sectionType === 'technology') {
-        $technologyTitle = trim((string) ($card['name'] ?? $card['title'] ?? ''));
+        $technologyTitle = trim((string) ($card['name'] ?? '')) ?: trim((string) ($card['title'] ?? ''));
         if (!empty($card['logo_url'])) {
             echo '<img class="cms-beratung-card__logo" src="' . $renderer::esc((string) $card['logo_url']) . '" alt="' . $renderer::esc($technologyTitle) . '" loading="lazy">';
         } elseif (!empty($card['icon'])) {
@@ -266,7 +262,7 @@ $renderCard = static function (array $card, int $index, string $sectionType = 'c
     } elseif ($type === 'problem_solution') {
         echo '<div class="cms-beratung-problem-solution"><div><span>Spalte 1</span>' . ($hasText($card['problem_title'] ?? '') ? '<h3>' . $renderer::esc((string) $card['problem_title']) . '</h3>' : '') . ($hasText($card['problem_text'] ?? '') ? '<p>' . $renderer::nl((string) $card['problem_text']) . '</p>' : '') . '</div><div><span>Spalte 2</span>' . ($hasText($card['solution_title'] ?? '') ? '<h3>' . $renderer::esc((string) $card['solution_title']) . '</h3>' : '') . ($hasText($card['solution_text'] ?? '') ? '<p>' . $renderer::nl((string) $card['solution_text']) . '</p>' : '') . '</div></div>';
         if ($hasText($card['extra_text'] ?? '') || $hasText($card['recommendation'] ?? '')) {
-            echo '<div class="cms-beratung-card__risk"><p>' . $renderer::nl((string) ($card['extra_text'] ?? $card['recommendation'] ?? '')) . '</p></div>';
+            echo '<div class="cms-beratung-card__risk"><p>' . $renderer::nl(trim((string) ($card['extra_text'] ?? '')) ?: (string) ($card['recommendation'] ?? '')) . '</p></div>';
         }
         $renderCardButton($card);
     } else {
@@ -416,7 +412,7 @@ $renderCollaboration = static function (array $section, int $columns) use ($rend
     }
 };
 
-$renderComparison = static function (array $section, array $cards, int $columns) use ($renderer, $renderCard, $hasText): void {
+$renderComparison = static function (array $section, array $cards, int $columns) use ($renderer, $renderCard): void {
     if (!empty($section['title_band_enabled']) && !empty($section['title_band_text'])) {
         echo '<div class="cms-beratung-comparison__band" style="--band-bg:' . $renderer::esc((string) ($section['title_band_background_color'] ?? '#1e3a8a')) . ';--band-text:' . $renderer::esc((string) ($section['title_band_text_color'] ?? '#ffffff')) . '">' . $renderer::esc((string) $section['title_band_text']) . '</div>';
     }
@@ -428,15 +424,17 @@ $renderComparison = static function (array $section, array $cards, int $columns)
     echo '</div>';
 };
 
-$renderFaq = static function (array $section, array $cards, string $sectionId) use ($renderer, $hasText): void {
+$renderFaq = static function (array $section, array $cards, string $sectionId) use ($renderer): void {
     echo '<div class="cms-beratung-faq" data-allow-multiple="' . (!empty($section['faq_allow_multiple']) ? '1' : '0') . '" style="--faq-q-bg:' . $renderer::esc((string) ($section['faq_question_background_color'] ?? '#ffffff')) . ';--faq-q-text:' . $renderer::esc((string) ($section['faq_question_text_color'] ?? '#111827')) . ';--faq-a-bg:' . $renderer::esc((string) ($section['faq_answer_background_color'] ?? '#f8fafc')) . '">';
     $openBehavior = (string) ($section['faq_open_behavior'] ?? 'none');
+    $isFirst = true; // erster sichtbarer Eintrag, nicht Index 0: der kann deaktiviert sein
     foreach ($cards as $index => $card) {
         if (!is_array($card) || empty($card['enabled'])) { continue; }
         $question = trim((string) ($card['question'] ?? $card['title'] ?? ''));
         $answer = trim((string) ($card['answer'] ?? $card['text'] ?? ''));
         if ($question === '' && $answer === '') { continue; }
-        $isOpen = ($openBehavior === 'first' && $index === 0) || ($openBehavior === 'custom' && !empty($card['default_open']));
+        $isOpen = ($openBehavior === 'first' && $isFirst) || ($openBehavior === 'custom' && !empty($card['default_open']));
+        $isFirst = false;
         $buttonId = $sectionId . '-faq-button-' . $index;
         $panelId = $sectionId . '-faq-panel-' . $index;
         $icon = (string) ($section['faq_icon_style'] ?? 'plus');
@@ -529,7 +527,7 @@ $renderProofSection = static function (array $proof, array $testimonials, array 
     echo '</div></section>';
 };
 
-$renderBookingSection = static function (string $bookingUrl, array $section = []) use ($renderer): void {
+$renderBookingSection = static function (string $bookingUrl, array $section = []) use ($renderer, $contactAnchor, $contactVisible): void {
     $bookingUrl = trim((string) ($section['booking_url'] ?? $bookingUrl));
     if ($bookingUrl !== '' && preg_match('#^https://#i', $bookingUrl) !== 1) {
         $bookingUrl = '';
@@ -552,17 +550,21 @@ $renderBookingSection = static function (string $bookingUrl, array $section = []
         return;
     }
     echo '<div class="cms-beratung-booking-card">';
-    if ($bookingUrl !== '' && $bookingDisplay === 'embed') {
-        echo '<div class="cms-beratung-booking-card__embed"><iframe src="' . $renderer::esc($bookingUrl) . '" title="Microsoft Bookings Terminbuchung für Beratung" loading="lazy" allow="clipboard-write; fullscreen" sandbox="allow-forms allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation"></iframe></div>';
-    } elseif ($bookingUrl !== '') {
+    // Kein iframe: Die CSP des Core (frame-src) sperrt Buchungsanbieter, Besucher sähen nur eine leere Fläche;
+    // außerdem gingen Daten ohne Einwilligung an den Anbieter. „embed“ zeigt deshalb die Card mit Link.
+    if ($bookingUrl !== '') {
         echo '<div class="cms-beratung-booking-card__fallback is-connected"><span>Microsoft Bookings</span><h3>Direkt einen passenden Termin auswählen.</h3><p>Der Kalender ist verbunden. Öffne Microsoft Bookings und wähle den Slot, der am besten passt.</p><a class="cms-beratung__btn cms-beratung__btn--primary" href="' . $renderer::esc($bookingUrl) . '" target="_blank" rel="noopener noreferrer">' . $renderer::esc($bookingButtonText) . '</a></div>';
     } else {
-        echo '<div class="cms-beratung-booking-card__fallback"><span>Terminbuchung wird vorbereitet</span><h3>Der direkte Kalender ist noch nicht verbunden.</h3><p>Bis der Microsoft Bookings Link hinterlegt ist, kannst du deine Anfrage über das Kontaktformular senden. Ich melde mich mit passenden Terminvorschlägen zurück.</p><a class="cms-beratung__btn cms-beratung__btn--primary" href="#kontakt">Beratung anfragen</a></div>';
+        echo '<div class="cms-beratung-booking-card__fallback"><span>Terminbuchung wird vorbereitet</span><h3>Der direkte Kalender ist noch nicht verbunden.</h3><p>Bis der Microsoft Bookings Link hinterlegt ist, kannst du deine Anfrage über das Kontaktformular senden. Ich melde mich mit passenden Terminvorschlägen zurück.</p>' . ($contactVisible ? '<a class="cms-beratung__btn cms-beratung__btn--primary" href="' . $renderer::esc($contactAnchor) . '">Beratung anfragen</a>' : '') . '</div>';
     }
     echo '</div></div></section>';
 };
 ?>
-<main class="cms-beratung cms-beratung--<?php echo $renderer::esc((string) ($page['template'] ?? 'standard')); ?> <?php echo $standaloneHeaderEnabled ? 'cms-beratung--standalone-header' : ''; ?> <?php echo $renderer::esc($customClass); ?>" data-use-global-design="<?php echo $renderer::esc($design['use_global_design'] ?? '1'); ?>" style="--beratung-primary: <?php echo $renderer::esc($design['primary_color']); ?>; --beratung-secondary: <?php echo $renderer::esc($design['secondary_color']); ?>; --beratung-accent: <?php echo $renderer::esc($design['accent_color']); ?>; --beratung-bg: <?php echo $renderer::esc($design['background_color']); ?>; --beratung-text: <?php echo $renderer::esc($design['text_color']); ?>; --beratung-heading: <?php echo $renderer::esc($design['heading_color']); ?>; --beratung-button: <?php echo $renderer::esc($design['button_color']); ?>; --beratung-button-text: <?php echo $renderer::esc($design['button_text_color']); ?>; --beratung-card-bg: <?php echo $renderer::esc($design['card_background_color']); ?>; --beratung-card-border: <?php echo $renderer::esc($design['card_border_color']); ?>; --beratung-radius: <?php echo $renderer::esc($design['border_radius']); ?>; --beratung-spacing: <?php echo $renderer::esc($design['spacing']); ?>; --beratung-width: <?php echo $renderer::esc($design['content_width']); ?>; --beratung-card-shadow: <?php echo $renderer::esc($design['card_shadow']); ?>; --beratung-font-base: <?php echo $renderer::esc($design['font_size_base']); ?>; --beratung-font-hero: <?php echo $renderer::esc($design['font_size_hero']); ?>; --beratung-font-section-title: <?php echo $renderer::esc($design['font_size_section_title']); ?>; --beratung-font-card-title: <?php echo $renderer::esc($design['font_size_card_title']); ?>; --beratung-header-spacing: <?php echo $renderer::esc($design['header_spacing']); ?>; --beratung-footer-spacing: <?php echo $renderer::esc($design['footer_spacing']); ?>; --beratung-card-spacing: <?php echo $renderer::esc($design['card_spacing']); ?>; --beratung-section-content-spacing: <?php echo $renderer::esc($design['section_content_spacing']); ?>;">
+<?php
+// Das Theme liefert die Hauptregion bereits; nur die Standalone-Variante ohne Theme-Rahmen braucht ein eigenes <main>.
+$rootTag = !empty($page['is_standalone_variant']) ? 'main' : 'div';
+?>
+<<?php echo $rootTag; ?> class="cms-beratung cms-beratung--<?php echo $renderer::esc((string) ($page['template'] ?? 'standard')); ?> <?php echo $standaloneHeaderEnabled ? 'cms-beratung--standalone-header' : ''; ?> <?php echo $renderer::esc($customClass); ?>" data-use-global-design="<?php echo $renderer::esc($design['use_global_design'] ?? '1'); ?>" style="--beratung-primary: <?php echo $renderer::esc($design['primary_color']); ?>; --beratung-secondary: <?php echo $renderer::esc($design['secondary_color']); ?>; --beratung-accent: <?php echo $renderer::esc($design['accent_color']); ?>; --beratung-bg: <?php echo $renderer::esc($design['background_color']); ?>; --beratung-text: <?php echo $renderer::esc($design['text_color']); ?>; --beratung-heading: <?php echo $renderer::esc($design['heading_color']); ?>; --beratung-button: <?php echo $renderer::esc($design['button_color']); ?>; --beratung-button-text: <?php echo $renderer::esc($design['button_text_color']); ?>; --beratung-card-bg: <?php echo $renderer::esc($design['card_background_color']); ?>; --beratung-card-border: <?php echo $renderer::esc($design['card_border_color']); ?>; --beratung-radius: <?php echo $renderer::esc($design['border_radius']); ?>; --beratung-spacing: <?php echo $renderer::esc($design['spacing']); ?>; --beratung-width: <?php echo $renderer::esc($design['content_width']); ?>; --beratung-card-shadow: <?php echo $renderer::esc($design['card_shadow']); ?>; --beratung-font-base: <?php echo $renderer::esc($design['font_size_base']); ?>; --beratung-font-hero: <?php echo $renderer::esc($design['font_size_hero']); ?>; --beratung-font-section-title: <?php echo $renderer::esc($design['font_size_section_title']); ?>; --beratung-font-card-title: <?php echo $renderer::esc($design['font_size_card_title']); ?>; --beratung-header-spacing: <?php echo $renderer::esc($design['header_spacing']); ?>; --beratung-footer-spacing: <?php echo $renderer::esc($design['footer_spacing']); ?>; --beratung-card-spacing: <?php echo $renderer::esc($design['card_spacing']); ?>; --beratung-section-content-spacing: <?php echo $renderer::esc($design['section_content_spacing']); ?>;">
     <?php if ($standaloneHeaderEnabled && empty($page['standalone_header_rendered_above_content'])): ?><?php $renderer::render_standalone_header($page); ?><?php endif; ?>
     <?php if (!empty($page['show_breadcrumb'])): ?>
         <nav class="cms-beratung__breadcrumb" aria-label="Breadcrumb"><a href="/">Startseite</a><span aria-hidden="true">/</span><span><?php echo $renderer::esc((string) ($page['public_title'] ?? 'Beratung')); ?></span></nav>
@@ -600,7 +602,7 @@ $renderBookingSection = static function (string $bookingUrl, array $section = []
         <nav class="cms-beratung__anchor-nav cms-beratung__anchor-nav--<?php echo $renderer::esc($anchorNavLayout); ?>" aria-label="Anker Navigation" id="beratung-inhalte">
             <span class="cms-beratung__anchor-nav-title">Inhalte</span>
             <?php foreach ($visibleAnchors as $navIndex => $section): ?><a href="#<?php echo $renderer::esc((string) ($section['anchor_id'] ?? $section['id'] ?? 'bereich')); ?>"><span class="cms-beratung__anchor-nav-index"><?php echo $renderer::esc(str_pad((string) ($navIndex + 1), 2, '0', STR_PAD_LEFT)); ?></span><span class="cms-beratung__anchor-nav-text"><?php echo $renderer::esc((string) $section['title']); ?></span></a><?php endforeach; ?>
-            <a href="#kontakt"><span class="cms-beratung__anchor-nav-index"><?php echo $renderer::esc(str_pad((string) (count($visibleAnchors) + 1), 2, '0', STR_PAD_LEFT)); ?></span><span class="cms-beratung__anchor-nav-text">Kontakt</span></a>
+            <?php if ($contactVisible): ?><a href="<?php echo $renderer::esc($contactAnchor); ?>"><span class="cms-beratung__anchor-nav-index"><?php echo $renderer::esc(str_pad((string) (count($visibleAnchors) + 1), 2, '0', STR_PAD_LEFT)); ?></span><span class="cms-beratung__anchor-nav-text">Kontakt</span></a><?php endif; ?>
         </nav>
     <?php endif; ?>
 
@@ -610,7 +612,7 @@ $renderBookingSection = static function (string $bookingUrl, array $section = []
             <button class="cms-beratung__toc-toggle" type="button" aria-expanded="true" aria-label="Inhaltsverzeichnis schließen"><span aria-hidden="true">☰</span><strong>Inhalte</strong></button>
             <nav class="cms-beratung__toc" aria-label="Abschnitte der Landingpage">
                 <?php foreach ($visibleAnchors as $navIndex => $section): ?><a class="cms-beratung__toc-link" href="#<?php echo $renderer::esc((string) ($section['anchor_id'] ?? $section['id'] ?? 'bereich')); ?>" data-toc-target="<?php echo $renderer::esc((string) ($section['anchor_id'] ?? $section['id'] ?? 'bereich')); ?>"><span><?php echo $renderer::esc(str_pad((string) ($navIndex + 1), 2, '0', STR_PAD_LEFT)); ?></span><?php echo $renderer::esc((string) $section['title']); ?></a><?php endforeach; ?>
-                <a class="cms-beratung__toc-link" href="#kontakt" data-toc-target="kontakt"><span><?php echo $renderer::esc(str_pad((string) (count($visibleAnchors) + 1), 2, '0', STR_PAD_LEFT)); ?></span>Kontakt</a>
+                <?php if ($contactVisible): ?><a class="cms-beratung__toc-link" href="<?php echo $renderer::esc($contactAnchor); ?>" data-toc-target="<?php echo $renderer::esc(ltrim($contactAnchor, '#')); ?>"><span><?php echo $renderer::esc(str_pad((string) (count($visibleAnchors) + 1), 2, '0', STR_PAD_LEFT)); ?></span>Kontakt</a><?php endif; ?>
             </nav>
         </aside>
     <?php endif; ?>
@@ -676,7 +678,7 @@ $renderBookingSection = static function (string $bookingUrl, array $section = []
         <?php endif; ?>
     <?php endif; ?>
 
-    <?php if (($contact['enabled'] ?? true) !== false): ?>
+    <?php if ($contactVisible): ?>
     <?php $contactId = (string) ($contact['anchor_id'] ?? 'kontakt'); $contactMode = (string) ($contact['mode'] ?? 'form'); $contactLayout = in_array((string) ($contact['layout'] ?? 'split-form'), ['split-form', 'form-left', 'centered-card', 'compact-band', 'image-left-flush'], true) ? (string) ($contact['layout'] ?? 'split-form') : 'split-form'; $contactHasImage = !empty($contact['image_url']); ?>
     <section class="cms-beratung__contact cms-beratung__contact--layout-<?php echo $renderer::esc($contactLayout); ?> <?php echo $contactHasImage ? 'cms-beratung__contact--has-image' : ''; ?>" id="<?php echo $renderer::esc($contactId); ?>" aria-labelledby="beratung-contact-title" style="--contact-bg:<?php echo $renderer::esc((string) ($contact['background_color'] ?? '#ffffff')); ?>;--contact-text:<?php echo $renderer::esc((string) ($contact['text_color'] ?? '#111827')); ?>;--contact-image-width:<?php echo max(25, min(60, (int) ($contact['image_width'] ?? 38))); ?>%;">
         <?php if ($contactLayout === 'image-left-flush' && $contactHasImage): ?><div class="cms-beratung__contact-image-panel"><img src="<?php echo $renderer::esc((string) $contact['image_url']); ?>" alt="<?php echo $renderer::esc((string) ($contact['title'] ?? '')); ?>" loading="lazy"></div><?php endif; ?>
@@ -687,13 +689,13 @@ $renderBookingSection = static function (string $bookingUrl, array $section = []
         <form method="post" class="cms-beratung-form" novalidate>
             <input type="hidden" name="csrf_token" value="<?php echo $renderer::esc($formGuardToken); ?>"><input type="hidden" name="beratung_csrf_token" value="<?php echo $renderer::esc($csrfToken); ?>"><input type="hidden" name="beratung_form_action" value="submit_request"><label class="cms-beratung-form__hp">Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
             <?php if (($formResult['message'] ?? '') !== ''): ?><div class="cms-beratung-form__notice <?php echo !empty($formResult['success']) ? 'is-success' : 'is-error'; ?>" role="status"><?php echo $renderer::esc((string) $formResult['message']); ?></div><?php endif; ?>
-            <div class="cms-beratung-form__grid"><label for="beratung-name">Name*<input id="beratung-name" name="sender_name" value="<?php echo $renderer::esc((string) ($formValues['sender_name'] ?? '')); ?>" required aria-invalid="<?php echo isset($formErrors['sender_name']) ? 'true' : 'false'; ?>"><?php if (isset($formErrors['sender_name'])): ?><small role="alert"><?php echo $renderer::esc((string) $formErrors['sender_name']); ?></small><?php endif; ?></label><label for="beratung-email">E-Mail*<input id="beratung-email" name="sender_email" type="email" value="<?php echo $renderer::esc((string) ($formValues['sender_email'] ?? '')); ?>" required aria-invalid="<?php echo isset($formErrors['sender_email']) ? 'true' : 'false'; ?>"><?php if (isset($formErrors['sender_email'])): ?><small role="alert"><?php echo $renderer::esc((string) $formErrors['sender_email']); ?></small><?php endif; ?></label><label for="beratung-phone">Telefon<input id="beratung-phone" name="phone" value="<?php echo $renderer::esc((string) ($formValues['phone'] ?? '')); ?>"></label><label for="beratung-company">Unternehmen<input id="beratung-company" name="company" value="<?php echo $renderer::esc((string) ($formValues['company'] ?? '')); ?>"></label></div>
+            <div class="cms-beratung-form__grid"><label for="beratung-name">Name*<input id="beratung-name" name="sender_name" maxlength="255" value="<?php echo $renderer::esc((string) ($formValues['sender_name'] ?? '')); ?>" required aria-invalid="<?php echo isset($formErrors['sender_name']) ? 'true' : 'false'; ?>"><?php if (isset($formErrors['sender_name'])): ?><small role="alert"><?php echo $renderer::esc((string) $formErrors['sender_name']); ?></small><?php endif; ?></label><label for="beratung-email">E-Mail*<input id="beratung-email" name="sender_email" type="email" value="<?php echo $renderer::esc((string) ($formValues['sender_email'] ?? '')); ?>" required aria-invalid="<?php echo isset($formErrors['sender_email']) ? 'true' : 'false'; ?>"><?php if (isset($formErrors['sender_email'])): ?><small role="alert"><?php echo $renderer::esc((string) $formErrors['sender_email']); ?></small><?php endif; ?></label><label for="beratung-phone">Telefon<input id="beratung-phone" name="phone" maxlength="80" value="<?php echo $renderer::esc((string) ($formValues['phone'] ?? '')); ?>"></label><label for="beratung-company">Unternehmen<input id="beratung-company" name="company" maxlength="255" value="<?php echo $renderer::esc((string) ($formValues['company'] ?? '')); ?>"></label></div>
             <label for="beratung-service">Wunschleistung<select id="beratung-service" name="desired_service"><option value="">Bitte wählen</option><?php foreach (CMS_Beratung_Forms::desired_services() as $serviceKey => $serviceLabel): ?><option value="<?php echo $renderer::esc($serviceKey); ?>"<?php echo (($formValues['desired_service'] ?? '') === $serviceKey) ? ' selected' : ''; ?>><?php echo $renderer::esc($serviceLabel); ?></option><?php endforeach; ?></select></label>
-            <label for="beratung-topic">Thema<input id="beratung-topic" name="topic" value="<?php echo $renderer::esc((string) ($formValues['topic'] ?? '')); ?>" placeholder="z. B. Copilot Readiness, Security Workshop, Purview Compliance"></label><label for="beratung-message">Nachricht*<textarea id="beratung-message" name="message" rows="5" required aria-invalid="<?php echo isset($formErrors['message']) ? 'true' : 'false'; ?>"><?php echo $renderer::esc((string) ($formValues['message'] ?? '')); ?></textarea><?php if (isset($formErrors['message'])): ?><small role="alert"><?php echo $renderer::esc((string) $formErrors['message']); ?></small><?php endif; ?></label><label class="cms-beratung-form__check"><input type="checkbox" name="consent" value="1" required aria-invalid="<?php echo isset($formErrors['consent']) ? 'true' : 'false'; ?>"> <span><?php echo $renderer::esc((string) ($contact['privacy_text'] ?? $settings['privacy_text'] ?? 'Ich stimme der Verarbeitung meiner Angaben zu.')); ?></span></label><?php if (isset($formErrors['consent'])): ?><small class="cms-beratung-form__error" role="alert"><?php echo $renderer::esc((string) $formErrors['consent']); ?></small><?php endif; ?>
+            <label for="beratung-topic">Thema<input id="beratung-topic" name="topic" maxlength="255" value="<?php echo $renderer::esc((string) ($formValues['topic'] ?? '')); ?>" placeholder="z. B. Copilot Readiness, Security Workshop, Purview Compliance"></label><label for="beratung-message">Nachricht*<textarea id="beratung-message" name="message" maxlength="10000" rows="5" required aria-invalid="<?php echo isset($formErrors['message']) ? 'true' : 'false'; ?>"><?php echo $renderer::esc((string) ($formValues['message'] ?? '')); ?></textarea><?php if (isset($formErrors['message'])): ?><small role="alert"><?php echo $renderer::esc((string) $formErrors['message']); ?></small><?php endif; ?></label><label class="cms-beratung-form__check"><input type="checkbox" name="consent" value="1" required aria-invalid="<?php echo isset($formErrors['consent']) ? 'true' : 'false'; ?>"> <span><?php echo $renderer::esc($privacyText); ?></span></label><?php if (isset($formErrors['consent'])): ?><small class="cms-beratung-form__error" role="alert"><?php echo $renderer::esc((string) $formErrors['consent']); ?></small><?php endif; ?>
             <?php if (($settings['sender_copy_enabled'] ?? '0') === '1'): ?><label class="cms-beratung-form__check"><input type="checkbox" name="copy_to_sender" value="1"> <span>Kopie an mich senden</span></label><?php endif; ?>
             <button class="cms-beratung__btn cms-beratung__btn--form-submit" type="submit">Anfrage senden</button>
         </form>
         <?php endif; ?>
     </section>
     <?php endif; ?>
-</main>
+</<?php echo $rootTag; ?>>

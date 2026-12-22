@@ -1,11 +1,11 @@
 # 365CMS | Events & Speaker
 
-Version: 4.1.2 (getestet mit 365CMS 4.2.24)
+Version: 4.2.0 (getestet mit 365CMS 4.3.1)
 Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer (getestet mit 4.2.24)
+- 365CMS 4.0.0 oder neuer (getestet mit 4.3.1)
 - PHP 8.4.1 oder neuer
 - Optional: „365NET Experts & Companies“ (Verknüpfung von Events/Speakern mit Firmen und Experten)
 - Optional: Google Programmable Search (API-Key + Suchmaschinen-ID) für den Speaker-Backfill
@@ -13,8 +13,8 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 ## Features
 
 - Feste Seed-Daten aus der gelieferten CSV-Struktur direkt im Plugin (`defaults/seed-data.php`).
-- Beim Aktivieren des Plugins wird ein Full-Refresh ausgeführt: Tabellen/Spalten werden idempotent angelegt und bestehende Seed-Events über `source_nr`, `unique_id` sowie Titel/Datum/Ort-Fingerprint aktualisiert.
-- Seed-Beschreibungen werden für bestehende Events ebenfalls nachgezogen (inkl. `excerpt` und `seo_description`), auch wenn ältere Datensätze zuvor keine `source_nr` hatten.
+- Seeds werden nur bei der Erstinstallation eingetragen. Gelöschte Seed-Events kommen weder beim erneuten Aktivieren noch bei Updates zurück; Aktivieren und Updates legen nur fehlende Tabellen und Spalten an.
+- „Seed-Beschreibungen“ in den Einstellungen aktualisiert auf Wunsch die Texte der mitgelieferten Events (inkl. `excerpt` und `seo_description`); eigene Events bleiben unverändert.
 - MySQL-Tabellen mit `unique_id`, `slug`, `status`, `created_at` und `updated_at`.
 - Prepared Statements über `CMS\Database`/PDO.
 - MariaDB-kompatible Tabellenchecks über den zentralen `Database::tableExists()`-Helper statt `SHOW TABLES LIKE ?`.
@@ -25,7 +25,7 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 - Einstellungen für alle Public-Texte, Farben, Rundungen, Containerbreite sowie Header-/Footer-Abstände.
 - Backfill für bestehende Event-Beschreibungen sowie Speaker-Enrichment auf Basis von Google-Custom-Search-Treffern (je Lauf bis zu 25 Speaker). API-Key und Suchmaschinen-ID über Umgebungsvariablen (`CMS_365NETEVENTS_GOOGLE_API_KEY`, `CMS_365NETEVENTS_GOOGLE_CSE_ID`, Vorrang) oder in den Einstellungen (Key verschlüsselt über den CryptoService).
 - Sitemap-Einträge, Treffer in der Seitensuche (`events`, `speakers`), SEO-Meta je Seite, Systemhinweise im Admin.
-- Eventübersicht zeigt standardmäßig nur den aktuellen Monat; vergangene Events werden erst über den Public-Button `Vergangene Events anzeigen` geladen.
+- Eventübersicht zeigt laufende und kommende Events, am Ende die Events ohne Datum; vergangene Events werden über den Public-Button `Vergangene Events anzeigen` geladen.
 - Public-Content setzt keinen eigenen Seitenhintergrund mehr, damit der Theme-Hintergrund erhalten bleibt.
 - EditorJS-JSON für Event-Beschreibungen (`description_json`) und Speaker-Bios (`bio_json`) mit Core-Renderer-Fallback im Frontend.
 - Umfangreiche Metafelder: Event-Bild, Galerie, Zielgruppe, Format, Durchführungsart, Level, Sprache, Barrierefreiheit, Tickets, Kapazität, Social-/SEO-Bilder sowie Speaker-Foto, Spezialisierungen, Sprachen, Formate, Honorarbereich und Social Links.
@@ -33,11 +33,14 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 - Public-Routen:
   - `/events`
   - `/events/{slug}`
-  - `/event-speakers`
-  - `/event-speakers/{slug}`
-- Public-Layout mit `max-width: 1160px; margin: 0 auto;`.
+  - `/speakers` (Alias `/event-speakers`)
+  - `/speakers/{slug}` (Alias `/event-speakers/{slug}`)
+- Public-Layout in der Containerbreite des Themes; eine eigene Breite ist in den Einstellungen möglich.
 - Fehler werden über den Core-Logger (Kanal `plugins`) protokolliert.
-- Beim Löschen des Plugins (`cms_365neteventsandspeaker_uninstall()`) werden die vier Tabellen entfernt.
+- Beim Löschen des Plugins (`cms_365neteventsandspeaker_uninstall()`) werden die vier Tabellen und die DSGVO-Auskunftsdateien entfernt.
+- DSGVO: Bei Auskunft und Löschung über die Datenschutz-Anfragen des Cores werden Speaker-Profile und Event-Kontakte mit der bestätigten E-Mail-Adresse der Person exportiert bzw. entfernt. Auskunftsdateien stehen in den Einstellungen zum Download und werden nach 30 Tagen gelöscht. Bilddateien bleiben in der Mediathek.
+- Verknüpfung mit Firmen/Experten: automatisch nur bei exakt gleichem Namen (Groß-/Kleinschreibung und Leerzeichen egal) oder gleicher E-Mail-Adresse; „Keine Verknüpfung“ schaltet sie je Datensatz ab.
+- E-Mail und Telefon von Speakern sind nur im Admin sichtbar.
 
 ## Tabellen
 
@@ -60,3 +63,5 @@ Die Tabellen werden idempotent angelegt und bei bestehenden Installationen um ne
 - `cms_365net_speaker_updated`
 - `cms_365net_speaker_deleted`
 - `cms_365net_speaker_viewed`
+
+Genutzte Core-Hooks für den Datenschutz: `dsgvo_export_data`, `dsgvo_delete_data`, `cms_cron_daily`.

@@ -46,7 +46,8 @@
     contact: 'Kontaktbereich',
     divider: 'Trenner / Separator',
     html: 'Freier HTML Bereich',
-    infographic: 'Infografik Bereich'
+    infographic: 'Infografik Bereich',
+    collaboration: 'Zusammenarbeit Band'
   };
 
   const MODULE_PRESETS = {
@@ -516,6 +517,11 @@
     });
   };
 
+  // Hero- und Navigations-Baukasten schreiben in dasselbe Textfeld (hero_json). Jeder übernimmt vor dem
+  // Schreiben den aktuellen Stand des anderen, sonst überschreibt der zuletzt bediente dessen Eingaben.
+  const HERO_NAV_FIELDS = ['anchor_nav_layout', 'toc_right_display', 'toc_right_layout'];
+  const copyFields = (from, to, fields) => fields.forEach((field) => { if (from[field] !== undefined) to[field] = from[field]; });
+
   const renderHeroBuilder = () => {
     const mount = $('#beratung-hero-builder');
     const target = $('#' + (mount?.dataset?.target || ''));
@@ -551,6 +557,7 @@
 
     const sync = () => {
       hero.trust_badges = [hero.trust_badge_1, hero.trust_badge_2, hero.trust_badge_3, hero.trust_badge_4].map((value) => text(value).trim()).filter(Boolean);
+      copyFields(parseJson(target, {}), hero, HERO_NAV_FIELDS);
       syncJson(target, hero);
     };
     mount.className = 'beratung-builder beratung-hero-builder';
@@ -600,7 +607,11 @@
     hero.anchor_nav_layout ??= 'pills';
     hero.toc_right_display ??= 'card';
     hero.toc_right_layout ??= 'card';
-    const sync = () => syncJson(target, hero);
+    const sync = () => {
+      const current = parseJson(target, {});
+      copyFields(hero, current, HERO_NAV_FIELDS);
+      syncJson(target, current);
+    };
     mount.className = 'beratung-builder beratung-anchor-nav-builder';
     setHtml(mount, `
       <div class="beratung-builder__section is-anchor-nav">
@@ -835,14 +846,16 @@
     cards: []
   });
 
-  const normalizeFlatSections = (sections) => {
-    const legacyDefaultSectionIds = new Set(['intro', 'herausforderungen']);
-    const list = (Array.isArray(sections) ? sections : []).filter((section) => section && typeof section === 'object' && section.type !== 'faq' && !legacyDefaultSectionIds.has(text(section.id)));
+  // Fehlende Standardbereiche nur bei neuen Seiten und Vorschlägen ergänzen (seedMissing); sonst kämen gelöschte
+  // Bereiche sofort zurück und importierte Seiten bekämen beim Öffnen zusätzliche öffentliche Bereiche.
+  const normalizeFlatSections = (sections, seedMissing = false) => {
+    const list = (Array.isArray(sections) ? sections : []).filter((section) => section && typeof section === 'object' && section.type !== 'faq');
     const legacyHeroTarget = $('#hero_json');
     const legacyHero = legacyHeroTarget ? parseJson(legacyHeroTarget, {}) : {};
     const ensure = (type, position, defaults = {}) => {
       let section = list.find((item) => item?.type === type);
       if (!section) {
+        if (!seedMissing) return;
         section = Object.assign(baseSection(list.length, type), defaults, { type });
         list.splice(Math.min(position, list.length), 0, section);
       }
@@ -1219,12 +1232,12 @@
     return [services, steps, comparison, trust, cta];
   };
 
-  const renderSectionBuilder = () => {
+  const renderSectionBuilder = (seedMissing = false) => {
     const mount = $('#beratung-builder');
     const target = $('#' + (mount?.dataset?.target || ''));
     if (!mount || !target) return;
 
-    let sections = normalizeFlatSections(parseJson(target, []));
+    let sections = normalizeFlatSections(parseJson(target, []), seedMissing);
 
     const sync = () => syncJson(target, sections);
     const rerender = () => { sync(); renderSectionBuilder(); };
@@ -1238,7 +1251,7 @@
     $('[data-landingpage-proposal]', toolbar).addEventListener('change', (event) => {
       const value = event.target.value;
       if (!value) return;
-      sections = normalizeFlatSections(proposalSections(value));
+      sections = normalizeFlatSections(proposalSections(value), true);
       const heroTarget = $('#hero_json');
       if (heroTarget) syncJson(heroTarget, proposalHero(value));
       rerender();
@@ -1359,7 +1372,7 @@
     if (section.type === 'partner_band') return `<div class="beratung-preview-section"><small>${esc(section.eyebrow || 'Netzwerk')}</small><h3>${esc(section.title || 'Partnerband')}</h3><p>${esc(section.intro || 'Beschreibungstext unter Partnerband Text und Buttons.')}</p><em>Layout: ${esc(section.partner_layout || 'network-card')}</em><div><button>${esc(section.button_1_text || 'Website')}</button>${section.button_2_text ? `<button class="ghost">${esc(section.button_2_text)}</button>` : ''}</div></div>`;
     if (section.type === 'proof') return `<div class="beratung-preview-section"><small>${esc(section.eyebrow || 'Belegbare Grundlagen')}</small><h3>${esc(section.title || 'Was nach Beratung greifbar wird')}</h3><p>${esc(section.intro || '')}</p><div class="beratung-preview-grid cols-${Math.min(4, Math.max(1, Number(section.columns || 3)))}">${cards.slice(0, 8).map((card, index) => cardPreview(card, index, 'proof')).join('')}</div></div>`;
     if (section.type === 'booking') {
-      const bookingDisplayLabel = section.booking_display === 'button' ? 'nur als Button ohne Booking-Bereich' : section.booking_display === 'link' ? 'als Link/Card' : 'als Embed';
+      const bookingDisplayLabel = section.booking_display === 'button' ? 'nur als Button ohne Booking-Bereich' : section.booking_display === 'link' ? 'als Link/Card' : 'als Booking Card';
       return `<div class="beratung-preview-section"><small>${esc(section.eyebrow || 'Termin')}</small><h3>${esc(section.title || 'Direkt einen Termin buchen')}</h3><p>${esc(section.intro || '')}</p><em>${section.booking_url ? `Microsoft Bookings ${bookingDisplayLabel}: ${esc(section.booking_url)}` : 'Noch kein Microsoft Bookings Link hinterlegt.'}</em><div><button>${esc(section.booking_button_text || 'Termin buchen')}</button></div></div>`;
     }
     if (section.type === 'cta') return `<div class="beratung-preview-section is-cta"><small>${esc(section.eyebrow || 'CTA')}</small><h3>${esc(section.title || 'CTA Titel')}</h3><p>${esc(section.intro || 'Beschreibung für den CTA Bereich.')}</p><div><button>${esc(section.button_1_text || 'Button 1')}</button>${section.button_2_text ? `<button class="ghost">${esc(section.button_2_text)}</button>` : ''}</div></div>`;
@@ -1445,7 +1458,7 @@
       <label class="field-divider">Innenabstand rechts <input data-field="divider_padding_right" type="number" min="0" max="180"></label>
       <label class="field-divider">Mobile Verhalten <select data-field="divider_mobile_behavior"><option value="stack">Stapeln</option><option value="compact">Kompakt</option><option value="hide_visual">Visuelles Element ausblenden</option></select></label>
       <label class="field-booking">Microsoft Bookings Link / Embed URL <input data-field="booking_url" placeholder="https://outlook.office.com/book/... oder https://.../bookings/..."></label>
-      <label class="field-booking">Booking Darstellung <select data-field="booking_display"><option value="embed">Eingebettet als Kalender</option><option value="link">Als Booking Card mit Button</option><option value="button">Nur Button ohne Booking-Bereich</option></select></label>
+      <label class="field-booking">Booking Darstellung <select data-field="booking_display"><option value="embed">Als Booking Card (Einbettung durch CSP gesperrt)</option><option value="link">Als Booking Card mit Button</option><option value="button">Nur Button ohne Booking-Bereich</option></select></label>
       <label class="field-booking">Booking Button Text <input data-field="booking_button_text" placeholder="Termin buchen"></label>
       <label class="field-html is-html">Freier HTML Bereich <textarea data-field="html" rows="6"></textarea><small>Nur Admin-Benutzer. Skripte werden serverseitig gefiltert.</small></label>
     </div>
@@ -1558,7 +1571,10 @@
       rerender();
     }));
 
-    box.addEventListener('dragstart', (event) => event.dataTransfer?.setData('text/plain', `card:${cardIndex}`));
+    box.addEventListener('dragstart', (event) => {
+      event.stopPropagation(); // sonst überschreibt der umgebende Bereich die Kennung mit „section:…“
+      event.dataTransfer?.setData('text/plain', `card:${cardIndex}`);
+    });
     box.addEventListener('dragover', (event) => event.preventDefault());
     box.addEventListener('drop', (event) => {
       event.preventDefault();
@@ -1588,8 +1604,8 @@
         if (design && typeof design === 'object') {
           target.value = JSON.stringify(design, null, 2);
             window.dispatchEvent(new CustomEvent('beratung:design-updated'));
-          const customToggle = $('input[name="custom_design_enabled"]');
-          const globalToggle = $('input[name="use_global_settings"]');
+          const customToggle = $('input[type="checkbox"][name="custom_design_enabled"]');
+          const globalToggle = $('input[type="checkbox"][name="use_global_settings"]');
           if (customToggle) customToggle.checked = true;
           if (globalToggle) globalToggle.checked = false;
         }
@@ -1602,7 +1618,7 @@
   renderHeroBuilder();
   renderAnchorNavigationBuilder();
   renderContactBuilder();
-  renderSectionBuilder();
+  renderSectionBuilder($('#beratung-builder')?.dataset?.seed === '1');
   enhanceEditorCollapsibleSections();
   renderDesignEditor();
   renderDesignPresetSelector();

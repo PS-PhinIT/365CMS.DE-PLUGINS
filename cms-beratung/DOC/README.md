@@ -2,7 +2,7 @@
 
 > Weitere Dokumente: [DATABASE.md](DATABASE.md) · [HOOKS.md](HOOKS.md) · [API.md](API.md) · [GLOBAL-DESIGN-MODULE.md](GLOBAL-DESIGN-MODULE.md) · [Changelog](../CHANGELOG.md)
 
-> **Plugin:** `cms-beratung` · **Version:** 3.0.3 · **Stand:** 2026-11-15
+> **Plugin:** `cms-beratung` · **Version:** 3.2.0 · **Stand:** 2026-12-22
 > **Voraussetzungen:** 365CMS 4.0.0 (Plugin-Layout-Vertrag), PHP 8.4.1
 
 ## 1. Admin-Oberfläche
@@ -23,7 +23,7 @@
 |---|---|---|
 | Übersicht | `/admin/plugins/cms-beratung/cms-beratung` | Schnellaktionen, System-Check, neueste Anfragen und Landingpages |
 | Landingpages | `…/cms-beratung-landingpages` | Liste mit Filter (Status, Suche); Bearbeiten, Vorschau, Publicseite, Standalone, Export, Duplizieren, Veröffentlichen/Deaktivieren, Löschen. Badge: Anzahl |
-| ↳ Editor | `…/cms-beratung?view=cms-beratung-new[&id=…]` | Builder mit Vorlagen, Hero, Bereichen, Kontakt, Design, SEO (aktiver Menüpunkt: Landingpages) |
+| ↳ Editor | `…/cms-beratung?view=cms-beratung-new[&id=…]` | Builder mit Vorlagen, Hero, Bereichen, Kontakt, Design, Meta-Angaben (Titel, Beschreibung, Canonical, Noindex/Nofollow; aktiver Menüpunkt: Landingpages) |
 | Formular-Anfragen | `…/cms-beratung-submissions` | Filter (Status, Landingpage, Suche), Detail `?view_id=<id>` mit Status/Notiz, Sammelaktion (Status setzen, löschen), Löschen, CSV-Export, alte Anfragen löschen. Badge: neue Anfragen |
 | M365 FAQs | `…/cms-beratung-faqs` | Zentrale FAQs für alle Landingpages, Anzeige- und Schema-Optionen |
 | Design-Presets | `…/cms-beratung-presets` | System- und eigene Presets; Anlegen/Bearbeiten/Löschen, „Übernehmen“ in die globalen Farben |
@@ -54,7 +54,7 @@ Die Routen sind parametrisiert; der Slug wird mit einer Abfrage aufgelöst. Asse
 | DSGVO | `dsgvo_export_data` schreibt die Anfragen der Person als JSON in die private Ablage (`PrivateStorageService`, `cms-beratung/privacy-exports`; Download und Löschen unter Formular-Anfragen, automatische Entfernung nach 30 Tagen); `dsgvo_delete_data` löscht die Anfragen der Person; `cms_member_export_data` ergänzt die Selbstauskunft. Zuordnung über die vom Core gelieferte E-Mail-Adresse |
 | Spamschutz | Honeypot, Ratenbegrenzung über `Security::checkRateLimit()`/`checkDbRateLimit()`, `AntispamService::evaluate()` (wenn im Core aktiv); IP über `Security::getClientIp()` |
 | E-Mail | `cms_mail()` (Core-MailService) für Empfänger- und Absenderkopie |
-| SEO | Meta, Open Graph, Twitter Card, Canonical, Robots und JSON-LD (FAQ, Service, Breadcrumb) im `head` |
+| SEO | Meta, Open Graph, Twitter Card, Canonical, Robots und JSON-LD (FAQ, Service, Breadcrumb) im `head`. Open-Graph-, Twitter- und Schema-Werte je Seite haben keine Editorfelder: Sie kommen aus dem JSON-Import und bleiben beim Speichern im Editor erhalten |
 | Experten | optional `CMS_365NET_Experts_And_Companie_Database` (Bereich „Zusammenarbeit“), nur wenn die Klasse vorhanden ist |
 
 ## 4. Lebenszyklus

@@ -213,7 +213,8 @@
 		var status = modal.querySelector('[data-media-picker-status]');
 		var apiUrl = picker ? picker.getAttribute('data-api-url') || '/api/media' : '/api/media';
 		var token = picker ? picker.getAttribute('data-csrf-token') || '' : '';
-		var pathPrefix = picker ? String(picker.getAttribute('data-path-prefix') || 'events').trim() : 'events';
+		// Leeres Attribut = ganze Mediathek (Speaker-Bilder liegen in eigenen Ordnern).
+		var pathPrefix = picker && picker.hasAttribute('data-path-prefix') ? String(picker.getAttribute('data-path-prefix')).trim() : 'events';
 		var prefix = search ? String(search.value || '').trim() : '';
 		var url = apiUrl
 			+ '?action=list_images'

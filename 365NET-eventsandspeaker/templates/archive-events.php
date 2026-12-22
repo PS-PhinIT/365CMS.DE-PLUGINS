@@ -79,7 +79,7 @@ $eventCardExcerpt = static function (object $event): string {
         : substr($text, 0, 360);
 };
 ?>
-<main class="cms-events-public cms-events-archive">
+<div class="cms-events-public cms-events-archive">
     <div class="cms-events-container">
         <section class="cms-events-hero cms-events-hero--compact<?= $eventsHeaderButtons !== [] ? ' cms-events-hero--has-actions' : '' ?><?= !$eventsHeaderHasTextContent ? ' cms-events-hero--no-text' : '' ?>">
             <?php if ($eventsHeaderTextEnabled): ?>
@@ -129,7 +129,7 @@ $eventCardExcerpt = static function (object $event): string {
                     <article class="cms-events-card<?= $isTopPartnerEvent ? ' cms-events-card--top-partner' : '' ?>">
                         <h2>
                             <a class="cms-events-card__title-link" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $event->title, ENT_QUOTES, 'UTF-8') ?></a>
-                            <?php if (!empty($event->image_url)): ?><a class="cms-events-card__title-image-link" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= htmlspecialchars('Event öffnen: ' . (string) ($event->title ?? ''), ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-card__title-image"<?= $cardImageStyle ?>><img src="<?= htmlspecialchars((string) $event->image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) ($event->image_alt ?? $event->title ?? ''), ENT_QUOTES, 'UTF-8') ?>" loading="lazy"></span></a><?php endif; ?>
+                            <?php if (!empty($event->image_url)): ?><a class="cms-events-card__title-image-link" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= htmlspecialchars('Event öffnen: ' . (string) ($event->title ?? ''), ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-card__title-image"<?= $cardImageStyle ?>><img src="<?= htmlspecialchars((string) $event->image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) (($event->image_alt ?? '') ?: ($event->title ?? '')), ENT_QUOTES, 'UTF-8') ?>" loading="lazy"></span></a><?php endif; ?>
                         </h2>
                         <div class="cms-events-card__meta">
                             <?php if (!empty($event->organizer)): ?><span><?= htmlspecialchars((string) $event->organizer, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
@@ -138,7 +138,7 @@ $eventCardExcerpt = static function (object $event): string {
                         </div>
                         <?php if ($cardExcerpt !== ''): ?><p class="cms-events-card__excerpt"><?= htmlspecialchars($cardExcerpt, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                         <footer>
-                            <span class="cms-events-card__date-badge"><?= htmlspecialchars((string) ($event->date_label ?? 'Termin offen'), ENT_QUOTES, 'UTF-8') ?></span>
+                            <span class="cms-events-card__date-badge"><?= htmlspecialchars(CMS_365NET_Events_Database::eventDateLabel($event) ?: 'Termin offen', ENT_QUOTES, 'UTF-8') ?></span>
                             <a class="cms-events-card__more" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>">Mehr Infos …</a>
                         </footer>
                     </article>
@@ -161,4 +161,4 @@ $eventCardExcerpt = static function (object $event): string {
             </nav>
         <?php endif; ?>
     </div>
-</main>
+</div><?php /* kein zweites <main>: das Theme liefert die Hauptregion */ ?>

@@ -8,6 +8,7 @@ CMS\Hooks::addAction('booking_register_providers', static function (): void {
         'label'            => 'Mein Typ',
         'source_table'     => 'meine_tabelle',   // ohne Präfix, nur [a-z0-9_]
         'name_column'      => 'name',
+        // 'name_column_2' => 'nachname',        // optional
         'email_column'     => 'email',
         'user_id_column'   => 'user_id',
         'single_route'     => '/mein-bereich/{slug}',
@@ -30,20 +31,20 @@ echo CMS_Booking_Integration::render_booking_button('mein-plugin', $sourceId);
 
 | Methode | Beschreibung |
 |---|---|
-| `create(array)`, `update(int, array)`, `get(int)`, `delete(int)` | CRUD (`create` löst `booking_created` aus) |
+| `create(array, ?callable $afterInsert = null)`, `update(int, array)`, `get(int)`, `delete(int)` | CRUD (`create` löst `booking_created` aus) |
 | `get_all($offset, $limit, $status, $search, $providerId, $from, $to)`, `count($status, $search, $providerId)` | Listen/Filter |
 | `confirm()`, `cancel()`, `complete()`, `no_show()` | Statuswechsel mit `booking_status_*` |
 | `get_upcoming(int)`, `get_stats()`, `count_stale_pending()` | Dashboard |
 | `get_due_reminders(int $hours)`, `mark_reminder_sent(int)` | Erinnerungs-Cron |
 | `count_anonymizable(int $days)`, `anonymize_older_than(int $days)` | Aufbewahrungsregel |
-| `export_rows(...)` | CSV-Export |
+| `export_rows(...)` | alle Zeilen für den CSV-Export (Generator, blockweise) |
 | `get_by_user()`, `get_by_provider_user()` | Member-Bereich |
 | `get_meta()`, `set_meta()`, `get_all_meta()` | Meta-Daten |
 | `static status_labels()`, `static status_badge_class()` | Darstellung |
 
 ## `CMS_Booking_Providers`
 
-`upsert(array)` (Quell-Plugins), `save_manual(array, int $id = 0)` (Admin), `get()`, `get_by_slug()`, `get_by_source()`, `get_by_plugin()`, `get_all()`, `count()`, `count_by_status()`, `set_status()`, `delete()`; Konstante `MANUAL_SOURCE = 'cms-booking'`.
+`upsert(array)` (Quell-Plugins), `save_manual(array, int $id = 0)` (Admin), `get()`, `get_by_slug()`, `get_by_source()`, `get_by_plugin()`, `get_all()`, `count()`, `count_by_status()`, `set_status()`, `delete()`, `static resolve_timezone()`; Konstante `MANUAL_SOURCE = 'cms-booking'`.
 
 ## `CMS_Booking_Services`, `CMS_Booking_Availability`
 

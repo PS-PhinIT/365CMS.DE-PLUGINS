@@ -78,7 +78,7 @@ final class CMS_Projects_Member_Dashboard
         $currentProject = null;
 
         if ($selectedSlug !== '') {
-            $candidate = $this->service->findProjectBySlug($selectedSlug);
+            $candidate = $this->service->findProjectBySlug($selectedSlug, 'member');
             if ($candidate !== null
                 && in_array((string) ($candidate['visibility'] ?? ''), ['member', 'public'], true)
                 && in_array((string) ($candidate['status'] ?? ''), ['active', 'paused'], true)) {

@@ -203,6 +203,18 @@
     line-height: 1.7;
 }
 
+.promos-card__media {
+    margin-bottom: 1rem;
+}
+
+.promos-card__media img {
+    display: block;
+    width: 100%;
+    height: 220px;
+    object-fit: cover;
+    border-radius: calc(var(--pr-radius) - 2px);
+}
+
 .promos-card__actions {
     margin-top: 1rem;
 }

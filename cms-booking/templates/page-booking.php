@@ -12,7 +12,6 @@ declare(strict_types=1);
 if (!defined('ABSPATH')) exit;
 
 $e = fn(?string $v): string => htmlspecialchars((string) ($v ?? ''), ENT_QUOTES, 'UTF-8');
-$siteName = $siteName ?? (defined('SITE_NAME') ? SITE_NAME : '365CMS');
 $old      = $old ?? [];
 // Nur Zeichenketten übernehmen: customer_name[]=x führte sonst zu einem TypeError (HTTP 500).
 $val      = fn(string $key, string $default = ''): string => $e(is_string($old[$key] ?? null) ? $old[$key] : $default);
@@ -42,21 +41,12 @@ $bookingPlaceholderName = is_array($i18n ?? null) ? (string) ($i18n['bookingPlac
 $bookingPlaceholderEmail = is_array($i18n ?? null) ? (string) ($i18n['bookingPlaceholderEmail'] ?? 'max@muster.de') : 'max@muster.de';
 $bookingPlaceholderNotes = is_array($i18n ?? null) ? (string) ($i18n['bookingPlaceholderNotes'] ?? 'Haben Sie besondere Wünsche?') : 'Haben Sie besondere Wünsche?';
 $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? 'Verbindlich buchen') : 'Verbindlich buchen';
-?>
-<!DOCTYPE html>
-<html lang="<?php echo $e($lang); ?>">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo $e($serviceTitle); ?> – <?php echo $e($providerTitle); ?> – <?php echo $e($siteName); ?></title>
-    <?php \CMS\Hooks::doAction('head'); ?>
-</head>
-<body class="booking-page booking-form-page">
-    <?php \CMS\Hooks::doAction('body_start'); ?>
-    <?php \CMS\ThemeManager::instance()->render('header'); ?>
-    <?php \CMS\Hooks::doAction('after_header'); ?>
 
-    <main class="booking-main">
+// Dokumentgerüst, <head>, <main> und alle Theme-Hooks kommen aus Header und Footer des Themes.
+\CMS\ThemeManager::instance()->getHeader();
+?>
+<div class="booking-page booking-form-page" lang="<?php echo $e($lang); ?>">
+    <div class="booking-main">
         <div class="booking-container">
 
             <!-- Breadcrumb -->
@@ -69,18 +59,18 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
                 <!-- Linke Seite: Leistungsinfo -->
                 <div class="booking-info-panel">
                     <div class="booking-info-card">
-                        <h2><?php echo $e($serviceTitle); ?></h2>
+                        <h1><?php echo $e($serviceTitle); ?></h1>
                         <?php if ($serviceDescription !== ''): ?>
-                        <p><?php echo $e($serviceDescription); ?></p>
+                        <div class="booking-info-text"><?php echo \CMS\Services\PurifierService::getInstance()->purify($serviceDescription, 'strict'); ?></div>
                         <?php endif; ?>
                         <ul class="booking-info-list">
-                            <li><?php echo $e($bookingDurationLabel); ?>: <?php echo CMS_Booking_Services::format_duration((int) $service['duration_min']); ?></li>
+                            <li><?php echo $e($bookingDurationLabel); ?>: <?php echo CMS_Booking_Services::format_duration((int) $service['duration_min'], $lang); ?></li>
                             <li>
                                 <?php
                                 $priceCents = (int) $service['price_cents'];
-                                echo $priceCents > 0
-                                    ? $bookingPriceLabel . ': ' . CMS_Booking_Services::format_price($priceCents)
-                                    : $freeLabel;
+                                echo $e($priceCents > 0
+                                    ? $bookingPriceLabel . ': ' . CMS_Booking_Services::format_price($priceCents, (string) ($provider['currency'] ?? 'EUR'))
+                                    : $freeLabel);
                                 ?>
                             </li>
                             <?php
@@ -102,11 +92,11 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
                     <div class="booking-alert booking-alert-success"><?php echo $e($success); ?></div>
                     <?php endif; ?>
                     <?php if (!empty($error)): ?>
-                    <div class="booking-alert booking-alert-error"><?php echo $e($error); ?></div>
+                    <div class="booking-alert booking-alert-error" role="alert"><?php echo $e($error); ?></div>
                     <?php endif; ?>
 
                     <?php if (empty($success)): ?>
-                    <form method="POST" class="booking-form" id="bookingForm" novalidate>
+                    <form method="POST" class="booking-form" id="bookingForm">
                         <input type="hidden" name="csrf_token" value="<?php echo $e($csrfToken); ?>">
                         <!-- Honeypot -->
                         <div class="booking-honeypot" aria-hidden="true">
@@ -115,7 +105,7 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
 
                         <!-- Schritt 1: Datum -->
                         <div class="booking-step" id="step-date">
-                            <h3><?php echo $e($bookingChooseDate); ?></h3>
+                            <h2><?php echo $e($bookingChooseDate); ?></h2>
                             <div class="booking-calendar" id="bookingCalendar"
                                  data-provider-id="<?php echo (int) $provider['id']; ?>"
                                  data-service-id="<?php echo (int) $service['id']; ?>"
@@ -133,46 +123,46 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
                                  ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>'>
                                 <!-- JS-gesteuerter Kalender -->
                             </div>
-                            <input type="hidden" name="booking_date" id="bookingDate" value="<?php echo $val('booking_date'); ?>" required>
+                            <input type="hidden" name="booking_date" id="bookingDate" value="<?php echo $val('booking_date'); ?>">
                         </div>
 
                         <!-- Schritt 2: Uhrzeit -->
                         <div class="booking-step" id="step-time" hidden>
-                            <h3><?php echo $e($bookingChooseTime); ?></h3>
-                            <div class="booking-slots" id="bookingSlots">
+                            <h2><?php echo $e($bookingChooseTime); ?></h2>
+                            <div class="booking-slots" id="bookingSlots" aria-live="polite">
                                 <p class="text-muted"><?php echo $e($i18n['jsChooseDateFirst'] ?? 'Bitte zuerst ein Datum wählen.'); ?></p>
                             </div>
-                            <input type="hidden" name="start_time" id="startTime" value="<?php echo $val('start_time'); ?>" required>
+                            <input type="hidden" name="start_time" id="startTime" value="<?php echo $val('start_time'); ?>">
                         </div>
 
                         <!-- Schritt 3: Kontaktdaten -->
                         <div class="booking-step" id="step-contact" hidden>
-                            <h3><?php echo $e($bookingYourDetails); ?></h3>
+                            <h2><?php echo $e($bookingYourDetails); ?></h2>
 
                             <div class="booking-field">
-                                <label for="customer_name"><?php echo $e($lang === 'en' ? 'Name' : 'Name'); ?> <span class="required">*</span></label>
+                                <label for="customer_name">Name <span class="required">*</span></label>
                                 <input type="text" id="customer_name" name="customer_name" class="booking-input"
-                                       value="<?php echo $val('customer_name'); ?>" required
+                                       value="<?php echo $val('customer_name'); ?>" maxlength="255" required
                                        placeholder="<?php echo $e($bookingPlaceholderName); ?>" autocomplete="name">
                             </div>
 
                             <div class="booking-field">
-                                <label for="customer_email">E-Mail <span class="required">*</span></label>
+                                <label for="customer_email"><?php echo $lang === 'en' ? 'Email' : 'E-Mail'; ?> <span class="required">*</span></label>
                                 <input type="email" id="customer_email" name="customer_email" class="booking-input"
-                                       value="<?php echo $val('customer_email'); ?>" required
+                                       value="<?php echo $val('customer_email'); ?>" maxlength="255" required
                                        placeholder="<?php echo $e($bookingPlaceholderEmail); ?>" autocomplete="email" inputmode="email">
                             </div>
 
                             <div class="booking-field">
                                 <label for="customer_phone"><?php echo $e($bookingPhoneLabel); ?></label>
                                 <input type="tel" id="customer_phone" name="customer_phone" class="booking-input"
-                                       value="<?php echo $val('customer_phone'); ?>"
+                                       value="<?php echo $val('customer_phone'); ?>" maxlength="50"
                                        placeholder="+49 123 456789" autocomplete="tel" inputmode="tel">
                             </div>
 
                             <div class="booking-field">
                                 <label for="notes"><?php echo $e($bookingNotesLabel); ?></label>
-                                <textarea id="notes" name="notes" class="booking-input booking-textarea"
+                                <textarea id="notes" name="notes" class="booking-input booking-textarea" maxlength="2000"
                                           placeholder="<?php echo $e($bookingPlaceholderNotes); ?>"><?php echo $val('notes'); ?></textarea>
                             </div>
                         </div>
@@ -190,10 +180,6 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
             </div>
 
         </div>
-    </main>
-
-    <?php \CMS\Hooks::doAction('before_footer'); ?>
-    <?php \CMS\ThemeManager::instance()->render('footer'); ?>
-    <?php \CMS\Hooks::doAction('body_end'); ?>
-</body>
-</html>
+    </div>
+</div>
+<?php \CMS\ThemeManager::instance()->getFooter(); ?>

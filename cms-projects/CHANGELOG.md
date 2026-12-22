@@ -1,5 +1,23 @@
 # Changelog – CMS Projects
 
+## 4.1.0 - 2026-12-22
+
+Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Datenschutz: Öffentliche Seiten und Mitgliederseiten zählen nur noch Boards, Widgets und Tickets, die dort sichtbar sind.
+- Fix: Spalten mit Tickets lassen sich nicht mehr versehentlich entfernen; Tickets verschwinden dadurch nicht mehr aus dem Board.
+- Fix: Gleichnamige Spalten erhalten eindeutige Schlüssel, Tickets erscheinen nicht mehr doppelt.
+- Fix: Tickets in Abschluss-Spalten (Schlüssel done, erledigt, fertig, abgeschlossen, completed, released) sowie in archivierten oder Entwurfsprojekten gelten nicht mehr als überfällig.
+- Fix: Nach einer Fehlermeldung bleiben die Eingaben in Projekt-, Board-, Widget- und Ticketformular erhalten.
+- Fix: Projekte mit sehr langem Slug sind wieder erreichbar.
+- Fix: Der Link zur öffentlichen Seite erscheint im Mitgliederbereich nur bei öffentlichen, aktiven Projekten; die Übersicht zählt nur aktive Projekte als öffentlich.
+- Verbessert: Ticket-Verschiebungen werden in einer Transaktion gespeichert, Nachbartickets behalten ihr Änderungsdatum.
+- Verbessert: Öffentliche Projektseiten haben eigenen Seitentitel und Beschreibung, die 404-Seite erscheint im Theme-Layout.
+- Verbessert: Englische Projektseiten stehen in Sitemap und englischer Suche; Umlaute korrigiert, Status, Priorität und Widget-Typen übersetzt.
+- Entfernt: Anbindung an den Hook `cms_content`, den der Core nicht auslöst; Shortcodes laufen über `content_render`.
+- Fix: Die öffentliche Projektübersicht folgt der Inhaltsbreite des Themes (bisher randlos über die volle Breite).
+- Fix: Öffentliche Seiten enthalten nur noch eine Hauptregion (`<main>` kommt vom Theme).
+
 ## 4.0.3 - 2026-12-13
 
 Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).

@@ -36,7 +36,7 @@ $currencies = ['EUR' => 'Euro (EUR)', 'CHF' => 'Schweizer Franken (CHF)', 'USD' 
         <div class="bk-panel-header"><h3>E-Mail</h3><span class="bk-muted">Versand über System › E-Mail (SMTP/Graph)</span></div>
         <div class="bk-form-grid">
             <div class="form-group"><label class="form-label" for="bset-admin">Admin-Benachrichtigung an</label><input id="bset-admin" class="form-control" type="email" name="admin_email" value="<?php echo $v('admin_email'); ?>" placeholder="admin@example.com"></div>
-            <div class="form-group"><label class="form-label" for="bset-from-name">Absendername</label><input id="bset-from-name" class="form-control" type="text" name="from_name" maxlength="120" value="<?php echo $v('from_name'); ?>"></div>
+            <div class="form-group"><label class="form-label" for="bset-from-name">Absendername</label><input id="bset-from-name" class="form-control" type="text" name="from_name" maxlength="120" value="<?php echo $v('from_name'); ?>"><div class="form-hint">Steht als Absender unter den Nachrichten; die Absenderadresse kommt aus System › E-Mail.</div></div>
             <div class="form-group"><label class="form-label" for="bset-from">Antwortadresse (Reply-To)</label><input id="bset-from" class="form-control" type="email" name="from_email" value="<?php echo $v('from_email'); ?>" placeholder="termine@example.com"></div>
         </div>
     </div>
@@ -67,10 +67,10 @@ $currencies = ['EUR' => 'Euro (EUR)', 'CHF' => 'Schweizer Franken (CHF)', 'USD' 
             <div class="form-group"><label class="form-label" for="bset-adv-min">Min. Vorlauf (Tage)</label><input id="bset-adv-min" class="form-control" type="number" name="booking_advance_min" min="0" max="365" value="<?php echo $v('booking_advance_min', '1'); ?>"></div>
             <div class="form-group"><label class="form-label" for="bset-adv-max">Buchungshorizont (Tage)</label><input id="bset-adv-max" class="form-control" type="number" name="booking_advance_max" min="1" max="730" value="<?php echo $v('booking_advance_max', '90'); ?>"></div>
             <div class="form-group"><label class="form-label" for="bset-notice">Min. Vorlauf (Std.)</label><input id="bset-notice" class="form-control" type="number" name="booking_min_notice_hours" min="0" max="720" value="<?php echo $v('booking_min_notice_hours', '0'); ?>"><div class="form-hint">0 = aus</div></div>
-            <div class="form-group"><label class="form-label" for="bset-cancel">Stornofrist (Std.)</label><input id="bset-cancel" class="form-control" type="number" name="cancellation_hours" min="0" max="720" value="<?php echo $v('cancellation_hours', '24'); ?>"></div>
+            <div class="form-group"><label class="form-label" for="bset-cancel">Stornofrist (Std.)</label><input id="bset-cancel" class="form-control" type="number" name="cancellation_hours" min="0" max="720" value="<?php echo $v('cancellation_hours', '24'); ?>"><div class="form-hint">Hinweis in Bestätigung und Erinnerung; 0 = ohne Frist.</div></div>
             <div class="form-group"><label class="form-label" for="bset-daily">Tageslimit je Anbieter</label><input id="bset-daily" class="form-control" type="number" name="booking_daily_limit" min="0" max="1000" value="<?php echo $v('booking_daily_limit', '0'); ?>"><div class="form-hint">0 = unbegrenzt</div></div>
         </div>
-        <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_confirm" value="1" <?php echo $on('auto_confirm') ? 'checked' : ''; ?>> <span class="form-check-label">Buchungen automatisch bestätigen (ohne manuelle Freigabe)</span></label>
+        <label class="form-check"><input class="form-check-input" type="checkbox" name="auto_confirm" value="1" <?php echo $on('auto_confirm') ? 'checked' : ''; ?>> <span class="form-check-label">Buchungen automatisch bestätigen (ohne manuelle Freigabe; gilt nicht für die Buchungsart „Anfrage“)</span></label>
     </div>
 
     <div class="admin-card">

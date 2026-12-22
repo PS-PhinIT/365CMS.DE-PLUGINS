@@ -23,7 +23,7 @@ if (!class_exists('CMS_Beratung_Media_Usage')) {
          * @var array<string, array{label:string, table:string, title:list<string>, columns:array<string,string>, edit_url:string}>
          */
         public const TYPES = [
-            'beratung_landingpage' => ['label' => 'Beratungs-Landingpage', 'table' => 'beratung_landingpages', 'title' => ['internal_title', 'public_title', 'slug'], 'columns' => ['hero_json' => 'content', 'sections_json' => 'content', 'design_json' => 'setting', 'seo_json' => 'setting'], 'edit_url' => '/admin/plugins/cms-beratung/cms-beratung?view=cms-beratung-new&id={id}'],
+            'beratung_landingpage' => ['label' => 'Beratungs-Landingpage', 'table' => 'beratung_landingpages', 'title' => ['internal_title', 'public_title', 'slug'], 'columns' => ['hero_json' => 'content', 'contact_json' => 'content', 'sections_json' => 'content', 'design_json' => 'setting', 'seo_json' => 'setting'], 'edit_url' => '/admin/plugins/cms-beratung/cms-beratung?view=cms-beratung-new&id={id}'],
         ];
 
         private static bool $registered = false;

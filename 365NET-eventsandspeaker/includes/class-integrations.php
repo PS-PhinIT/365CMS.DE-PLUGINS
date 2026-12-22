@@ -109,7 +109,7 @@ final class CMS_365NET_Events_Integrations
             $db = CMS_365NET_Events_Database::instance();
             if ($type === '' || $type === 'events') {
                 foreach ($db->searchPublished('events', $words, $limit) as $row) {
-                    $meta = trim((string) ($row->date_label ?? '') . ' · ' . (string) ($row->location ?? ''), ' ·');
+                    $meta = trim(CMS_365NET_Events_Database::eventDateLabel($row) . ' · ' . (string) ($row->location ?? ''), ' ·');
                     $text = (string) (($row->excerpt ?? '') ?: ($row->description ?? ''));
                     $results[] = [
                         'title' => (string) $row->title,

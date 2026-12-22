@@ -12,7 +12,12 @@ if (!defined('ABSPATH')) {
 final class CMS_Promos_Public_Controller
 {
     private const FREQUENCY_COOKIE = 'cms_promos_freq';
+    /** Obergrenze des kodierten Cookies; Browser verwerfen Cookies über 4 KB vollständig. */
+    private const FREQUENCY_COOKIE_MAX_BYTES = 3500;
     private static ?self $instance = null;
+
+    /** @var array<int,true> in dieser Anfrage bereits für das Frequency-Cap gezählte Promos */
+    private array $cappedShown = [];
 
     private function __construct()
     {
@@ -56,7 +61,7 @@ final class CMS_Promos_Public_Controller
         $slug = $this->normalize_slug($slug);
         $repository = CMS_Promos_Repository::instance();
         $settings = $repository->get_settings();
-        $placements = $repository->get_placements();
+        $placements = array_values(array_filter($repository->get_placements(), static fn (array $placement): bool => ($placement['status'] ?? '') === 'active'));
         $currentPlacement = $slug !== '' ? $repository->get_placement_by_slug($slug) : null;
         if ($slug !== '' && ($currentPlacement === null || (string) ($currentPlacement['status'] ?? 'active') !== 'active')) {
             // Unbekannte oder deaktivierte Platzierung: 404 statt indexierbarer leerer Seite.
@@ -64,7 +69,7 @@ final class CMS_Promos_Public_Controller
             return;
         }
         $promos = $this->apply_frequency_cap($repository->get_active_promos($slug !== '' ? $slug : null));
-        $repository->increment_impressions(array_map(static fn (array $promo): int => (int) ($promo['id'] ?? 0), $promos));
+        $this->count_impressions($promos);
 
         $this->set_archive_meta($settings, $currentPlacement, $lang, $slug);
 
@@ -97,8 +102,10 @@ final class CMS_Promos_Public_Controller
         }
 
         $repository = CMS_Promos_Repository::instance();
-        $repository->increment_click((int) $promo['id']);
-        $this->dispatch_click_export_event($promo, $targetUrl, $lang, $repository->get_settings());
+        if ($this->should_count_request()) {
+            $repository->increment_click((int) $promo['id']);
+            $this->dispatch_click_export_event($promo, $targetUrl, $lang, $repository->get_settings());
+        }
         if (headers_sent()) {
             $this->log_error('Cannot redirect promo click because headers were already sent');
             echo '<a href="' . $this->escape_attr($targetUrl) . '">' . $this->escape_html($this->public_label('continue_cta', $lang)) . '</a>';
@@ -113,7 +120,9 @@ final class CMS_Promos_Public_Controller
 
     public function render_body_start_promos(): void
     {
-        $this->render_theme_hook('body_start');
+        if (self::is_public_theme_page()) {
+            $this->render_theme_hook('body_start');
+        }
     }
 
     public function render_after_header_promos(): void
@@ -129,6 +138,57 @@ final class CMS_Promos_Public_Controller
     public function render_before_footer_promos(): void
     {
         $this->render_theme_hook('before_footer');
+    }
+
+    /**
+     * Mitgliederbereich und Feed-Einbettung (iframe) lösen `head` und `body_start` ebenfalls aus, sind aber keine
+     * öffentlichen Theme-Seiten: dort weder Promos noch Impressions.
+     */
+    public static function is_public_theme_page(): bool
+    {
+        $path = trim((string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: ''), '/');
+        if (function_exists('cms_plugin_public_path_without_lang')) {
+            $path = cms_plugin_public_path_without_lang();
+        }
+        if ($path === 'member' || str_starts_with($path, 'member/')) {
+            return false;
+        }
+
+        // Die Feed-Einbettung (/<archiv>/embed) läuft ohne Theme-Kopf; echte Theme-Seiten lösen vorher `before_header` aus.
+        return !str_ends_with($path, '/embed')
+            || !method_exists('CMS\\Hooks', 'didAction')
+            || \CMS\Hooks::didAction('before_header') > 0;
+    }
+
+    /**
+     * @param array<int,array<string,mixed>> $promos
+     */
+    private function count_impressions(array $promos): void
+    {
+        if ($promos !== [] && $this->should_count_request()) {
+            CMS_Promos_Repository::instance()->increment_impressions(array_map(static fn (array $promo): int => (int) ($promo['id'] ?? 0), $promos));
+        }
+    }
+
+    /**
+     * Nur echte Aufrufe zählen: HEAD, Prefetch und Crawler/Monitoring verfälschen sonst die Statistik
+     * (gleiche Regeln wie der Beitragszähler des Core, ThemeRouter::shouldCountPostView()).
+     */
+    private function should_count_request(): bool
+    {
+        if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
+            return false;
+        }
+
+        $purpose = strtolower((string) ($_SERVER['HTTP_SEC_PURPOSE'] ?? $_SERVER['HTTP_PURPOSE'] ?? $_SERVER['HTTP_X_MOZ'] ?? ''));
+        if (str_contains($purpose, 'prefetch')) {
+            return false;
+        }
+
+        $userAgent = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+
+        return $userAgent !== ''
+            && preg_match('/bot|crawl|spider|slurp|scrape|preview|monitor|uptime|headless|lighthouse|curl|wget|python|java\/|go-http|okhttp|httpclient|facebookexternalhit|embedly/i', $userAgent) !== 1;
     }
 
     private function render_theme_hook(string $themeHook): void
@@ -148,23 +208,27 @@ final class CMS_Promos_Public_Controller
                 continue;
             }
 
-            $promos = $this->apply_frequency_cap($repository->get_active_promos_for_placement($placementId, (int) ($placement['max_items'] ?? 0)));
+            // max_items erst nach dem Frequency-Cap anwenden, damit die nächste Promo nachrückt.
+            $promos = $this->apply_frequency_cap($repository->get_active_promos_for_placement($placementId), (int) ($placement['max_items'] ?? 0));
             if ($promos === []) {
                 continue;
             }
 
-            $repository->increment_impressions(array_map(static fn (array $promo): int => (int) ($promo['id'] ?? 0), $promos));
+            $this->count_impressions($promos);
 
             echo '<section class="promos-hook-zone promos-hook-zone--' . $this->escape_attr($themeHook) . '">';
             echo '<div class="promos-hook-zone__inner">';
-            echo '<div class="promos-hook-zone__header">';
-            echo '<span class="promos-kicker">' . $this->escape_html($this->public_label('placement_kicker', $lang)) . '</span>';
-            echo '<h2 class="promos-hook-zone__title">' . $this->escape_html($this->i18n_value($placement, 'name', $lang, $this->public_label('placement_kicker', $lang))) . '</h2>';
-            $placementDescription = $this->i18n_value($placement, 'description', $lang);
-            if ($placementDescription !== '') {
-                echo '<p class="promos-hook-zone__lead">' . $this->escape_html($placementDescription) . '</p>';
+            $placementTexts = $repository->public_placement_texts($placement);
+            if ($placementTexts['name'] !== '' || $placementTexts['description'] !== '') {
+                echo '<div class="promos-hook-zone__header">';
+                if ($placementTexts['name'] !== '') {
+                    echo '<h2 class="promos-hook-zone__title">' . $this->escape_html($placementTexts['name']) . '</h2>';
+                }
+                if ($placementTexts['description'] !== '') {
+                    echo '<p class="promos-hook-zone__lead">' . $this->escape_html($placementTexts['description']) . '</p>';
+                }
+                echo '</div>';
             }
-            echo '</div>';
             echo '<div class="promos-hook-grid">';
 
             foreach ($promos as $promo) {
@@ -175,7 +239,7 @@ final class CMS_Promos_Public_Controller
                     $buttonLabel = $this->i18n_value($promo, 'button_label', $lang, $buttonLabel);
                 }
 
-                $targetBehavior = ((string) ($settings['default_target_behavior'] ?? 'same_tab') === 'new_tab') ? ' target="_blank" rel="noopener noreferrer"' : '';
+                $linkAttributes = $this->promo_link_attributes($settings, !empty($promo['target_url']));
                 $redirectUrl = !empty($promo['target_url'])
                     ? $this->localized_path('promo/click/' . rawurlencode((string) ($promo['slug'] ?? '')), $lang)
                     : $this->localized_path('promos', $lang);
@@ -187,7 +251,7 @@ final class CMS_Promos_Public_Controller
                     echo '</div>';
                 }
                 echo '<div class="promos-hook-card__content">';
-                echo '<span class="promos-card__eyebrow">' . $this->escape_html($this->i18n_value($promo, 'placement_name', $lang, $this->public_label('promo_generic', $lang))) . '</span>';
+                echo '<span class="promos-card__eyebrow">' . $this->escape_html($placementTexts['name'] !== '' ? $placementTexts['name'] : $this->public_label('promo_generic', $lang)) . '</span>';
                 echo '<h3 class="promos-card__title">' . $this->escape_html($this->i18n_value($promo, 'title', $lang, $this->public_label('promo_generic', $lang))) . '</h3>';
                 $teaser = $this->i18n_value($promo, 'teaser', $lang);
                 if ($teaser !== '') {
@@ -195,9 +259,9 @@ final class CMS_Promos_Public_Controller
                 }
                 $contentHtml = $this->i18n_value($promo, 'content_html', $lang);
                 if ($contentHtml !== '') {
-                    echo '<div class="promos-hook-card__body">' . $this->sanitize_public_html($contentHtml) . '</div>';
+                    echo '<div class="promos-hook-card__body">' . $repository->sanitize_html($contentHtml) . '</div>';
                 }
-                echo '<a class="promos-card__button" href="' . $this->escape_attr($redirectUrl) . '"' . $targetBehavior . '>' . $this->escape_html($buttonLabel) . '</a>';
+                echo '<a class="promos-card__button" href="' . $this->escape_attr($redirectUrl) . '"' . $linkAttributes . '>' . $this->escape_html($buttonLabel) . '</a>';
                 echo '</div>';
                 echo '</article>';
             }
@@ -206,6 +270,19 @@ final class CMS_Promos_Public_Controller
             echo '</div>';
             echo '</section>';
         }
+    }
+
+    /**
+     * Promo-Klicklinks sind Werbelinks: Suchmaschinen sollen der Zähl-Route nicht folgen.
+     *
+     * @param array<string,string> $settings
+     */
+    private function promo_link_attributes(array $settings, bool $tracked): string
+    {
+        $newTab = (string) ($settings['default_target_behavior'] ?? 'same_tab') === 'new_tab';
+        $rel = trim(($tracked ? 'nofollow sponsored' : '') . ($newTab ? ' noopener noreferrer' : ''));
+
+        return ($newTab ? ' target="_blank"' : '') . ($rel !== '' ? ' rel="' . $rel . '"' : '');
     }
 
     /**
@@ -364,114 +441,148 @@ final class CMS_Promos_Public_Controller
     }
 
     /**
+     * Filtert Promos, deren Frequency-Cap für diesen Besucher erreicht ist, und begrenzt auf $limit (0 = alle).
+     *
      * @param array<int,array<string,mixed>> $promos
      * @return array<int,array<string,mixed>>
      */
-    private function apply_frequency_cap(array $promos): array
+    private function apply_frequency_cap(array $promos, int $limit = 0): array
     {
-        if ($promos === []) {
-            return [];
-        }
-
-        $history = $this->read_frequency_history();
+        $history = null;
         $now = time();
+        $countable = $this->should_count_request();
         $changed = false;
+        $cappedVisible = false;
+        $cappedHidden = false;
         $filtered = [];
 
         foreach ($promos as $promo) {
+            if ($limit > 0 && count($filtered) >= $limit) {
+                break;
+            }
+
             $promoId = (int) ($promo['id'] ?? 0);
             if ($promoId <= 0) {
                 continue;
             }
 
             $cap = max(0, (int) ($promo['frequency_cap'] ?? 0));
-            $windowHours = max(1, (int) ($promo['frequency_window_hours'] ?? 24));
             if ($cap <= 0) {
                 $filtered[] = $promo;
                 continue;
             }
 
-            $windowStart = $now - ($windowHours * 3600);
-            $key = (string) $promoId;
-            $timestamps = array_values(array_filter(
-                $history[$key] ?? [],
-                static fn (int $timestamp): bool => $timestamp >= $windowStart
-            ));
-
-            if (count($timestamps) >= $cap) {
-                $history[$key] = $timestamps;
-                $changed = true;
+            // Zweite Fläche derselben Seite (z. B. Archiv und Theme-Hook): anzeigen, aber nicht erneut zählen.
+            if (isset($this->cappedShown[$promoId])) {
+                $filtered[] = $promo;
+                $cappedVisible = true;
                 continue;
             }
 
-            $timestamps[] = $now;
-            $history[$key] = array_slice($timestamps, -20);
+            $history ??= $this->read_frequency_history();
+            $windowSeconds = max(1, (int) ($promo['frequency_window_hours'] ?? 24)) * 3600;
+            [$start, $count] = $history[$promoId] ?? [$now, 0];
+            if ($start > $now || $start <= $now - $windowSeconds) {
+                [$start, $count] = [$now, 0];
+            }
+
+            if ($count >= $cap) {
+                $cappedHidden = true;
+                continue;
+            }
+
             $filtered[] = $promo;
-            $changed = true;
+            $cappedVisible = true;
+            if ($countable) {
+                $this->cappedShown[$promoId] = true;
+                $history[$promoId] = [$start, $count + 1];
+                $changed = true;
+            }
         }
 
         if ($changed) {
-            $this->write_frequency_history($history);
+            $this->write_frequency_history($history ?? []);
+        }
+        if ($cappedVisible || $cappedHidden) {
+            $this->restrict_page_cache($cappedVisible);
         }
 
         return $filtered;
     }
 
     /**
-     * @return array<string,array<int,int>>
+     * Seiten mit Frequency-Cap hängen vom Besucher ab. Ohne ETag/Last-Modified liefert der Core kein 304 mit altem
+     * Promo-Stand; privat (nicht gemeinsam cachebar) wird nur die Antwort, die eine begrenzte Promo wirklich zeigt.
+     */
+    private function restrict_page_cache(bool $cappedVisible): void
+    {
+        if (headers_sent()) {
+            return;
+        }
+
+        header_remove('ETag');
+        header_remove('Last-Modified');
+        if ($cappedVisible && class_exists('CMS\\CacheManager')) {
+            \CMS\CacheManager::instance()->sendResponseHeaders('private');
+        }
+    }
+
+    /**
+     * Cookie-Format: `<id>.<Fensterbeginn base36>.<Anzahl>`, mit `_` verbunden. Bis 4.1.2 lag ein JSON-Objekt mit
+     * einzelnen Zeitstempeln je Promo vor; es wird weiter gelesen und beim nächsten Schreiben ersetzt.
+     *
+     * @return array<int,array{0:int,1:int}> Promo-ID => [Fensterbeginn, Anzahl]
      */
     private function read_frequency_history(): array
     {
-        $raw = (string) ($_COOKIE[self::FREQUENCY_COOKIE] ?? '');
-        if ($raw === '') {
-            return [];
-        }
-
-        $decoded = json_decode($raw, true);
-        if (!is_array($decoded)) {
+        $raw = $_COOKIE[self::FREQUENCY_COOKIE] ?? '';
+        if (!is_string($raw) || $raw === '' || strlen($raw) > 8192) {
             return [];
         }
 
         $history = [];
-        foreach ($decoded as $promoId => $timestamps) {
-            if (!is_array($timestamps)) {
-                continue;
+        if ($raw[0] === '{') {
+            foreach ((array) json_decode($raw, true) as $promoId => $timestamps) {
+                $timestamps = is_array($timestamps) ? array_filter($timestamps, static fn (mixed $value): bool => is_int($value) && $value > 0) : [];
+                if ((int) $promoId > 0 && $timestamps !== []) {
+                    $history[(int) $promoId] = [min($timestamps), count($timestamps)];
+                }
             }
-            $key = preg_replace('/[^0-9]/', '', (string) $promoId) ?? '';
-            if ($key === '') {
-                continue;
+
+            return $history;
+        }
+
+        foreach (explode('_', $raw) as $entry) {
+            if (preg_match('/^([1-9]\d{0,9})\.([0-9a-z]{1,8})\.(\d{1,3})$/', $entry, $matches) === 1) {
+                $history[(int) $matches[1]] = [(int) base_convert($matches[2], 36, 10), (int) $matches[3]];
             }
-            $history[$key] = array_values(array_filter(array_map('intval', $timestamps), static fn (int $timestamp): bool => $timestamp > 0));
         }
 
         return $history;
     }
 
     /**
-     * @param array<string,array<int,int>> $history
+     * @param array<int,array{0:int,1:int}> $history
      */
     private function write_frequency_history(array $history): void
     {
-        $now = time();
-        $cutoff = $now - (14 * 24 * 3600);
-        $normalized = [];
-        foreach ($history as $promoId => $timestamps) {
-            $clean = array_values(array_filter(array_map('intval', $timestamps), static fn (int $timestamp): bool => $timestamp >= $cutoff));
-            if ($clean !== []) {
-                $normalized[$promoId] = array_slice($clean, -20);
-            }
-        }
-        if (count($normalized) > 200) {
-            $normalized = array_slice($normalized, -200, null, true);
-        }
-
         if (headers_sent()) {
             return;
         }
 
-        $payload = json_encode($normalized, JSON_UNESCAPED_SLASHES);
-        if (!is_string($payload)) {
-            return;
+        $now = time();
+        $cutoff = $now - (14 * 24 * 3600);
+        $history = array_filter($history, static fn (array $entry): bool => $entry[0] >= $cutoff);
+        uasort($history, static fn (array $a, array $b): int => $b[0] <=> $a[0]);
+
+        // Neueste zuerst; passt nicht alles in das Cookie, entfallen die ältesten Einträge.
+        $payload = '';
+        foreach ($history as $promoId => [$start, $count]) {
+            $entry = $promoId . '.' . base_convert((string) $start, 10, 36) . '.' . $count;
+            if (strlen($payload) + strlen($entry) + 1 > self::FREQUENCY_COOKIE_MAX_BYTES) {
+                break;
+            }
+            $payload .= ($payload !== '' ? '_' : '') . $entry;
         }
 
         setcookie(self::FREQUENCY_COOKIE, $payload, [
@@ -516,7 +627,37 @@ final class CMS_Promos_Public_Controller
             return;
         }
 
-        $this->send_webhook_json($webhookUrl, $payload);
+        $this->queue_webhook($webhookUrl, $payload);
+    }
+
+    /**
+     * Webhook erst nach der abgeschlossenen Antwort senden, damit ein langsamer Empfänger die Weiterleitung nicht aufhält.
+     *
+     * @param array<string,mixed> $payload
+     */
+    private function queue_webhook(string $url, array $payload): void
+    {
+        register_shutdown_function(function () use ($url, $payload): void {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();
+            }
+            @ignore_user_abort(true);
+
+            if (function_exists('fastcgi_finish_request')) {
+                fastcgi_finish_request();
+            } elseif (function_exists('litespeed_finish_request')) {
+                litespeed_finish_request();
+            } elseif (!headers_sent()) {
+                // mod_php/CGI: Weiterleitung hat keinen Inhalt – mit Content-Length: 0 ist sie für den Browser vollständig.
+                while (ob_get_level() > 0 && @ob_end_clean()) {
+                }
+                header('Content-Length: 0');
+                header('Connection: close');
+                flush();
+            }
+
+            $this->send_webhook_json($url, $payload);
+        });
     }
 
     /**
@@ -594,7 +735,6 @@ final class CMS_Promos_Public_Controller
     private function public_label(string $key, string $lang): string
     {
         $labels = [
-            'placement_kicker' => ['de' => 'Promo-Platzierung', 'en' => 'Promo placement'],
             'default_button' => ['de' => 'Mehr erfahren', 'en' => 'Learn more'],
             'promo_generic' => ['de' => 'Promo', 'en' => 'Promo'],
             'not_found_title' => ['de' => '404 - Promo nicht gefunden', 'en' => '404 - Promo not found'],
@@ -605,27 +745,14 @@ final class CMS_Promos_Public_Controller
         return $labels[$key][$lang] ?? $labels[$key]['de'] ?? '';
     }
 
-    private function sanitize_public_html(string $html): string
-    {
-        $html = trim(strip_tags($html, '<p><a><strong><em><ul><ol><li><br><h2><h3><h4><span>'));
-        $html = preg_replace_callback('/<[a-z][^>]*>/i', static fn (array $tag): string => preg_replace('/(?<=[\s"\'\/])on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $tag[0]) ?? '', $html) ?? ''; // Event-Handler auch ohne Leerzeichen davor
-        $html = preg_replace('/\s+style\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $html) ?? '';
-
-        return preg_replace_callback('/(?:\s+|(?<=["\'])|(?<=\/))href\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', function (array $matches): string {
-            $href = html_entity_decode((string) (($matches[2] ?? '') . ($matches[3] ?? '') . ($matches[4] ?? '')), ENT_QUOTES, 'UTF-8');
-            $safeHref = $this->sanitize_redirect_url($href);
-            return $safeHref !== '' ? ' href="' . $this->escape_attr($safeHref) . '"' : '';
-        }, $html) ?? '';
-    }
-
     private function render_not_found(string $lang): void
     {
         http_response_code(404);
         header('X-Robots-Tag: noindex, nofollow', true);
         $theme = class_exists('CMS\\ThemeManager') ? \CMS\ThemeManager::instance() : null;
         $theme?->getHeader();
-        echo '<main class="promos-shell promos-shell--404"><h1>' . $this->escape_html($this->public_label('not_found_title', $lang)) . '</h1>'
-            . '<p><a href="' . $this->escape_attr($this->localized_path('promos', $lang)) . '">' . $this->escape_html($this->public_label('back_to_archive', $lang)) . '</a></p></main>';
+        echo '<div class="promos-shell promos-shell--404"><h1>' . $this->escape_html($this->public_label('not_found_title', $lang)) . '</h1>'
+            . '<p><a href="' . $this->escape_attr($this->localized_path('promos', $lang)) . '">' . $this->escape_html($this->public_label('back_to_archive', $lang)) . '</a></p></div>';
         $theme?->getFooter();
     }
 

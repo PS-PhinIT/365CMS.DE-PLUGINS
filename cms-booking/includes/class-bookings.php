@@ -71,9 +71,19 @@ final class CMS_Booking_Bookings
     /*  CRUD                                                               */
     /* ================================================================== */
 
-    public function create(array $data): int
+    /**
+     * Buchung anlegen.
+     *
+     * `auto_confirm` => true kündigt den Benachrichtigungen an, dass der Aufrufer direkt bestätigt
+     * (der Kunde bekommt dann nur die Bestätigung statt zweier Mails).
+     *
+     * @param array<string,mixed> $data
+     * @param callable():void|null $afterInsert Läuft nach dem INSERT und vor dem Hook `booking_created`,
+     *                                          z. B. um eine Sperre vor dem Mailversand freizugeben.
+     */
+    public function create(array $data, ?callable $afterInsert = null): int
     {
-        $this->bookedRangesCache = [];
+        $this->forget_booked_ranges();
         $db = \CMS\Database::instance();
         $p  = $db->getPrefix();
 
@@ -119,9 +129,13 @@ final class CMS_Booking_Bookings
             }
         }
 
+        if ($afterInsert !== null) {
+            $afterInsert();
+        }
+
         // Hook auslösen
         if (class_exists('CMS\Hooks')) {
-            \CMS\Hooks::doAction('booking_created', $bookingId, $fields);
+            \CMS\Hooks::doAction('booking_created', $bookingId, $fields + ['auto_confirm' => !empty($data['auto_confirm'])]);
         }
 
         return $bookingId;
@@ -163,7 +177,7 @@ final class CMS_Booking_Bookings
         $p    = $db->getPrefix();
         $stmt = $db->prepare(
             "SELECT {$this->columns()}, bp.display_name AS provider_name, bp.slug AS provider_slug,
-                    bp.email AS provider_email, bp.source_plugin,
+                    bp.email AS provider_email, bp.source_plugin, bp.timezone AS provider_timezone,
                     bs.title AS service_title
              FROM {$p}bookings b
              LEFT JOIN {$p}booking_providers bp ON bp.id = b.provider_id
@@ -221,7 +235,7 @@ final class CMS_Booking_Bookings
             $params[] = $like;
         }
 
-        $sql .= ' ORDER BY b.booking_date DESC, b.start_time DESC LIMIT ? OFFSET ?';
+        $sql .= ' ORDER BY b.booking_date DESC, b.start_time DESC, b.id DESC LIMIT ? OFFSET ?';
         $params[] = $limit;
         $params[] = $offset;
 
@@ -381,7 +395,7 @@ final class CMS_Booking_Bookings
      *
      * @return array  [['start' => 'HH:MM', 'end' => 'HH:MM'], …]
      */
-    /** @var array<string, list<array{start:string,end:string}>> Belegte Zeiträume je "Anbieter|Datum" (vorab geladen). */
+    /** @var array<string, list<array{start:string,end:string,service_id:int,duration_min:int}>> Belegte Zeiträume je "Anbieter|Datum" (vorab geladen). */
     private array $bookedRangesCache = [];
 
     public function get_booked_ranges(int $providerId, string $date): array
@@ -393,7 +407,7 @@ final class CMS_Booking_Bookings
 
         $db   = \CMS\Database::instance();
         $stmt = $db->prepare(
-            "SELECT b.start_time, b.end_time, COALESCE(s.buffer_min, 0) AS buffer_min
+            "SELECT b.start_time, b.end_time, b.service_id, b.duration_min, COALESCE(s.buffer_min, 0) AS buffer_min
              FROM {$db->getPrefix()}bookings b
              LEFT JOIN {$db->getPrefix()}booking_services s ON s.id = b.service_id
              WHERE b.provider_id = ? AND b.booking_date = ? AND b.status IN ('pending', 'confirmed')"
@@ -411,7 +425,7 @@ final class CMS_Booking_Bookings
     {
         $db   = \CMS\Database::instance();
         $stmt = $db->prepare(
-            "SELECT b.booking_date, b.start_time, b.end_time, COALESCE(s.buffer_min, 0) AS buffer_min
+            "SELECT b.booking_date, b.start_time, b.end_time, b.service_id, b.duration_min, COALESCE(s.buffer_min, 0) AS buffer_min
              FROM {$db->getPrefix()}bookings b
              LEFT JOIN {$db->getPrefix()}booking_services s ON s.id = b.service_id
              WHERE b.provider_id = ? AND b.booking_date BETWEEN ? AND ? AND b.status IN ('pending', 'confirmed')"
@@ -432,29 +446,65 @@ final class CMS_Booking_Bookings
     public function forget_booked_ranges(): void
     {
         $this->bookedRangesCache = [];
+        $this->activeCountCache = [];
+    }
+
+    /** @var array<int, array<string, array<int, int>>> Aktive Buchungen je Anbieter → Datum → Leistung (vorab geladen). */
+    private array $activeCountCache = [];
+
+    /** Tageszähler eines Zeitraums mit einer Abfrage laden (statt bis zu drei Abfragen je Kalendertag). */
+    public function prime_active_counts(int $providerId, string $from, string $to): void
+    {
+        $db   = \CMS\Database::instance();
+        $stmt = $db->prepare(
+            "SELECT booking_date, COALESCE(service_id, 0) AS service_id, COUNT(*) AS total
+             FROM {$db->getPrefix()}bookings
+             WHERE provider_id = ? AND booking_date BETWEEN ? AND ? AND status IN ('pending', 'confirmed')
+             GROUP BY booking_date, service_id"
+        );
+        $stmt->execute([$providerId, $from, $to]);
+
+        $counts = [];
+        $last = new \DateTimeImmutable($to);
+        for ($day = new \DateTimeImmutable($from); $day <= $last; $day = $day->modify('+1 day')) {
+            $counts[$day->format('Y-m-d')] = [];
+        }
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $counts[(string) $row['booking_date']][(int) $row['service_id']] = (int) $row['total'];
+        }
+        $this->activeCountCache[$providerId] = $counts;
     }
 
     /**
      * @param array<string, mixed> $r
-     * @return array{start:string,end:string}
+     * @return array{start:string,end:string,service_id:int,duration_min:int}
      */
     private static function booked_range(array $r): array
     {
         // Der Puffer nach einer Buchung gehört zum belegten Zeitraum (sonst wird 10:00 nach 9–10 Uhr angeboten).
-        return (static function (array $r): array {
-            $end = substr((string) $r['end_time'], 0, 5);
-            $buffer = max(0, (int) ($r['buffer_min'] ?? 0));
-            if ($buffer > 0) {
-                $endMinutes = min(24 * 60 - 1, ((int) substr($end, 0, 2)) * 60 + (int) substr($end, 3, 2) + $buffer);
-                $end = sprintf('%02d:%02d', intdiv($endMinutes, 60), $endMinutes % 60);
-            }
+        $end = substr((string) $r['end_time'], 0, 5);
+        $buffer = max(0, (int) ($r['buffer_min'] ?? 0));
+        if ($buffer > 0) {
+            $endMinutes = min(24 * 60 - 1, ((int) substr($end, 0, 2)) * 60 + (int) substr($end, 3, 2) + $buffer);
+            $end = sprintf('%02d:%02d', intdiv($endMinutes, 60), $endMinutes % 60);
+        }
 
-            return ['start' => substr((string) $r['start_time'], 0, 5), 'end' => $end];
-        })($r);
+        return [
+            'start'        => substr((string) $r['start_time'], 0, 5),
+            'end'          => $end,
+            'service_id'   => (int) ($r['service_id'] ?? 0),
+            'duration_min' => (int) ($r['duration_min'] ?? 0),
+        ];
     }
 
     public function count_active_for_date(int $providerId, string $date, int $serviceId = 0): int
     {
+        if (isset($this->activeCountCache[$providerId][$date])) {
+            $counts = $this->activeCountCache[$providerId][$date];
+
+            return $serviceId > 0 ? ($counts[$serviceId] ?? 0) : array_sum($counts);
+        }
+
         $db = \CMS\Database::instance();
         $sql = "SELECT COUNT(*)
                 FROM {$db->getPrefix()}bookings
@@ -489,22 +539,38 @@ final class CMS_Booking_Bookings
     {
         $hours = max(1, min(336, $hours));
         $limit = max(1, min(500, $limit));
+        // Termine stehen in der Zeitzone des Anbieters in der Datenbank. SQL grenzt daher nur grob ein
+        // (± 1 Tag); ob die Erinnerung fällig ist, entscheidet der Vergleich mit Zeitzone in PHP.
         $db = \CMS\Database::instance();
         $p  = $db->getPrefix();
         $stmt = $db->prepare(
-            "SELECT {$this->columns()}, bp.display_name AS provider_name, bp.email AS provider_email, bs.title AS service_title
+            "SELECT {$this->columns()}, bp.display_name AS provider_name, bp.email AS provider_email,
+                    bp.timezone AS provider_timezone, bs.title AS service_title
              FROM {$p}bookings b
              LEFT JOIN {$p}booking_providers bp ON bp.id = b.provider_id
              LEFT JOIN {$p}booking_services  bs ON bs.id = b.service_id
              WHERE b.status = ? AND b.reminder_sent = 0
-               AND TIMESTAMP(b.booking_date, b.start_time) > NOW()
+               AND TIMESTAMP(b.booking_date, b.start_time) > (NOW() - INTERVAL 1 DAY)
                AND TIMESTAMP(b.booking_date, b.start_time) <= (NOW() + INTERVAL ? HOUR)
              ORDER BY b.booking_date ASC, b.start_time ASC
-             LIMIT {$limit}"
+             LIMIT 2000"
         );
-        $stmt->execute([self::STATUS_CONFIRMED, $hours]);
+        $stmt->execute([self::STATUS_CONFIRMED, $hours + 24]);
 
-        return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        $now = new \DateTimeImmutable('now');
+        $until = $now->modify('+' . $hours . ' hours');
+        $due = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $row) {
+            $start = CMS_Booking_Calendar_Export::local_datetime($row, 'start_time');
+            if ($start !== null && $start > $now && $start <= $until) {
+                $due[] = $row;
+                if (count($due) >= $limit) {
+                    break;
+                }
+            }
+        }
+
+        return $due;
     }
 
     public function mark_reminder_sent(int $id): void
@@ -585,7 +651,8 @@ final class CMS_Booking_Bookings
             }
             $in = implode(', ', array_fill(0, count($ids), '?'));
             $db->prepare(
-                "UPDATE {$p}bookings SET customer_name = ?, customer_email = ?, customer_phone = NULL, notes = NULL, user_id = NULL
+                "UPDATE {$p}bookings SET customer_name = ?, customer_email = ?, customer_phone = NULL, notes = NULL,
+                        internal_notes = NULL, user_id = NULL
                  WHERE id IN ({$in})"
             )->execute(array_merge(['Anonymisiert', self::ANONYMIZED_EMAIL], $ids));
             $db->prepare("DELETE FROM {$p}booking_meta WHERE booking_id IN ({$in})")->execute($ids);
@@ -599,13 +666,21 @@ final class CMS_Booking_Bookings
     }
 
     /**
-     * Export-Zeilen (gefiltert) für CSV.
+     * Export-Zeilen (gefiltert) für CSV, blockweise geladen: der Export ist vollständig (bis 4.1.2 endete
+     * er ohne Hinweis nach 5000 Zeilen) und hält nie alle Buchungen gleichzeitig im Speicher.
      *
-     * @return list<array<string,mixed>>
+     * @return \Generator<int,array<string,mixed>>
      */
-    public function export_rows(string $status = '', string $search = '', int $providerId = 0, int $limit = 5000): array
+    public function export_rows(string $status = '', string $search = '', int $providerId = 0, int $batch = 1000): \Generator
     {
-        return $this->get_all(0, max(1, min(20000, $limit)), $status, $search, $providerId);
+        $batch = max(1, min(5000, $batch));
+        for ($offset = 0; ; $offset += $batch) {
+            $rows = $this->get_all($offset, $batch, $status, $search, $providerId);
+            yield from array_values($rows);
+            if (count($rows) < $batch) {
+                return;
+            }
+        }
     }
 
     public function get_stats(): array
@@ -782,6 +857,7 @@ final class CMS_Booking_Bookings
                 customer_email = '',
                 customer_phone = NULL,
                 notes = NULL,
+                internal_notes = NULL,
                 user_id = NULL
              WHERE id IN ({$placeholders})"
         )->execute($bookingIds);

@@ -29,6 +29,12 @@ if ($editId > 0) {
 $payloadJson = $editBoard !== null
     ? (string) json_encode($editBoard['payload_data'] ?? [], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
     : "{\n  \"columns\": [\n    { \"title\": \"Backlog\", \"wip_limit\": 5, \"items\": [] },\n    { \"title\": \"In Arbeit\", \"wip_limit\": 3, \"items\": [] },\n    { \"title\": \"Erledigt\", \"items\": [] }\n  ]\n}";
+$boardValues = $editBoard ?? ['position' => count($projectBoards), 'is_public' => 1, 'is_active' => 1];
+$formInput = CMS_Projects_Admin::takeFormInput('save_board', $projectId, 'board_id', (int) ($editBoard['id'] ?? 0));
+if ($formInput !== []) {
+    $boardValues = array_merge($boardValues, ['is_public' => 0, 'is_active' => 0], $formInput);
+    $payloadJson = (string) ($formInput['payload'] ?? $payloadJson);
+}
 ?>
 <div class="cp-split">
     <section class="admin-card">
@@ -73,22 +79,22 @@ $payloadJson = $editBoard !== null
             <input type="hidden" name="cms_projects_action" value="save_board">
             <input type="hidden" name="project_id" value="<?php echo $projectId; ?>">
             <input type="hidden" name="board_id" value="<?php echo (int) ($editBoard['id'] ?? 0); ?>">
-            <div class="form-group"><label class="form-label required" for="cp-board-title">Titel</label><input id="cp-board-title" class="form-control" type="text" name="title" maxlength="190" required placeholder="z. B. Delivery Board" value="<?php echo $e($editBoard['title'] ?? ''); ?>"></div>
+            <div class="form-group"><label class="form-label required" for="cp-board-title">Titel</label><input id="cp-board-title" class="form-control" type="text" name="title" maxlength="190" required placeholder="z. B. Delivery Board" value="<?php echo $e($boardValues['title'] ?? ''); ?>"></div>
             <div class="cp-form-grid">
                 <div class="form-group">
                     <label class="form-label" for="cp-board-type">Board-Typ</label>
                     <select id="cp-board-type" class="form-select" name="board_type">
                         <?php foreach ($boardTypes as $key => $config): ?>
-                            <option value="<?php echo $e($key); ?>" <?php echo (($editBoard['board_type'] ?? 'kanban') === $key) ? 'selected' : ''; ?>><?php echo $e($config['label'] ?? $key); ?></option>
+                            <option value="<?php echo $e($key); ?>" <?php echo (($boardValues['board_type'] ?? 'kanban') === $key) ? 'selected' : ''; ?>><?php echo $e($config['label'] ?? $key); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="form-group"><label class="form-label" for="cp-board-position">Position</label><input id="cp-board-position" class="form-control" type="number" name="position" min="0" max="9999" value="<?php echo (int) ($editBoard['position'] ?? count($projectBoards)); ?>"></div>
+                <div class="form-group"><label class="form-label" for="cp-board-position">Position</label><input id="cp-board-position" class="form-control" type="number" name="position" min="0" max="9999" value="<?php echo (int) ($boardValues['position'] ?? 0); ?>"></div>
             </div>
-            <div class="form-group"><label class="form-label" for="cp-board-description">Beschreibung</label><textarea id="cp-board-description" class="form-control" name="description" rows="3" maxlength="1200"><?php echo $e($editBoard['description'] ?? ''); ?></textarea></div>
-            <div class="form-group"><label class="form-label" for="cp-board-payload">Struktur (JSON)</label><textarea id="cp-board-payload" class="form-control cp-code-input" name="payload" rows="12" spellcheck="false" autocomplete="off"><?php echo $e($payloadJson); ?></textarea><div class="form-hint">Gruppen unter <code>columns</code>, <code>lanes</code>, <code>clusters</code>, <code>stages</code> oder <code>milestones</code>; optional <code>wip_limit</code>. Leer = Vorlage des Board-Typs. Ungültige Inhalte werden serverseitig gefiltert.</div></div>
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="is_public" value="1" <?php echo $editBoard === null || !empty($editBoard['is_public']) ? 'checked' : ''; ?>> <span class="form-check-label">Auch im Public-Dashboard zeigen</span></label>
-            <label class="form-check"><input class="form-check-input" type="checkbox" name="is_active" value="1" <?php echo $editBoard === null || !empty($editBoard['is_active']) ? 'checked' : ''; ?>> <span class="form-check-label">Board aktiv</span></label>
+            <div class="form-group"><label class="form-label" for="cp-board-description">Beschreibung</label><textarea id="cp-board-description" class="form-control" name="description" rows="3" maxlength="1200"><?php echo $e($boardValues['description'] ?? ''); ?></textarea></div>
+            <div class="form-group"><label class="form-label" for="cp-board-payload">Struktur (JSON)</label><textarea id="cp-board-payload" class="form-control cp-code-input" name="payload" rows="12" spellcheck="false" autocomplete="off"><?php echo $e($payloadJson); ?></textarea><div class="form-hint">Gruppen unter <code>columns</code>, <code>lanes</code>, <code>clusters</code>, <code>stages</code> oder <code>milestones</code>; optional <code>wip_limit</code>. <code>key</code> verbindet Tickets mit ihrer Spalte und bleibt beim Umbenennen des Titels unverändert. Leer = Vorlage des Board-Typs. Ungültige Inhalte werden serverseitig gefiltert.</div></div>
+            <label class="form-check"><input class="form-check-input" type="checkbox" name="is_public" value="1" <?php echo !empty($boardValues['is_public']) ? 'checked' : ''; ?>> <span class="form-check-label">Auch im Public-Dashboard zeigen</span></label>
+            <label class="form-check"><input class="form-check-input" type="checkbox" name="is_active" value="1" <?php echo !empty($boardValues['is_active']) ? 'checked' : ''; ?>> <span class="form-check-label">Board aktiv</span></label>
             <div class="cp-form-actions">
                 <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> Board speichern</button>
                 <?php if ($editBoard !== null): ?><a class="btn btn-link" href="<?php echo $e(CMS_Projects_Admin::projectUrl($projectId, 'boards')); ?>">Neues Board</a><?php endif; ?>

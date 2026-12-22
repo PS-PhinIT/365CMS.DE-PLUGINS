@@ -21,6 +21,7 @@ final class CMS_Promos_Admin_Pages
     private const CSRF_ACTION = 'promos_admin';
     private const EXPORT_ACTION = 'promos_export';
     private const NOTICE_KEY = 'promos_admin_notice';
+    private const FORM_KEY = 'promos_admin_form';
 
     /** @var array<string,array{label:string,icon:string,callback:string}> */
     private const PAGES = [
@@ -46,7 +47,14 @@ final class CMS_Promos_Admin_Pages
             $settings = $repository->get_settings();
             $placements = $repository->get_placements();
             $expired = $repository->count_expired_active();
-            $hookPlacements = count(array_filter($placements, static fn (array $p): bool => ($p['status'] ?? '') === 'active' && ($p['theme_hook'] ?? 'manual') !== 'manual'));
+            $activeHooks = array_column(array_filter($placements, static fn (array $p): bool => ($p['status'] ?? '') === 'active' && ($p['theme_hook'] ?? 'manual') !== 'manual'), 'theme_hook');
+            // home_content löst nicht der Core aus, sondern nur einzelne Themes.
+            $hookPlacements = count(array_diff($activeHooks, ['home_content']));
+            $themeDependent = count($activeHooks) - $hookPlacements;
+            $hookHint = $hookPlacements > 0 ? 'Aktive Promos erscheinen automatisch im Theme.' : 'Promos erscheinen nur im Archiv /promos.';
+            if ($themeDependent > 0) {
+                $hookHint .= sprintf(' Zusätzlich %d Platzierung(en) mit home_content: nur sichtbar, wenn das aktive Theme diesen Hook auslöst.', $themeDependent);
+            }
             $schemaOk = CMS_Promos_Installer::installed_version() === CMS_PROMOS_DB_VERSION;
             $exportEnabled = ($settings['click_export_enabled'] ?? '0') === '1';
 
@@ -74,7 +82,7 @@ final class CMS_Promos_Admin_Pages
                 ],
                 'checks' => [
                     ['label' => 'Datenbank-Schema', 'status' => $schemaOk ? 'ok' : 'warning', 'value' => $schemaOk ? 'v' . CMS_PROMOS_DB_VERSION : 'Migration ausstehend', 'hint' => 'Tabellen promos, promo_placements und promo_settings.'],
-                    ['label' => 'Platzierungen mit Theme-Hook', 'status' => $hookPlacements > 0 ? 'ok' : 'info', 'value' => $hookPlacements, 'hint' => $hookPlacements > 0 ? 'Aktive Promos erscheinen automatisch im Theme.' : 'Promos erscheinen nur im Archiv /promos.', 'url' => self::page_url('promos-placements')],
+                    ['label' => 'Platzierungen mit Theme-Hook', 'status' => $hookPlacements > 0 ? 'ok' : 'info', 'value' => $hookPlacements, 'hint' => $hookHint, 'url' => self::page_url('promos-placements')],
                     ['label' => 'Abgelaufene aktive Promos', 'status' => $expired > 0 ? 'warning' : 'ok', 'value' => $expired, 'hint' => $expired > 0 ? 'Enddatum überschritten – archivieren oder verlängern.' : 'Alle aktiven Promos liegen in ihrer Laufzeit.', 'url' => self::page_url('promos-items', ['status' => 'expired'])],
                     ['label' => 'Klick-Export (Webhook)', 'status' => $exportEnabled ? 'ok' : 'muted', 'value' => $exportEnabled ? 'aktiv' : 'aus', 'hint' => 'Hook cms_promos_click_export ist immer verfügbar.', 'url' => self::page_url('promos-settings')],
                     ['label' => 'Gesamtleistung', 'status' => 'info', 'value' => number_format((int) $stats['clicks'], 0, ',', '.') . ' / ' . number_format((int) $stats['impressions'], 0, ',', '.'), 'hint' => 'Klicks / Impressions seit dem letzten Zurücksetzen.'],
@@ -96,6 +104,9 @@ final class CMS_Promos_Admin_Pages
             $editId = self::request_int($_GET, 'edit');
             $promo = $editId > 0 ? $repository->get_promo($editId) : null;
             $showForm = $promo !== null || (string) ($_GET['action'] ?? '') === 'new';
+            if ($showForm) {
+                $promo = self::take_form_input($promo);
+            }
             $filters = [
                 'status' => self::request_key($_GET, 'status'),
                 'q' => trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 100)),
@@ -244,6 +255,7 @@ final class CMS_Promos_Admin_Pages
         if ($action === 'duplicate_promo' && $success && !empty($result['id'])) {
             $query['edit'] = (int) $result['id'];
         } elseif (!$success && $action === 'save_promo') {
+            self::keep_form_input($promoId);
             $query = $promoId > 0 ? ['edit' => $promoId] : ['action' => 'new'];
         } elseif (!$success && $action === 'save_placement') {
             $query = $placementId > 0 ? ['edit' => $placementId] : ['action' => 'new'];
@@ -399,6 +411,29 @@ final class CMS_Promos_Admin_Pages
         if (session_status() === PHP_SESSION_ACTIVE) {
             $_SESSION[self::NOTICE_KEY] = ['type' => $success ? 'success' : 'danger', 'message' => $message];
         }
+    }
+
+    /** Abgelehnte Promo-Eingaben für die Formularanzeige nach der Weiterleitung einmalig merken. */
+    private static function keep_form_input(int $promoId): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION[self::FORM_KEY] = ['id' => $promoId, 'values' => array_filter($_POST, 'is_string')];
+        }
+    }
+
+    /**
+     * @param array<string,mixed>|null $promo
+     * @return array<string,mixed>|null
+     */
+    private static function take_form_input(?array $promo): ?array
+    {
+        $form = $_SESSION[self::FORM_KEY] ?? null;
+        unset($_SESSION[self::FORM_KEY]);
+        if (!is_array($form) || !is_array($form['values'] ?? null) || (int) ($form['id'] ?? 0) !== (int) ($promo['id'] ?? 0)) {
+            return $promo;
+        }
+
+        return array_merge($promo ?? [], ['is_featured' => 0], $form['values'], ['id' => (int) ($promo['id'] ?? 0)]);
     }
 
     private static function render_notice(): void

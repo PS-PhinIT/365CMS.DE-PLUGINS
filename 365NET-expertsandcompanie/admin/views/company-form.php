@@ -35,7 +35,7 @@ $linkedSpeakerId = (int) ($item->linked_speaker_id ?? 0);
 <div class="admin-page-header">
     <div>
         <h2><?= $isEdit ? $e('Company bearbeiten: ' . ($name !== '' ? $name : '#' . $id)) : 'Company anlegen' ?></h2>
-        <p>Ist die Beschreibung kürzer als 250 Wörter, ergänzt das Plugin beim Speichern eine ausführliche Fassung.</p>
+        <p>Texte werden so gespeichert und veröffentlicht, wie sie hier eingegeben sind.</p>
     </div>
     <div class="header-actions">
         <a class="btn btn-outline-secondary" href="<?= $e($listUrl) ?>"><i class="ti ti-arrow-left" aria-hidden="true"></i> Zur Liste</a>
@@ -123,7 +123,7 @@ $linkedSpeakerId = (int) ($item->linked_speaker_id ?? 0);
             <div class="cms-excomp-field">
                 <label class="form-label" for="excomp-linked-speaker-id">Verknüpfter Speaker (Events &amp; Speaker)</label>
                 <select class="form-select" id="excomp-linked-speaker-id" name="linked_speaker_id"<?= $speakers === [] ? ' disabled' : '' ?>>
-                    <option value=""><?= $speakers === [] ? '– Plugin Events & Speaker nicht aktiv –' : '– keiner –' ?></option>
+                    <option value=""><?= $speakers === [] ? ($linkedSpeakerId > 0 ? '– Events & Speaker nicht aktiv, Verknüpfung bleibt –' : '– Plugin Events & Speaker nicht aktiv –') : '– keiner –' ?></option>
                     <?php foreach ($speakers as $speaker): ?>
                         <?php
                         $speakerId = (int) ($speaker->id ?? 0);

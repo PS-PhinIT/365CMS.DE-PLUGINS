@@ -1,5 +1,24 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.0 - 2026-12-22
+
+Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Datenschutz: Als „nicht öffentlich“ gekennzeichnete E-Mail-Adressen und Telefonnummern von Speakern erscheinen nicht mehr auf öffentlichen Seiten, in strukturierten Daten oder in der Suche.
+- Datenschutz: Speaker im Entwurf verraten auf Event-Seiten weder Firma, Expert noch Anzahl.
+- Neu: DSGVO-Auskunft und -Löschung berücksichtigen Speaker-Profile und Event-Kontakte. Auskunftsdateien stehen in den Einstellungen zum Download und werden nach 30 Tagen gelöscht.
+- Neu: Eigene Buttons für Registrierung, Tickets und Website; Frühbucherfrist, Sponsoren, Barrierefreiheit und Zeitzone beim Event, Tags und Spezialisierungen beim Speaker; strukturierte Daten für Events und Speaker.
+- Neu: Auswahl „Keine Verknüpfung“ bei Firma und Expert. Automatisch verknüpft wird nur noch bei exakt gleichem Namen oder gleicher E-Mail-Adresse.
+- Fix: Geleerte Texte, Tags und Auswahlen kommen nach dem Speichern nicht mehr zurück; Bearbeiten füllt leere Felder nicht mehr ungefragt mit Vorgaben.
+- Fix: Nach einem Fehler beim Speichern bleiben alle Eingaben erhalten, die Meldung nennt den Grund.
+- Fix: Gelöschte Beispiel-Einträge erscheinen nach Updates oder erneutem Aktivieren nicht wieder; „Seed-Beschreibungen“ ändert keine eigenen Events mehr.
+- Fix: Vortragsthemen bleiben erhalten, wenn die Speaker eines Events geändert werden. Verknüpfungen bleiben erhalten, wenn „Experts & Companies“ vorübergehend inaktiv ist; die Firma des verknüpften Experts wird nicht mehr überschrieben.
+- Fix: Events ohne festes Datum erscheinen in der Übersicht, Datumsangaben sind überall einheitlich.
+- Fix: Englische Seiten (/en/events, /en/speakers) laden das Design; Filter und Seite bleiben nach Aktionen in den Admin-Listen erhalten.
+- Fix: Fehler der Google-Suche werden gemeldet, der nächste Lauf setzt an derselben Stelle fort.
+- Speed: Öffentliche Seiten ohne Schema-Abfragen und ohne Einzelabfragen je Event oder Speaker.
+- Fix: Öffentliche Seiten enthalten nur noch eine Hauptregion (`<main>` kommt vom Theme).
+
 ## 4.1.2 - 2026-12-13
 
 Getestet mit 365CMS 4.2.24 (weiterhin lauffähig ab 4.0.0).

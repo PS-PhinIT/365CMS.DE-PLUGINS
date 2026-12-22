@@ -91,7 +91,7 @@ $listUrl = CMS_Promos_Admin_Pages::page_url('promos-placements');
             <div class="form-group"><label class="form-label required" for="pl-name">Name</label><input id="pl-name" type="text" name="name" class="form-control" required maxlength="180" value="<?php echo $e($placement['name'] ?? ''); ?>"></div>
             <div class="form-group"><label class="form-label" for="pl-slug">Slug</label><input id="pl-slug" type="text" name="slug" class="form-control" maxlength="120" pattern="[a-z0-9\-]*" value="<?php echo $e($placement['slug'] ?? ''); ?>"></div>
         </div>
-        <div class="form-group"><label class="form-label" for="pl-description">Beschreibung</label><textarea id="pl-description" name="description" class="form-control" rows="3" maxlength="2000"><?php echo $e($placement['description'] ?? ''); ?></textarea><div class="form-hint">Wird öffentlich als Einleitung der Fläche angezeigt.</div></div>
+        <div class="form-group"><label class="form-label" for="pl-description">Beschreibung</label><textarea id="pl-description" name="description" class="form-control" rows="3" maxlength="2000"><?php echo $e($placement['description'] ?? ''); ?></textarea><div class="form-hint">Name und Beschreibung werden öffentlich über der Fläche angezeigt.</div></div>
         <div class="pr-form-grid pr-form-grid--3">
             <div class="form-group">
                 <label class="form-label" for="pl-hook">Theme-Hook</label>
@@ -100,6 +100,7 @@ $listUrl = CMS_Promos_Admin_Pages::page_url('promos-placements');
                         <option value="<?php echo $e($key); ?>" <?php echo (($placement['theme_hook'] ?? 'manual') === $key) ? 'selected' : ''; ?>><?php echo $e($label); ?></option>
                     <?php endforeach; ?>
                 </select>
+                <div class="form-hint">home_content gibt nur ein Theme aus, das diesen Hook auf der Startseite auslöst; das Standard-Theme tut das nicht. Die übrigen Hooks wirken auf allen öffentlichen Seiten.</div>
             </div>
             <div class="form-group"><label class="form-label" for="pl-priority">Hook-Priorität</label><input id="pl-priority" type="number" name="hook_priority" class="form-control" min="-100" max="1000" value="<?php echo (int) ($placement['hook_priority'] ?? 10); ?>"><div class="form-hint">Kleinere Werte zuerst.</div></div>
             <div class="form-group"><label class="form-label" for="pl-max">Maximale Promos</label><input id="pl-max" type="number" name="max_items" class="form-control" min="1" max="24" value="<?php echo (int) ($placement['max_items'] ?? 3); ?>"></div>
