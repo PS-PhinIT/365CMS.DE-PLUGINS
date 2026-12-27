@@ -981,11 +981,10 @@ final class CMS_Beratung_Admin_Pages
     private static function render_settings_form(array $settings): void
     {
         $groups = [
-            'Globale Design Einstellungen' => ['primary_color', 'secondary_color', 'accent_color', 'background_color', 'text_color', 'heading_color', 'button_color', 'button_text_color', 'card_background_color', 'card_border_color', 'card_shadow_enabled', 'border_radius', 'spacing', 'content_width', 'content_width_fallback', 'font_size_base', 'font_size_hero', 'font_size_section_title', 'font_size_card_title', 'header_spacing', 'footer_spacing', 'card_spacing', 'section_content_spacing', 'use_default_font', 'allow_custom_page_css_class'],
-            'Kontakt Einstellungen' => ['contact_recipient_email', 'contact_subject_prefix', 'privacy_text', 'success_message', 'error_message', 'form_storage_enabled', 'notification_enabled', 'sender_copy_enabled', 'honeypot_enabled', 'captcha_prepared', 'show_submissions_backend'],
+            'Globale Design Einstellungen' => ['primary_color', 'secondary_color', 'accent_color', 'background_color', 'text_color', 'heading_color', 'button_color', 'button_text_color', 'card_background_color', 'card_border_color', 'card_shadow_enabled', 'border_radius', 'spacing', 'content_width', 'content_width_fallback', 'font_size_base', 'font_size_hero', 'font_size_section_title', 'font_size_card_title', 'header_spacing', 'footer_spacing', 'card_spacing', 'section_content_spacing'],
+            'Kontakt Einstellungen' => ['contact_recipient_email', 'contact_subject_prefix', 'privacy_text', 'success_message', 'error_message', 'form_storage_enabled', 'notification_enabled', 'sender_copy_enabled', 'honeypot_enabled'],
             'Datenschutz' => ['store_ip_enabled', 'store_user_agent_enabled', 'auto_delete_submissions_enabled', 'retention_days'],
             'SEO Einstellungen' => ['seo_meta_title_enabled', 'seo_meta_description_enabled', 'seo_open_graph_enabled', 'seo_twitter_card_enabled', 'seo_faq_schema_enabled', 'seo_service_schema_enabled', 'seo_breadcrumb_schema_enabled', 'seo_canonical_enabled', 'seo_noindex_per_page_enabled', 'seo_nofollow_per_page_enabled'],
-            'Tracking Einstellungen' => ['tracking_button_clicks_enabled', 'tracking_form_submit_enabled', 'tracking_anchor_clicks_enabled', 'tracking_only_when_system_active'],
         ];
         $fieldLabels = [
             'content_width' => 'Inhaltsbreite (px, 0 = Breite des Themes)',
@@ -996,7 +995,7 @@ final class CMS_Beratung_Admin_Pages
             echo '<section class="beratung-card"><h1>' . self::esc($title) . '</h1>';
             foreach ($keys as $key) {
                 $label = $fieldLabels[$key] ?? ucwords(str_replace('_', ' ', $key));
-                if (str_ends_with($key, '_enabled') || str_starts_with($key, 'seo_') || str_starts_with($key, 'tracking_') || in_array($key, ['use_default_font', 'allow_custom_page_css_class', 'captcha_prepared', 'show_submissions_backend'], true)) {
+                if (str_ends_with($key, '_enabled') || str_starts_with($key, 'seo_')) {
                     self::checkbox($label, $key, ($settings[$key] ?? '0') === '1');
                 } elseif (str_contains($key, 'color')) {
                     self::field($label, $key, $settings[$key] ?? '', 'color');
@@ -1121,7 +1120,7 @@ final class CMS_Beratung_Admin_Pages
                 'button_1' => ['text' => 'Beratung anfragen', 'target' => '#kontakt', 'target_type' => 'contact', 'style' => 'primary'],
                 'button_2' => ['text' => 'Leistungen ansehen', 'target' => '#leistungen', 'target_type' => 'anchor', 'style' => 'ghost'],
                 'button_3' => ['text' => 'Copilot Readiness prüfen', 'target' => '#copilot-readiness', 'target_type' => 'anchor', 'style' => 'secondary'],
-                'trust_badges' => ['Ex-Microsoft MVP', '20+ Jahre', 'LPIC 1 & 2', 'Microsoft zertifiziert'],
+                'trust_badges' => ['Microsoft 365', 'Security', 'Compliance', 'Automatisierung'],
                 'trust_image_enabled' => true,
                 'trust_image_url' => '',
                 'trust_image_alt' => 'Portrait eines Microsoft 365 Beraters',
@@ -1226,7 +1225,7 @@ final class CMS_Beratung_Admin_Pages
                 'columns' => 3,
                 'card_design' => 'accent',
                 'expert_ids' => [],
-                'mvp_note_enabled' => true,
+                'mvp_note_enabled' => false,
                 'mvp_note_text' => 'Darunter auch Microsoft MVPs aus dem 365 Network.',
                 'background_color' => '#ffffff',
                 'text_color' => '#111827',
@@ -1331,7 +1330,7 @@ final class CMS_Beratung_Admin_Pages
                 'button_1_target' => '#kontakt',
                 'background_color' => '#ffffff',
                 'cards' => [
-                    ['enabled' => true, 'icon' => '⏱️', 'metric' => '20+ Jahre', 'title' => 'IT Erfahrung', 'text' => 'Langjährige Praxis in Infrastruktur, Microsoft 365 und Administration.'],
+                    ['enabled' => true, 'icon' => '🧭', 'title' => 'Praxisnahe Umsetzung', 'text' => 'Infrastruktur, Microsoft 365 und Administration werden gemeinsam betrachtet.'],
                     ['enabled' => true, 'icon' => '🏢', 'title' => 'Echte Admin Umgebungen', 'text' => 'Microsoft 365 Praxis aus produktiven Szenarien statt Labortheorie.'],
                     ['enabled' => true, 'icon' => '🛡️', 'title' => 'Security und Governance', 'text' => 'Fokus auf Sicherheit, Governance und nachhaltigen Betrieb.'],
                     ['enabled' => true, 'icon' => '🛠️', 'title' => 'Technische Beratung', 'text' => 'Konkrete Konfiguration, Bewertung und Umsetzung statt Folienfriedhof.'],
@@ -1603,9 +1602,9 @@ final class CMS_Beratung_Admin_Pages
             'background_color' => '#ffffff',
             'text_color' => '#111827',
             'cards' => [
-                ['enabled' => true, 'badge' => 'Erfahrung', 'title' => '20+ Jahre Microsoft-Infrastruktur', 'text' => 'Senior IT-Admin mit Schwerpunkt Microsoft 365, Azure, Exchange, PowerShell, IT-Security und Datenschutz/Compliance.'],
-                ['enabled' => true, 'badge' => 'Prüfung', 'title' => 'IHK-Prüfer', 'text' => 'Prüfungsperspektive aus Ausbildung und Praxis. Das hilft bei klaren Standards, verständlicher Übergabe und sauberer Dokumentation.'],
-                ['enabled' => true, 'badge' => 'Zertifizierung', 'title' => 'Mehrfach zertifiziert', 'text' => 'LPIC 1 & 2 sowie Microsoft-Zertifizierungen ergänzen die praktische Erfahrung.'],
+                ['enabled' => true, 'badge' => 'Vorgehen', 'title' => 'Nachvollziehbare Ergebnisse', 'text' => 'Befunde, Empfehlungen und offene Punkte werden schriftlich festgehalten.'],
+                ['enabled' => true, 'badge' => 'Praxis', 'title' => 'Nah am Betrieb', 'text' => 'Empfehlungen orientieren sich am laufenden Betrieb und an den vorhandenen Zuständigkeiten.'],
+                ['enabled' => true, 'badge' => 'Übergabe', 'title' => 'Verständliche Dokumentation', 'text' => 'Einstellungen und Entscheidungen werden so beschrieben, dass das Admin-Team damit weiterarbeiten kann.'],
             ],
         ]);
         $ensureSection($page['sections'], 'partner_band', [

@@ -2,14 +2,15 @@
 
 > **Datum:** 2026-11-15 · **Umfang:** ausschließlich die Plugins dieses Repositorys (kein Core, keine Themes) · **Bezug:** 365CMS Core 4.0.0 (`Version::CURRENT`); 4.1.0 ist noch nicht veröffentlicht – auch der aktuelle Core-`main` meldet 4.0.0.
 > **Ablauf:** fünf Prüfbereiche, je ein eigener Branch und Pull Request. Dieses Protokoll wird mit jedem PR fortgeschrieben.
+> **Abgeschlossen am 2026-12-27:** Alle Prüfbereiche sind gemergt, die zuletzt offenen Punkte sind unten nachgetragen. Aktueller Stand: `PLUGINS-V4.3-AUDIT-2026-12-22.md`.
 
 | PR | Prüfbereich | Branch | Status |
 |---|---|---|---|
 | #1 | Sicherheit & bekannte Exploits | `claude/plugin-audit-security` | [x] gemergt (PS-PhinIT/365CMS.DE-PLUGINS#13) |
-| #2 | Core-Kompatibilität (4.0.0 / Core-`main`), Bugs, falsche Verweise | `claude/plugin-audit-compat` | in Arbeit |
-| #3 | Fehlende Funktionen & unvollständige Workflows | – | offen |
-| #4 | Einheitliches Admin-Design & Plugin-Dashboard | – | offen |
-| #5 | Speed, Datenbank-Schema & Best Practices | – | offen |
+| #2 | Core-Kompatibilität (4.0.0 / Core-`main`), Bugs, falsche Verweise | `claude/plugin-audit-compat` | [x] gemergt ([Pull Request 14](https://github.com/PS-PhinIT/365CMS.DE-PLUGINS/pull/14)) |
+| #3 | Fehlende Funktionen & unvollständige Workflows | `claude/plugin-audit-features` | [x] gemergt ([Pull Request 16](https://github.com/PS-PhinIT/365CMS.DE-PLUGINS/pull/16)) |
+| #4 | Einheitliches Admin-Design & Plugin-Dashboard | `cld/nice-ptolemy-fwcj4k` | [x] im Audit 4.1 erledigt ([Pull Request 17](https://github.com/PS-PhinIT/365CMS.DE-PLUGINS/pull/17)) |
+| #5 | Speed, Datenbank-Schema & Best Practices | `cld/nice-ptolemy-fwcj4k-speed` | [x] im Audit 4.1 erledigt ([Pull Request 20](https://github.com/PS-PhinIT/365CMS.DE-PLUGINS/pull/20)), Rest im Audit 4.3 |
 
 ## 1. Inventar
 
@@ -50,10 +51,10 @@ Schweregrade: `CRITICAL` · `HIGH` · `MEDIUM` · `LOW`. Zeilennummern beziehen 
 |---|---|---|---|---|---|
 | SEC-PLG-01 | MEDIUM | `cms-beratung` | `admin/class-admin-pages.php:157`, `:1822` | Der Bild-Upload akzeptierte Dateien, deren erste Bytes wie ein Bild aussehen (`exif_imagetype()`, ersatzweise `image/*` per `finfo`), ohne Abgleich mit der Endung. Eine Datei aus JPEG-Header und PHP-Code wurde als `/uploads/beratung/shell-php.jpg` gespeichert (Test). Keine Ausführung auf korrekt konfigurierten Servern, aber ein Baustein für Angriffe über Fehlkonfiguration oder Include-Lücken. | [x] Behoben in PR #1 – Bild muss mit Abmessungen lesbar sein (`getimagesize()`), Typ muss zur Endung passen, `finfo` muss denselben MIME melden; nur JPG/PNG/GIF/WebP/SVG |
 | SEC-PLG-02 | MEDIUM | `cms-booking` | `includes/class-frontend.php:188` | Öffentliches Buchungsformular ohne Ratenbegrenzung. Offene Anfragen (`pending`) blockieren das Zeitfenster (`class-bookings.php:366`), ein Bot konnte also alle Termine eines Anbieters belegen (Denial of Service der Terminvergabe). Honeypot und CSRF-Token waren vorhanden. | [x] Behoben in PR #1 – höchstens 10 Versuche je Stunde pro Sitzung und 10 angelegte Buchungen je Stunde pro IP |
-| SEC-PLG-03 | LOW | `cms-beratung`, `365NET-eventsandspeaker` | `templates/landingpage.php:204 ff.`, `class-renderer.php:238`; `templates/single-event.php:134`, `archive-events.php:126` | Öffentliche Templates setzen `style="--var:…"` (CSS-Custom-Properties mit maskierten bzw. farb-/zahlvalidierten Werten). Der Core-`InlineStyleRewriter` überführt sie in nonce-geschützte Klassen, die CSP bleibt gewahrt; der Katalog verlangt trotzdem keine `style`-Attribute. | [ ] Offen – PR #4 |
+| SEC-PLG-03 | LOW | `cms-beratung`, `365NET-eventsandspeaker` | `templates/landingpage.php:204 ff.`, `class-renderer.php:238`; `templates/single-event.php:134`, `archive-events.php:126` | Öffentliche Templates setzen `style="--var:…"` (CSS-Custom-Properties mit maskierten bzw. farb-/zahlvalidierten Werten). Der Core-`InlineStyleRewriter` überführt sie in nonce-geschützte Klassen, die CSP bleibt gewahrt; der Katalog verlangt trotzdem keine `style`-Attribute. | [x] Akzeptiert – Werte sind geprüft, der Core überführt sie CSP-konform; ein Umbau brächte keinen Sicherheitsgewinn |
 | SEC-PLG-04 | LOW | `cms-beratung` | `admin/class-admin-pages.php:1936` | Landingpage-Import (Datei oder Text) ohne Größenlimit, `json_decode()` mit Standardtiefe 512 (nur Administratoren). | [x] Behoben in PR #1 – höchstens 2 MB, Tiefe 64 |
 | SEC-PLG-05 | LOW | `cms-beratung`, `cms-booking`, `365NET-expertsandcompanie` | `admin/class-admin-pages.php:1818`; `includes/class-frontend.php:452–494`; `includes/class-post-type.php:442` | JSON-Antworten (Medien-Upload, Slot-API) ohne `JSON_HEX_TAG`. Kein ausnutzbarer Pfad gefunden (Content-Type JSON), aber Abweichung vom Projektstandard. | [x] Behoben in PR #1 |
-| SEC-PLG-06 | LOW | `365NET-eventsandspeaker` | Events-Formular, Feld `image_url` | `javascript:alert(…)` wird nicht abgewiesen, sondern zu einem relativen Pfad `/javascript:alert(…)` normalisiert. Die Ausgabe ist harmlos, der Nutzer erhält aber keinen Hinweis auf die ungültige URL. | [ ] Offen – PR #3 (Validierung/Fehlermeldungen) |
+| SEC-PLG-06 | LOW | `365NET-eventsandspeaker` | Events-Formular, Feld `image_url` | `javascript:alert(…)` wird nicht abgewiesen, sondern zu einem relativen Pfad `/javascript:alert(…)` normalisiert. Die Ausgabe ist harmlos, der Nutzer erhält aber keinen Hinweis auf die ungültige URL. | [x] Behoben – fremde Schemata werden verworfen (`cleanMediaUrl()` in `includes/class-database.php`) |
 
 **Ohne Befund (geprüft):**
 
@@ -70,7 +71,7 @@ Schweregrade: `CRITICAL` · `HIGH` · `MEDIUM` · `LOW`. Zeilennummern beziehen 
 
 | ID | Schwere | Plugin | Datei | Befund | Status |
 |---|---|---|---|---|---|
-| FUN-PLG-01 | MEDIUM | `365NET-eventsandspeaker` | Event speichern | Der Slug wird nicht aus dem Titel abgeleitet: „JS Test Event“ ergab `eintrag-2`, ein weiteres Event `eintrag`. | [ ] Offen – PR #3 |
+| FUN-PLG-01 | MEDIUM | `365NET-eventsandspeaker` | Event speichern | Der Slug wird nicht aus dem Titel abgeleitet: „JS Test Event“ ergab `eintrag-2`, ein weiteres Event `eintrag`. | [x] Behoben – Slug entsteht aus dem Titel (`uniqueSlug()`) |
 | DB-PLG-01 | LOW | `365NET-eventsandspeaker`, `365NET-expertsandcompanie` | Schema-Prüfung beim Laden | Beim ersten Laden nach der Aktivierung wird die Einstellungstabelle abgefragt, bevor sie existiert (`Table '…_365net_event_settings' doesn't exist`, `…_365net_excomp_settings`) – Fehlermeldung im PHP-Log. | [x] Behoben in PR #2 (siehe 3.3) |
 
 ### 3.3 Core-Kompatibilität (PR #2)
@@ -81,7 +82,7 @@ Geprüft gegen den **aktuellen Core-`main`** (`f7c8210d`, `Version::CURRENT` 4.0
 |---|---|---|---|---|---|
 | DB-PLG-02 | MEDIUM | `365NET-expertsandcompanie` | `cms-365NETexpertsandcompanie.php` | Die Hauptdatei war gemischt geschrieben, der Slug ist `cms-365netexpertsandcompanie`. `PluginManager::deletePlugin()` sucht exakt `<slug>.php` – auf Linux nicht gefunden, die Deinstallation lief nie, alle drei Tabellen blieben nach dem Löschen bestehen (Test über die Plugin-Verwaltung). | [x] Behoben in PR #2 – Datei in `cms-365netexpertsandcompanie.php` umbenannt; Löschen entfernt Tabellen und Option |
 | DB-PLG-01 | LOW | beide `365NET-*` | `includes/class-database.php` | siehe 3.2 | [x] Behoben in PR #2 – Schema-Version in der Autoload-Option `cms_365neteventsandspeaker_db_version` bzw. `cms_365netexpertsandcompanie_db_version` (`OptionStore`, keine Abfrage je Anfrage); Tabelle wird nur gelesen, wenn sie existiert; Deinstallation entfernt die Option |
-| FUN-PLG-02 | MEDIUM | beide `365NET-*` | Repository-Ordner `365NET-eventsandspeaker/`, `365NET-expertsandcompanie/` | Die Ordner heißen nicht wie die Slugs (`cms-365neteventsandspeaker`, `cms-365netexpertsandcompanie`). Wird ein Ordner unverändert nach `CMS/plugins/` kopiert (Git-Checkout, FTP), lautet der Slug `365net-…`; der Core sucht dann `365net_eventsandspeaker_activate()` usw. – ein Funktionsname, der mit einer Ziffer beginnt, kann nicht existieren: Aktivierung, Deaktivierung und Deinstallation laufen nicht (Test), und `deletePlugin()` findet keine Hauptdatei. Marketplace-Installationen (Ordner = Slug) sind nicht betroffen. | [ ] Offen – Entscheidung nötig: Repository-Ordner in die Slugs umbenennen (betrifft `index.json`-Pfade und Deploy-Abläufe) oder als Installationshinweis dokumentieren (in den CHANGELOGs ergänzt) |
+| FUN-PLG-02 | MEDIUM | beide `365NET-*` | Repository-Ordner `365NET-eventsandspeaker/`, `365NET-expertsandcompanie/` | Die Ordner heißen nicht wie die Slugs (`cms-365neteventsandspeaker`, `cms-365netexpertsandcompanie`). Wird ein Ordner unverändert nach `CMS/plugins/` kopiert (Git-Checkout, FTP), lautet der Slug `365net-…`; der Core sucht dann `365net_eventsandspeaker_activate()` usw. – ein Funktionsname, der mit einer Ziffer beginnt, kann nicht existieren: Aktivierung, Deaktivierung und Deinstallation laufen nicht (Test), und `deletePlugin()` findet keine Hauptdatei. Marketplace-Installationen (Ordner = Slug) sind nicht betroffen. | [x] Dokumentiert – Installationshinweis in der README des Repositorys und beider Plugins; die Ordner behalten ihre Namen |
 
 **Ohne Befund (geprüft):**
 

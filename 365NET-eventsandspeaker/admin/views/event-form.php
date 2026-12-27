@@ -22,6 +22,9 @@ if (!defined('ABSPATH')) {
 $isEdit = $event !== null && !empty($event->id);
 // Vorgaben nur für neue Events: Bei bestehenden würde ein leeres Feld sonst beim Speichern ungefragt gefüllt.
 $value = static fn (string $field, string $default): string => $event === null ? $default : (string) ($event->{$field} ?? '');
+// Felder ohne öffentliche Ausgabe erscheinen nur noch, wenn das Event dort schon einen Wert hat (zum Einsehen und Löschen).
+$stored = static fn (string $field): bool => $event !== null
+    && (!in_array(trim((string) ($event->{$field} ?? '')), ['', '[]'], true) || (!empty($event->unsaved) && isset($_POST[$field])));
 $actions = $this->button('Zurück zur Liste', self::url(self::PAGE_EVENTS), 'ti-arrow-left');
 if ($isEdit && empty($event->unsaved) && (string) ($event->status ?? '') === 'published') {
     $actions .= $this->button('Öffentlich ansehen', '/events/' . rawurlencode((string) ($event->slug ?? '')), 'ti-eye', 'btn-secondary', true);
@@ -39,13 +42,12 @@ $this->flash();
     <input type="hidden" name="cms365_action" value="save">
     <?php if ($isEdit): ?><input type="hidden" name="id" value="<?= (int) $event->id ?>"><input type="hidden" name="unique_id" value="<?= $this->e($event->unique_id ?? '') ?>"><?php endif; ?>
 
-    <section class="admin-card cms365-section"><h3>1. Basisdaten &amp; Veröffentlichung</h3><p class="cms365-muted">Pflichtdaten, Slug, Status und redaktionelle Hervorhebung.</p><div class="cms365-form-grid">
+    <section class="admin-card cms365-section"><h3>1. Basisdaten &amp; Veröffentlichung</h3><p class="cms365-muted">Pflichtdaten, Slug, Teaser und Status.</p><div class="cms365-form-grid">
         <?= $this->field('title', 'Titel *', $event->title ?? '', true) ?>
         <?= $this->field('slug', 'Slug', $event->slug ?? '') ?>
         <?= $this->field('excerpt', 'Kurzbeschreibung / Teaser', $event->excerpt ?? '') ?>
         <?= $this->field('source_column', 'Spalte1 / Zusatzquelle', $event->source_column ?? '') ?>
         <?= $this->statusSelect((string) ($event->status ?? 'published')) ?>
-        <?= $this->checkbox('featured', 'Als Highlight anzeigen', !empty($event->featured)) ?>
     </div></section>
 
     <section class="admin-card cms365-section"><h3>2. Beschreibung</h3><p class="cms365-muted">Strukturierter Block-Inhalt mit Medien, Tabellen, Checklisten und Linkkarten.</p>
@@ -57,7 +59,7 @@ $this->flash();
         <?= $this->field('image_bg_color', 'Bild-Hintergrund (rechter Header, HEX oder RGB)', $value('image_bg_color', '#eef2f7')) ?>
         <?= $this->mediaUrlField('og_image_url', 'Social-Sharing-Bild', $event->og_image_url ?? '') ?>
     </div><p class="cms365-muted">Die Farbe liegt in der Übersicht und auf der Detailseite hinter dem Event-Bild. Leer: Standardfarbe.</p>
-        <?= $this->galleryField('gallery_json', 'Galerie (Mediathek oder je Zeile ein Bild)', $event->gallery_json ?? '') ?>
+        <?php if ($stored('gallery_json')): ?><?= $this->galleryField('gallery_json', 'Galerie (wird öffentlich nicht angezeigt)', $event->gallery_json ?? '') ?><?php endif; ?>
     </section>
 
     <section class="admin-card cms365-section"><h3>4. Datum, Zeit &amp; Zeitzone</h3><div class="cms365-form-grid">
@@ -79,14 +81,14 @@ $this->flash();
         <?= $this->field('city', 'Stadt', $event->city ?? '') ?>
         <?= $this->field('country', 'Land', $value('country', 'Deutschland')) ?>
         <?= $this->select('attendance_mode', 'Durchführung', (string) ($event->attendance_mode ?? ''), ['' => 'Bitte wählen', 'Vor Ort' => 'Vor Ort', 'Online' => 'Online', 'Hybrid' => 'Hybrid']) ?>
-        <?= $this->field('online_url', 'Online-/Stream-Link', $event->online_url ?? '', false, 'url') ?>
+        <?php if ($stored('online_url')): ?><?= $this->field('online_url', 'Online-/Stream-Link (wird öffentlich nicht angezeigt)', $event->online_url ?? '', false, 'url') ?><?php endif; ?>
     </div></section>
 
     <section class="admin-card cms365-section"><h3>6. Veranstalter &amp; Kontakt</h3><div class="cms365-form-grid">
         <?= $this->field('organizer', 'Veranstalter', $event->organizer ?? '') ?>
-        <?= $this->field('contact_name', 'Kontaktperson', $event->contact_name ?? '') ?>
-        <?= $this->field('contact_email', 'Kontakt-E-Mail', $event->contact_email ?? '', false, 'email') ?>
-        <?= $this->field('contact_phone', 'Kontakt-Telefon', $event->contact_phone ?? '') ?>
+        <?= $this->field('contact_name', 'Kontaktperson (intern)', $event->contact_name ?? '') ?>
+        <?= $this->field('contact_email', 'Kontakt-E-Mail (öffentlich)', $event->contact_email ?? '', false, 'email') ?>
+        <?= $this->field('contact_phone', 'Kontakt-Telefon (intern)', $event->contact_phone ?? '') ?>
         <?= $this->field('website', 'Website', $event->website ?? '', false, 'url') ?>
     </div><label class="form-group cms365-form-group--full"><span>Sponsoren / Partner</span><textarea name="sponsors" class="form-control" rows="3"><?= $this->e($event->sponsors ?? '') ?></textarea></label></section>
 

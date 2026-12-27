@@ -2635,7 +2635,6 @@ final class CMS_365NET_Events_Database
             'archive_search_placeholder' => 'Event, Ort, Thema oder Veranstalter suchen …',
             'archive_search_button' => 'Suchen',
             'archive_reset_label' => 'Zurücksetzen',
-            'archive_current_month_label' => 'Zukünftige Events',
             'archive_past_button' => 'Vergangene Events anzeigen',
             'archive_current_button' => 'Zurück zu zukünftigen Events',
             'archive_empty_current' => 'Es wurden keine zukünftigen Events gefunden.',

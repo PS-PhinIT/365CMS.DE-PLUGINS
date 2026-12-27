@@ -150,14 +150,11 @@ final class CMS_Beratung_Import_Export
             ];
         };
 
-        $defaultTrustBadges = ['Ex-Microsoft MVP', '20+ Jahre', 'LPIC 1 & 2', 'Microsoft zertifiziert'];
         $trustBadgeRawValues = [];
         if (array_key_exists('trust_badges', $raw) && is_array($raw['trust_badges'])) {
             $trustBadgeRawValues = $raw['trust_badges'];
         } elseif (array_key_exists('trust_badge_1', $raw) || array_key_exists('trust_badge_2', $raw) || array_key_exists('trust_badge_3', $raw) || array_key_exists('trust_badge_4', $raw)) {
             $trustBadgeRawValues = [$raw['trust_badge_1'] ?? '', $raw['trust_badge_2'] ?? '', $raw['trust_badge_3'] ?? '', $raw['trust_badge_4'] ?? ''];
-        } else {
-            $trustBadgeRawValues = $defaultTrustBadges;
         }
         $trustBadges = [];
         foreach (array_slice($trustBadgeRawValues, 0, 4) as $badgeText) {
@@ -342,7 +339,7 @@ final class CMS_Beratung_Import_Export
                 'categories_enabled' => !empty($section['categories_enabled']),
                 'note_text' => self::limit(CMS_Beratung_Settings::text((string) ($section['note_text'] ?? '')), 500),
                 'expert_ids' => self::positive_ids($section['expert_ids'] ?? []),
-                'mvp_note_enabled' => array_key_exists('mvp_note_enabled', $section) ? !empty($section['mvp_note_enabled']) : true,
+                'mvp_note_enabled' => array_key_exists('mvp_note_enabled', $section) ? !empty($section['mvp_note_enabled']) : false,
                 'mvp_note_text' => self::limit(CMS_Beratung_Settings::text((string) ($section['mvp_note_text'] ?? 'Darunter auch Microsoft MVPs aus dem 365 Network.')), 255),
                 'display_style' => self::choice((string) ($section['display_style'] ?? 'cards'), ['cards', 'horizontal', 'vertical', 'icon_grid', 'logo_strip', 'compact', 'large'], 'cards'),
                 'auto_number' => array_key_exists('auto_number', $section) ? !empty($section['auto_number']) : true,

@@ -22,6 +22,9 @@ final class CMS_Beratung_Installer
         if ($previous !== '0' && version_compare($previous, '4', '<')) {
             self::migrate_content_width_to_theme();
         }
+        if ($previous !== '0' && version_compare($previous, '6', '<')) {
+            self::keep_former_default_texts();
+        }
         self::store_db_version(CMS_BERATUNG_DB_VERSION);
     }
 
@@ -44,6 +47,87 @@ final class CMS_Beratung_Installer
         } catch (\Throwable $e) {
             error_log('[cms-beratung] Migration Inhaltsbreite fehlgeschlagen: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Schema 6: Vertrauens-Badges und Belegkarten mit Angaben zum ursprünglichen Anbieter stehen nicht mehr fest im Template.
+     * Bestehende Seiten, die sie nur über diesen Rückfall zeigten, bekommen sie als eigene Inhalte und bleiben unverändert.
+     */
+    private static function keep_former_default_texts(): void
+    {
+        if (!class_exists('CMS\\Database')) {
+            return;
+        }
+        try {
+            $db = \CMS\Database::instance();
+            $prefix = self::prefix($db);
+            $select = $db->prepare("SELECT id, hero_json, sections_json FROM {$prefix}beratung_landingpages");
+            $select->execute();
+            $update = $db->prepare("UPDATE {$prefix}beratung_landingpages SET hero_json = ?, sections_json = ?, updated_at = updated_at WHERE id = ?");
+            foreach ($select->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+                $hero = json_decode((string) ($row['hero_json'] ?? ''), true);
+                $sections = json_decode((string) ($row['sections_json'] ?? ''), true);
+                $changed = false;
+                if (!is_array($hero)) {
+                    $hero = [];
+                }
+                $hasBadges = is_array($hero['trust_badges'] ?? null);
+                for ($i = 1; $i <= 4; $i++) {
+                    $hasBadges = $hasBadges || array_key_exists('trust_badge_' . $i, $hero);
+                }
+                if (!$hasBadges) {
+                    $hero['trust_badges'] = ['Ex-Microsoft MVP', '20+ Jahre', 'LPIC 1 & 2', 'Microsoft zertifiziert'];
+                    $changed = true;
+                }
+                if (!is_array($sections)) {
+                    $sections = [];
+                }
+                foreach ($sections as $index => $section) {
+                    if (!is_array($section) || ($section['type'] ?? '') !== 'proof') {
+                        continue;
+                    }
+                    if (is_array($section['cards'] ?? null) && array_filter($section['cards'], 'is_array') !== []) {
+                        continue;
+                    }
+                    $sections[$index]['cards'] = self::former_proof_cards();
+                    $changed = true;
+                }
+                if ($changed) {
+                    $flags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
+                    $update->execute([json_encode($hero, $flags), json_encode($sections, $flags), (int) $row['id']]);
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[cms-beratung] Übernahme der bisherigen Standardtexte fehlgeschlagen: ' . $e->getMessage());
+        }
+    }
+
+    /** Belegkarten, die das Template bis 3.2.0 bei leerem Bereich zeigte. @return list<array<string,mixed>> */
+    private static function former_proof_cards(): array
+    {
+        $cards = [
+            ['experience', 'Erfahrung', '20+ Jahre Microsoft-Infrastruktur', 'Senior IT-Admin mit Schwerpunkt Microsoft 365, Azure, Exchange, PowerShell, IT-Security und Datenschutz/Compliance.'],
+            ['default', 'Prüfung', 'IHK-Prüfer', 'Prüfungsperspektive aus Ausbildung und Praxis. Das hilft bei klaren Standards, verständlicher Übergabe und sauberer Dokumentation.'],
+            ['default', 'Zertifizierung', 'Mehrfach zertifiziert', 'LPIC 1 & 2 sowie Microsoft-Zertifizierungen ergänzen die praktische Erfahrung aus Microsoft-Infrastruktur, Security und Automatisierung.'],
+            ['network', 'Netzwerk', 'copilotberater.de Netzwerk', 'Beratung kann im passenden Netzwerk-Kontext eingeordnet werden, wenn Copilot, Governance, Suche und Enterprise AI zusammen gedacht werden müssen.'],
+        ];
+
+        return array_map(static fn(array $card): array => [
+            'enabled' => true,
+            'card_type' => 'text',
+            'card_layout' => 'classic',
+            'card_theme' => $card[0],
+            'badge' => $card[1],
+            'title' => $card[2],
+            'text' => $card[3],
+            'extra_text' => '',
+            'border_enabled' => true,
+            'shadow_enabled' => true,
+            'hover_enabled' => true,
+            'background_color' => '#ffffff',
+            'text_color' => '#111827',
+            'border_color' => '#dbeafe',
+        ], $cards);
     }
 
     public static function maybe_install(): void

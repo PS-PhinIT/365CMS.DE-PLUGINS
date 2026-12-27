@@ -717,7 +717,7 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'notfound' => ['warning', 'Der Eintrag wurde nicht gefunden.'],
             'csrf' => ['danger', 'Sicherheitsprüfung fehlgeschlagen. Bitte erneut versuchen.'],
             'forbidden' => ['danger', 'Für diese Aktion fehlt die Berechtigung.'],
-            'seeded' => ['success', 'Seed-Daten wurden geprüft; neue Seed-Einträge sind angelegt. Gelöschte Einträge kommen nicht zurück.'],
+            'seeded' => ['success', 'Seed-Daten wurden geprüft; neue Seed-Einträge sind inaktiv angelegt. Gelöschte Einträge kommen nicht zurück.'],
             'imported' => ['success', 'Import abgeschlossen.'],
             'import_failed' => ['danger', 'Import fehlgeschlagen.'],
             'privacy_deleted' => ['success', 'Auskunftsdatei wurde gelöscht.'],

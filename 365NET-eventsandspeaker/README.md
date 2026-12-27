@@ -1,11 +1,14 @@
 # 365CMS | Events & Speaker
 
-Version: 4.2.0 (getestet mit 365CMS 4.3.1)
+Version: 4.2.1 (getestet mit 365CMS 4.3.2)
+
+Manuelle Installation: Ordner als `cms-365neteventsandspeaker` nach `CMS/plugins/` kopieren, nicht unter dem Repository-Namen `365NET-eventsandspeaker`. Der Core leitet Aktivierung und Deinstallation aus dem Ordnernamen ab.
+
 Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer (getestet mit 4.3.1)
+- 365CMS 4.0.0 oder neuer (getestet mit 4.3.2)
 - PHP 8.4.1 oder neuer
 - Optional: „365NET Experts & Companies“ (Verknüpfung von Events/Speakern mit Firmen und Experten)
 - Optional: Google Programmable Search (API-Key + Suchmaschinen-ID) für den Speaker-Backfill
@@ -28,7 +31,7 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 - Eventübersicht zeigt laufende und kommende Events, am Ende die Events ohne Datum; vergangene Events werden über den Public-Button `Vergangene Events anzeigen` geladen.
 - Public-Content setzt keinen eigenen Seitenhintergrund mehr, damit der Theme-Hintergrund erhalten bleibt.
 - EditorJS-JSON für Event-Beschreibungen (`description_json`) und Speaker-Bios (`bio_json`) mit Core-Renderer-Fallback im Frontend.
-- Umfangreiche Metafelder: Event-Bild, Galerie, Zielgruppe, Format, Durchführungsart, Level, Sprache, Barrierefreiheit, Tickets, Kapazität, Social-/SEO-Bilder sowie Speaker-Foto, Spezialisierungen, Sprachen, Formate, Honorarbereich und Social Links.
+- Umfangreiche Metafelder: Event-Bild, Zielgruppe, Format, Durchführungsart, Level, Sprache, Barrierefreiheit, Tickets, Kapazität, Social-/SEO-Bilder sowie Speaker-Foto, Spezialisierungen, Sprachen, Formate, Honorarbereich und Social Links.
 - CSRF-Schutz über `CMS\Security::generateToken()`/`verifyToken()`.
 - Public-Routen:
   - `/events`

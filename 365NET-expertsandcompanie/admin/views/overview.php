@@ -26,7 +26,7 @@ echo $dashboard;
     <div class="cms-excomp-card__head">
         <h3><i class="ti ti-database-import" aria-hidden="true"></i> Seed-Daten</h3>
     </div>
-    <p class="cms-excomp-muted">Die Start-Datensätze liegen im Plugin (<code>defaults/experts.csv</code>, <code>defaults/companies.csv</code>). „Seed neu einspielen“ legt nur Seed-Einträge an, die es hier noch nie gab (z. B. nach einem Plugin-Update). Gelöschte Einträge kommen nicht zurück; geänderte und eigene Einträge bleiben unverändert.</p>
+    <p class="cms-excomp-muted">Die Start-Datensätze liegen im Plugin (<code>defaults/experts.csv</code>, <code>defaults/companies.csv</code>). „Seed neu einspielen“ legt nur Seed-Einträge an, die es hier noch nie gab (z. B. nach einem Plugin-Update). Gelöschte Einträge kommen nicht zurück; geänderte und eigene Einträge bleiben unverändert. Neue Seed-Einträge sind ausgeblendet (inaktiv), bis du sie in den Listen „Experts“ und „Companies“ prüfst und aktivierst – einzeln oder per Sammelaktion.</p>
     <form method="post" action="<?= $e($seedUrl) ?>" data-cms-confirm="Neue Seed-Einträge jetzt anlegen?">
         <input type="hidden" name="csrf_token" value="<?= $e($csrf) ?>">
         <input type="hidden" name="excomp_action" value="seed_refresh">

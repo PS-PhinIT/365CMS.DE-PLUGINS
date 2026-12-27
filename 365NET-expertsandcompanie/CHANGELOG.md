@@ -1,5 +1,12 @@
 # Changelog – 365CMS | Experts & Companies
 
+## 2.2.1 - 2026-12-27
+
+Getestet mit 365CMS 4.3.2 (weiterhin lauffähig ab 4.0.0). Restpunkte aus `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Geändert: Mitgelieferte Personen und Firmen werden bei neuen Installationen und über „Seed neu einspielen“ inaktiv angelegt und erst nach Prüfung veröffentlicht. Bestehende Einträge behalten ihren Status.
+- Doku: Hinweis zum Ordnernamen bei manueller Installation.
+
 ## 2.2.0 - 2026-12-22
 
 Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.

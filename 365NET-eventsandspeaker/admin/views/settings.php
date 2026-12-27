@@ -38,7 +38,6 @@ $this->flash();
         <?= $this->field('archive_kicker', 'Event-Archiv Kicker', $settings['archive_kicker'] ?? '') ?>
         <?= $this->field('archive_title', 'Event-Archiv Titel', $settings['archive_title'] ?? '') ?>
         <?= $this->field('archive_description', 'Event-Archiv Beschreibung', $settings['archive_description'] ?? '') ?>
-        <?= $this->field('archive_current_month_label', 'Label zukünftige Events', $settings['archive_current_month_label'] ?? '') ?>
     </div></section>
 
     <section class="admin-card cms365-section"><h3>2. Event-Header-Buttons (unten rechts)</h3><div class="cms365-form-grid">
