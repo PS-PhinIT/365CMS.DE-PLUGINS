@@ -1,5 +1,9 @@
 # Changelog – CMS Booking
 
+## 4.2.2 - 2026-12-27
+
+- Datenschutz: Die Aufbewahrungsfrist gilt jetzt für alle vergangenen Buchungen. Bisher behielten offene und bestätigte Buchungen Name, E-Mail, Telefon und Notizen unbegrenzt. Betroffene Buchungen werden nach dem Update beim nächsten täglichen Lauf anonymisiert (Frist unter Einstellungen, Standard 730 Tage, 0 = nie); das ist nicht umkehrbar.
+
 ## 4.2.1 - 2026-12-27
 
 Getestet mit 365CMS 4.3.2 (weiterhin lauffähig ab 4.0.0). Keine Änderung am Code.

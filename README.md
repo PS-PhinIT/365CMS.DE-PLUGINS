@@ -28,7 +28,7 @@ Offizielle Plugins für **365CMS 4.0.0 bis 4.3.x** (getestet mit 4.3.2)
 
 | Plugin | Ordner | Slug | Version | Admin | Zweck |
 |---|---|---|---|---|---|
-| **365CMS \| Buchungen** | [`cms-booking`](cms-booking/) | `cms-booking` | 4.2.1 | `/admin/plugins/booking` | Termin- und Buchungssystem mit Anbietern, Leistungen, Verfügbarkeiten, Mails und iCal |
+| **365CMS \| Buchungen** | [`cms-booking`](cms-booking/) | `cms-booking` | 4.2.2 | `/admin/plugins/booking` | Termin- und Buchungssystem mit Anbietern, Leistungen, Verfügbarkeiten, Mails und iCal |
 | **365CMS \| Beratung** | [`cms-beratung`](cms-beratung/) | `cms-beratung` | 3.2.1 | `/admin/plugins/cms-beratung` | Landingpage-Builder für M365-, Copilot-, KI-, Security- und Compliance-Beratung mit Anfrageformular |
 | **365CMS \| Promos** | [`cms-promos`](cms-promos/) | `cms-promos` | 4.2.1 | `/admin/plugins/promos-dashboard` | Banner, Teaserflächen, Platzierungen und Klick-/Impression-Statistik |
 | **365CMS \| Projekte** | [`cms-projects`](cms-projects/) | `cms-projects` | 4.1.1 | `/admin/plugins/cms-projects` | Projekte, Boards, Tickets und Widgets für Admin-, Member- und Public-Bereich |
