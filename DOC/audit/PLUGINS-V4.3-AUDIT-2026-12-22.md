@@ -115,7 +115,7 @@ Testinstanz: frische Installation von 365CMS 4.3.1, PHP 8.4.28, MariaDB 11.4.14,
 | Beratung | 3.2.1 (Schema 6) | **Neuer Befund:** Jedes Speichern der globalen Einstellungen schaltete alle Haken ein, auch „IP speichern“, „User Agent speichern“ und die automatische Löschung von Anfragen (Fehler seit 2.9.709, im Audit vom 22.12. übersehen). Behoben. Vorlagen ohne Angaben zu einer bestimmten Person; bestehende Seiten behalten ihre Texte. Felder ohne Wirkung entfernt. |
 | Events & Speaker | 4.2.1 | Felder ohne Wirkung ausgeblendet, gespeicherte Werte bleiben erhalten; interne und öffentliche Kontaktfelder gekennzeichnet. |
 | Experts & Companies | 2.2.1 | Mitgelieferte Personen und Firmen werden inaktiv angelegt; bestehende Einträge behalten ihren Status. |
-| Buchungen | 4.2.1 | Die Aufbewahrungsfrist gilt für alle vergangenen Buchungen, auch offene und bestätigte (Punkt 2). |
+| Buchungen | 4.2.2 | Die Aufbewahrungsfrist gilt für alle vergangenen Buchungen, auch offene und bestätigte (Punkt 2). |
 | Promos, Projekte | 4.2.1, 4.1.1 | Nur mit 4.3.2 getestet, keine Änderung am Code. |
 
 **Bestehende Beratungs-Installationen:** Globale Einstellungen nach dem Update einmal prüfen. Der Fehler lässt sich nicht automatisch zurücknehmen, weil gewollte und ungewollte Haken nicht unterscheidbar sind.
