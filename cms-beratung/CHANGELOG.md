@@ -2,6 +2,15 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.2.1 - 2026-12-27
+
+Getestet mit 365CMS 4.3.2 (weiterhin lauffähig ab 4.0.0). Restpunkte aus `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.
+
+- Fix: Haken in den globalen Einstellungen lassen sich wieder ausschalten. Bisher schaltete jedes Speichern alle Haken ein, auch „IP speichern“, „User Agent speichern“, Kopie an Absender und die automatische Löschung von Anfragen. Bitte die Einstellungen nach dem Update einmal prüfen.
+- Geändert: Vorlagen für neue Seiten enthalten keine Angaben zu einer bestimmten Person mehr (Badges, Belegkarten, „20+ Jahre“). Ein Belegbereich ohne eigene Karten bleibt öffentlich leer. Bestehende Seiten behalten ihre bisherigen Texte (Schema 6).
+- Geändert: Der Hinweis auf Microsoft MVPs unter „Zusammenarbeit“ ist bei neuen Bereichen ausgeschaltet.
+- Entfernt: Einstellungen ohne Wirkung (Tracking, vorbereitetes Captcha, Standardschrift, eigene CSS-Klasse erlauben, Anfragen im Backend anzeigen) und Editorfelder ohne Wirkung (Captcha, Leistungskategorien, Vergleichsvariante, mobile Darstellung, Card-Größe, Risiko-Level). Gespeicherte Werte bleiben in der Datenbank.
+
 ## 3.2.0 - 2026-12-22
 
 Audit gegen 365CMS 4.3.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.

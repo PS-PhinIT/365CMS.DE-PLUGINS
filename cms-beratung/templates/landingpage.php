@@ -37,39 +37,6 @@ $heroTrustImageAlt = trim((string) ($hero['trust_image_alt'] ?? '')) ?: 'Portrai
 // Optionaler globaler Fallback. Primär wird die URL aus der Terminbuchung-Section genutzt.
 $bookingUrl = trim((string) ($page['booking_url'] ?? ''));
 
-// Nur ECHTE, belegbare Angaben eintragen. Keine erfundenen Kundenzitate (UWG).
-// Keine Platzhalter wie [X]: Diese Karten erscheinen öffentlich, solange der Bereich keine eigenen Karten hat.
-$proof = [
-    [
-        'type' => 'credential',
-        'label' => 'Erfahrung',
-        'title' => '20+ Jahre Microsoft-Infrastruktur',
-        'text' => 'Senior IT-Admin mit Schwerpunkt Microsoft 365, Azure, Exchange, PowerShell, IT-Security und Datenschutz/Compliance.',
-        'meta' => 'Fokus: stabile, nachvollziehbare und sichere Betriebsmodelle.',
-    ],
-    [
-        'type' => 'credential',
-        'label' => 'Prüfung',
-        'title' => 'IHK-Prüfer',
-        'text' => 'Prüfungsperspektive aus Ausbildung und Praxis. Das hilft bei klaren Standards, verständlicher Übergabe und sauberer Dokumentation.',
-        'meta' => 'Technik wird so erklärt, dass Admins und Entscheider damit arbeiten können.',
-    ],
-    [
-        'type' => 'credential',
-        'label' => 'Zertifizierung',
-        'title' => 'Mehrfach zertifiziert',
-        'text' => 'LPIC 1 & 2 sowie Microsoft-Zertifizierungen ergänzen die praktische Erfahrung aus Microsoft-Infrastruktur, Security und Automatisierung.',
-        'meta' => 'Breite Basis für hybride Umgebungen und Microsoft-Cloud-Betrieb.',
-    ],
-    [
-        'type' => 'network',
-        'label' => 'Netzwerk',
-        'title' => 'copilotberater.de Netzwerk',
-        'text' => 'Beratung kann im passenden Netzwerk-Kontext eingeordnet werden, wenn Copilot, Governance, Suche und Enterprise AI zusammen gedacht werden müssen.',
-        'meta' => 'Trust-Signal: fachlicher Austausch statt isolierter Einzelmeinung.',
-    ],
-];
-
 // Hier echte LinkedIn-Empfehlungen / Kundenzitate eintragen. Leer lassen, bis echte Referenzen vorliegen.
 $testimonials = [
     // Beispiel-Schema für echte Referenzen:
@@ -80,14 +47,11 @@ $hasText = static function (mixed $value): bool {
     return trim((string) $value) !== '';
 };
 
-$defaultHeroTrustBadges = ['Ex-Microsoft MVP', '20+ Jahre', 'LPIC 1 & 2', 'Microsoft zertifiziert'];
 $heroTrustBadgeValues = [];
 if (array_key_exists('trust_badges', $hero) && is_array($hero['trust_badges'])) {
     $heroTrustBadgeValues = $hero['trust_badges'];
 } elseif (array_key_exists('trust_badge_1', $hero) || array_key_exists('trust_badge_2', $hero) || array_key_exists('trust_badge_3', $hero) || array_key_exists('trust_badge_4', $hero)) {
     $heroTrustBadgeValues = [$hero['trust_badge_1'] ?? '', $hero['trust_badge_2'] ?? '', $hero['trust_badge_3'] ?? '', $hero['trust_badge_4'] ?? ''];
-} else {
-    $heroTrustBadgeValues = $defaultHeroTrustBadges;
 }
 $heroTrustBadges = array_values(array_filter(array_map(static fn(mixed $value): string => trim((string) $value), array_slice($heroTrustBadgeValues, 0, 4)), static fn(string $value): bool => $value !== ''));
 $partnerBandEnabled = !empty($hero['partner_band_enabled']);
@@ -466,28 +430,9 @@ $renderDivider = static function (array $section) use ($renderer, $renderSection
     echo '</div>';
 };
 
-$renderProofSection = static function (array $proof, array $testimonials, array $section = []) use ($renderer, $renderCard): void {
-    $sectionCards = is_array($section['cards'] ?? null) ? array_values(array_filter($section['cards'], 'is_array')) : [];
-    $proof = $sectionCards !== [] ? $sectionCards : array_map(static function (array $item): array {
-        $label = strtolower((string) ($item['label'] ?? '') . ' ' . (string) ($item['title'] ?? ''));
-        $cardTheme = str_contains($label, 'erfahrung') ? 'experience' : (str_contains($label, 'migration') || str_contains($label, 'exchange') ? 'exchange' : (str_contains($label, 'netzwerk') || str_contains($label, 'network') ? 'network' : 'default'));
-        return [
-            'enabled' => true,
-            'card_type' => 'text',
-            'card_layout' => 'classic',
-            'card_theme' => $cardTheme,
-            'badge' => (string) ($item['label'] ?? ''),
-            'title' => (string) ($item['title'] ?? ''),
-            'text' => (string) ($item['text'] ?? ''),
-            'extra_text' => '',
-            'border_enabled' => true,
-            'shadow_enabled' => true,
-            'hover_enabled' => true,
-            'background_color' => '#ffffff',
-            'text_color' => '#111827',
-            'border_color' => '#dbeafe',
-        ];
-    }, $proof);
+$renderProofSection = static function (array $testimonials, array $section) use ($renderer, $renderCard): void {
+    // Ohne eigene Karten bleibt der Bereich leer: Aussagen über den Anbieter gehören nicht ins Template.
+    $proof = is_array($section['cards'] ?? null) ? array_values(array_filter($section['cards'], 'is_array')) : [];
     $proof = array_values(array_filter($proof, static fn(array $item): bool => trim((string) ($item['badge'] ?? $item['category'] ?? $item['label'] ?? $item['image_url'] ?? $item['icon'] ?? $item['title'] ?? $item['text'] ?? $item['button_label'] ?? '')) !== ''));
     $testimonials = array_values(array_filter($testimonials, static fn(array $item): bool => trim((string) ($item['quote'] ?? '')) !== '' && trim((string) ($item['name'] ?? '')) !== ''));
     if ($proof === [] && $testimonials === []) {
@@ -638,7 +583,7 @@ $rootTag = !empty($page['is_standalone_variant']) ? 'main' : 'div';
             <?php endif; ?>
             <?php continue; ?>
         <?php endif; ?>
-        <?php if ($sectionType === 'proof') { $renderProofSection($proof, $testimonials, $section); continue; } ?>
+        <?php if ($sectionType === 'proof') { $renderProofSection($testimonials, $section); continue; } ?>
         <?php if ($sectionType === 'booking') { $renderBookingSection($bookingUrl, $section); continue; } ?>
         <?php if ($sectionType === 'collaboration' && $normalizeExpertIds($section['expert_ids'] ?? []) === []) { continue; } ?>
         <?php $sectionNumber++; $rhythmClass = $sectionType === 'cta' ? 'cms-beratung__section--rhythm-accent' : (($sectionNumber % 2 === 0) ? 'cms-beratung__section--rhythm-soft' : 'cms-beratung__section--rhythm-white'); ?>

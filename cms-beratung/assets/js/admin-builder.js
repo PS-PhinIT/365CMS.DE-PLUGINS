@@ -122,7 +122,7 @@
     download: 'Download Link'
   };
 
-  const DEFAULT_HERO_TRUST_BADGES = ['Ex-Microsoft MVP', '20+ Jahre', 'LPIC 1 & 2', 'Microsoft zertifiziert'];
+  const DEFAULT_HERO_TRUST_BADGES = ['Microsoft 365', 'Security', 'Compliance', 'Automatisierung'];
 
   let mediaFieldCounter = 0;
   let mediaPickerModal = null;
@@ -437,9 +437,9 @@
   const buttonDefaults = (textValue = '', target = '', style = 'primary') => ({ text: textValue, target, target_type: 'internal', style });
 
   const proofDefaultCards = () => [
-    newCard('text', { badge: 'Erfahrung', title: '20+ Jahre Microsoft-Infrastruktur', text: 'Senior IT-Admin mit Schwerpunkt Microsoft 365, Azure, Exchange, PowerShell, IT-Security und Datenschutz/Compliance.', card_layout: 'classic', card_theme: 'experience' }),
-    newCard('text', { badge: 'Prüfung', title: 'IHK-Prüfer', text: 'Prüfungsperspektive aus Ausbildung und Praxis. Das hilft bei klaren Standards, verständlicher Übergabe und sauberer Dokumentation.', card_layout: 'media-left', card_theme: 'consulting' }),
-    newCard('text', { badge: 'Zertifizierung', title: 'Mehrfach zertifiziert', text: 'LPIC 1 & 2 sowie Microsoft-Zertifizierungen ergänzen die praktische Erfahrung aus Microsoft-Infrastruktur, Security und Automatisierung.', card_layout: 'spotlight', card_theme: 'microsoft' })
+    newCard('text', { badge: 'Vorgehen', title: 'Nachvollziehbare Ergebnisse', text: 'Befunde, Empfehlungen und offene Punkte werden schriftlich festgehalten.', card_layout: 'classic', card_theme: 'experience' }),
+    newCard('text', { badge: 'Praxis', title: 'Nah am Betrieb', text: 'Empfehlungen orientieren sich am laufenden Betrieb und an den vorhandenen Zuständigkeiten.', card_layout: 'media-left', card_theme: 'consulting' }),
+    newCard('text', { badge: 'Übergabe', title: 'Verständliche Dokumentation', text: 'Einstellungen und Entscheidungen werden so beschrieben, dass das Admin-Team damit weiterarbeiten kann.', card_layout: 'spotlight', card_theme: 'microsoft' })
   ];
 
   const setCollapsibleState = (section, content, toggle, open) => {
@@ -577,10 +577,10 @@
           <label>Bildbreite in % <input data-field="image_width" type="number" min="25" max="70"></label>
           <label>Bild Zuschnitt <select data-field="image_fit"><option value="cover">Cover</option><option value="contain">Contain</option></select></label>
           <label>Badge Text <input data-field="badge_text"></label>
-          <label>Trust Badge 1 <input data-field="trust_badge_1" placeholder="z. B. Ex-Microsoft MVP"></label>
-          <label>Trust Badge 2 <input data-field="trust_badge_2" placeholder="z. B. 20+ Jahre"></label>
-          <label>Trust Badge 3 <input data-field="trust_badge_3" placeholder="z. B. LPIC 1 & 2"></label>
-          <label>Trust Badge 4 <input data-field="trust_badge_4" placeholder="z. B. Microsoft zertifiziert"></label>
+          <label>Trust Badge 1 <input data-field="trust_badge_1" placeholder="z. B. Microsoft 365"></label>
+          <label>Trust Badge 2 <input data-field="trust_badge_2" placeholder="z. B. Security"></label>
+          <label>Trust Badge 3 <input data-field="trust_badge_3" placeholder="z. B. Compliance"></label>
+          <label>Trust Badge 4 <input data-field="trust_badge_4" placeholder="z. B. Automatisierung"></label>
           <label>Haupttitel <input data-field="title"></label>
           <label>Untertitel <input data-field="subtitle"></label>
           <label>Beschreibungstext <textarea data-field="description" rows="3"></textarea></label>
@@ -662,7 +662,6 @@
         <div class="beratung-builder__section-head"><strong>Kontakt direkt bearbeiten</strong><span>Keine JSON-Bearbeitung notwendig</span></div>
         <div class="beratung-builder__grid">
           <label><input data-field="enabled" type="checkbox"> Kontaktmodul aktiv</label>
-          <label><input data-field="captcha_enabled" type="checkbox"> Captcha aktivieren</label>
           <label>Modus <select data-field="mode"><option value="form">Formular anzeigen</option><option value="button">Nur Button anzeigen</option></select></label>
           <label>Kontakt Layout <select data-field="layout"><option value="split-form">Split: Text links, Formular rechts</option><option value="form-left">Formular links, Text rechts</option><option value="centered-card">Zentrierte Kontakt-Card</option><option value="compact-band">Kompaktes Kontaktband</option><option value="image-left-flush">Bild links nahtlos, Formular rechts</option></select></label>
           <label>Anker ID <input data-field="anchor_id" placeholder="kontakt"></label>
@@ -799,7 +798,7 @@
     note_text: '',
     display_style: type === 'technology' ? 'icon_grid' : 'cards',
     expert_ids: [],
-    mvp_note_enabled: type === 'collaboration',
+    mvp_note_enabled: false,
     mvp_note_text: 'Darunter auch Microsoft MVPs aus dem 365 Network.',
     auto_number: true,
     connector: true,
@@ -947,7 +946,7 @@
       title: 'Expertinnen und Experten, mit denen ich bei dieser Dienstleistung zusammenarbeite',
       intro: 'Für spezialisierte Microsoft 365, Copilot, Security und Governance Themen arbeite ich mit ausgewählten Experts aus dem Netzwerk zusammen.',
       columns: 3,
-      mvp_note_enabled: true,
+      mvp_note_enabled: false,
       mvp_note_text: 'Darunter auch Microsoft MVPs aus dem 365 Network.'
     });
     ensure('trust', 6, {
@@ -1048,7 +1047,7 @@
       section.card_design = 'accent';
       section.equal_height = true;
       section.background_color = '#f8fafc';
-      section.mvp_note_enabled = true;
+      section.mvp_note_enabled = false;
       section.mvp_note_text = 'Darunter auch Microsoft MVPs aus dem 365 Network.';
     }
     if (type === 'partner_band') {
@@ -1212,7 +1211,6 @@
 
     trust.cards = ['Praxis aus echten Admin Umgebungen', 'Fokus auf Sicherheit und Betrieb', 'Verständliche Dokumentation'].map((title, index) => newCard('text', {
       icon: ['🏢', '🛡️', '📘'][index],
-      metric: index === 0 ? '20+ Jahre' : '',
       title,
       text: 'Platzhaltertext: Erläutere hier den Vertrauensfaktor.'
     }));
@@ -1297,7 +1295,7 @@
             section.intro ||= 'Für spezialisierte Microsoft 365, Copilot, Security und Governance Themen arbeite ich mit ausgewählten Experts aus dem Netzwerk zusammen.';
             section.columns = Math.min(4, Math.max(2, Number(section.columns || 3)));
             section.expert_ids = Array.isArray(section.expert_ids) ? section.expert_ids : [];
-            section.mvp_note_enabled ??= true;
+            section.mvp_note_enabled ??= false;
             section.mvp_note_text ||= 'Darunter auch Microsoft MVPs aus dem 365 Network.';
           }
         }
@@ -1396,7 +1394,6 @@
     <div class="beratung-builder__grid">
       <label><input data-field="enabled" type="checkbox"> Modul aktivieren</label>
       <label><input data-field="equal_height" type="checkbox"> Gleiche Card Höhe</label>
-      <label class="field-services"><input data-field="categories_enabled" type="checkbox"> Leistungskategorien aktivieren</label>
       <label class="field-faq"><input data-field="faq_allow_multiple" type="checkbox"> Mehrere FAQ Einträge gleichzeitig geöffnet</label>
       <label class="field-faq"><input data-field="faq_schema_enabled" type="checkbox"> FAQ Schema aktivieren</label>
       <label class="field-steps"><input data-field="auto_number" type="checkbox"> Nummerierung automatisch</label>
@@ -1404,7 +1401,6 @@
       <label class="field-comparison"><input data-field="title_band_enabled" type="checkbox"> Titelband aktivieren</label>
       <label class="field-comparison"><input data-field="border_enabled" type="checkbox"> Rahmen aktivieren</label>
       <label class="field-comparison"><input data-field="shadow_enabled" type="checkbox"> Schatten aktivieren</label>
-      <label class="field-comparison"><input data-field="mobile_stack" type="checkbox"> Mobile Darstellung untereinander</label>
       <label class="field-collaboration"><input data-field="mvp_note_enabled" type="checkbox"> MVP Hinweis unter dem Band anzeigen</label>
       <label>Bereichstyp <select data-field="type">${optionHtml(SECTION_TYPES, section.type)}</select></label>
       <label>Card Typ <select data-field="card_type">${optionHtml(CARD_TYPES, section.card_type)}</select></label>
@@ -1417,7 +1413,6 @@
       <label>Spaltenanzahl <select data-field="columns"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
       <label>Card Design <select data-field="card_design"><option value="standard">Standard</option><option value="compact">Kompakt</option><option value="bordered">Rahmen</option><option value="filled">Gefüllt</option><option value="minimal">Minimal</option><option value="accent">Akzent</option></select></label>
       <label class="field-steps field-technology field-cta">Darstellung <select data-field="display_style"><option value="cards">Cards</option><option value="horizontal">Horizontal</option><option value="vertical">Vertikal</option><option value="icon_grid">Icon Grid</option><option value="logo_strip">Logo Leiste</option><option value="compact">Kompakt</option><option value="large">Groß</option></select></label>
-      <label class="field-comparison">Vergleichsvariante <select data-field="comparison_variant"><option value="two_columns">Zwei Spalten Vergleich</option><option value="three_columns">Drei Spalten Vergleich</option><option value="current_target">Ist Zustand gegen Zielbild</option><option value="problem_solution">Problem gegen Lösung</option><option value="genai_agentic">GenAI gegen Agentic AI</option><option value="copilot_search">Copilot gegen klassische Suche</option><option value="governance">Ohne Governance gegen mit Governance</option></select></label>
       <label class="field-comparison">Titelband Text <input data-field="title_band_text"></label>
       <label class="field-comparison">Titelband Hintergrund <input data-field="title_band_background_color" type="color"></label>
       <label class="field-comparison">Titelband Textfarbe <input data-field="title_band_text_color" type="color"></label>
@@ -1523,7 +1518,6 @@
         <label>Textfarbe <input data-card-field="text_color" type="color"></label>
         <label>Rahmenfarbe <input data-card-field="border_color" type="color"></label>
         <label class="field-offer"><input data-card-field="tab_enabled" type="checkbox"> Reiter aktivieren</label>
-        <label class="field-offer">Card Größe <select data-card-field="card_size"><option value="small">klein</option><option value="medium">mittel</option><option value="large">groß</option></select></label>
         <label class="field-step card-step">Schritt Nummer <input data-card-field="step_number"></label>
         <label class="field-step card-step"><input data-card-field="auto_number" type="checkbox"> Automatische Nummerierung</label>
         <label class="field-step card-step"><input data-card-field="connector" type="checkbox"> Verbindungslinie anzeigen</label>
@@ -1531,7 +1525,6 @@
         <label class="field-problem card-comparison">Spalte 1 / Problem Text <textarea data-card-field="problem_text" rows="2"></textarea></label>
         <label class="field-problem card-comparison">Spalte 2 / Lösung Titel <input data-card-field="solution_title"></label>
         <label class="field-problem card-comparison">Spalte 2 / Lösung Text <textarea data-card-field="solution_text" rows="2"></textarea></label>
-        <label class="field-problem">Risiko Level <select data-card-field="risk_level"><option value="low">niedrig</option><option value="medium">mittel</option><option value="high">hoch</option></select></label>
         <label class="field-problem">Empfohlene Maßnahme <textarea data-card-field="recommendation" rows="2"></textarea></label>
       </div>`);
 

@@ -2,7 +2,7 @@
 
 > Weitere Dokumente: [DATABASE.md](DATABASE.md) · [HOOKS.md](HOOKS.md) · [API.md](API.md) · [GLOBAL-DESIGN-MODULE.md](GLOBAL-DESIGN-MODULE.md) · [Changelog](../CHANGELOG.md)
 
-> **Plugin:** `cms-beratung` · **Version:** 3.2.0 · **Stand:** 2026-12-22
+> **Plugin:** `cms-beratung` · **Version:** 3.2.1 · **Stand:** 2026-12-27
 > **Voraussetzungen:** 365CMS 4.0.0 (Plugin-Layout-Vertrag), PHP 8.4.1
 
 ## 1. Admin-Oberfläche
@@ -27,7 +27,7 @@
 | Formular-Anfragen | `…/cms-beratung-submissions` | Filter (Status, Landingpage, Suche), Detail `?view_id=<id>` mit Status/Notiz, Sammelaktion (Status setzen, löschen), Löschen, CSV-Export, alte Anfragen löschen. Badge: neue Anfragen |
 | M365 FAQs | `…/cms-beratung-faqs` | Zentrale FAQs für alle Landingpages, Anzeige- und Schema-Optionen |
 | Design-Presets | `…/cms-beratung-presets` | System- und eigene Presets; Anlegen/Bearbeiten/Löschen, „Übernehmen“ in die globalen Farben |
-| Globale Einstellungen | `…/cms-beratung-settings` | Design, Kontakt, **Datenschutz**, SEO, Tracking |
+| Globale Einstellungen | `…/cms-beratung-settings` | Design, Kontakt, **Datenschutz**, SEO |
 | Import & Export | `…/cms-beratung-import-export` | JSON-Import (neu/überschreiben, Bilder überspringen), JSON-Anzeige und -Download |
 | Hilfe | `…/cms-beratung-help` | Kurzreferenz |
 

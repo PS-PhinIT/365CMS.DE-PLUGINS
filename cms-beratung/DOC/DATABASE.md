@@ -1,6 +1,6 @@
 # 365CMS | Beratung – Datenbank
 
-> Stand 3.0.0 (Schema `CMS_BERATUNG_DB_VERSION` = `5`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
+> Stand 3.2.1 (Schema `CMS_BERATUNG_DB_VERSION` = `6`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
 
 `CMS_Beratung_Installer::maybe_install()` läuft bei `cms_init` nur, wenn die Option `beratung_db_version` (über `OptionStore`) abweicht. Spalten-Migrationen laufen nach dem Anlegen aller Tabellen. Alle Tabellen besitzen `tenant_id` (vorbereitet für Mandantenfilter).
 
@@ -27,7 +27,7 @@ Indizes: `idx_slug_tenant` (UNIQUE), `idx_slug`, `idx_status`, `idx_template`, `
 
 ## `{prefix}beratung_settings`
 
-Schlüssel/Wert je Mandant (`UNIQUE (tenant_id, setting_key)`). Schlüssel und Standardwerte: `CMS_Beratung_Settings::defaults()` – Design (Farben, Radius, Abstände, Schriftgrößen), Kontakt (`contact_recipient_email`, Texte, `form_storage_enabled`, `notification_enabled`, `sender_copy_enabled`, `honeypot_enabled`), **Datenschutz** (`store_ip_enabled`, `store_user_agent_enabled`, `auto_delete_submissions_enabled`, `retention_days` = 180), SEO- und Tracking-Schalter, zentrale M365-FAQ-Konfiguration.
+Schlüssel/Wert je Mandant (`UNIQUE (tenant_id, setting_key)`). Schlüssel und Standardwerte: `CMS_Beratung_Settings::defaults()` – Design (Farben, Radius, Abstände, Schriftgrößen), Kontakt (`contact_recipient_email`, Texte, `form_storage_enabled`, `notification_enabled`, `sender_copy_enabled`, `honeypot_enabled`), **Datenschutz** (`store_ip_enabled`, `store_user_agent_enabled`, `auto_delete_submissions_enabled`, `retention_days` = 180), SEO-Schalter, zentrale M365-FAQ-Konfiguration.
 
 ## `{prefix}beratung_design_presets`
 

@@ -43,8 +43,6 @@ final class CMS_Beratung_Settings
             'footer_spacing' => '48',
             'card_spacing' => '24',
             'section_content_spacing' => '24',
-            'use_default_font' => '1',
-            'allow_custom_page_css_class' => '1',
             'contact_recipient_email' => '',
             'contact_subject_prefix' => '[CMS Beratung]',
             'privacy_text' => 'Ich stimme der Verarbeitung meiner Angaben zur Bearbeitung der Anfrage zu.',
@@ -54,8 +52,6 @@ final class CMS_Beratung_Settings
             'notification_enabled' => '1',
             'sender_copy_enabled' => '0',
             'honeypot_enabled' => '1',
-            'captcha_prepared' => '0',
-            'show_submissions_backend' => '1',
             'store_ip_enabled' => '0',
             'store_user_agent_enabled' => '0',
             'auto_delete_submissions_enabled' => '0',
@@ -70,13 +66,6 @@ final class CMS_Beratung_Settings
             'seo_canonical_enabled' => '1',
             'seo_noindex_per_page_enabled' => '1',
             'seo_nofollow_per_page_enabled' => '1',
-            'tracking_button_clicks_enabled' => '0',
-            'tracking_form_submit_enabled' => '0',
-            'tracking_anchor_clicks_enabled' => '0',
-            'tracking_faq_enabled' => '0',
-            'tracking_download_enabled' => '0',
-            'tracking_bookings_enabled' => '0',
-            'tracking_only_when_system_active' => '1',
         ];
     }
 
@@ -195,7 +184,8 @@ final class CMS_Beratung_Settings
 
             $raw = is_scalar($posted[$key]) ? (string) $posted[$key] : $default;
             if (self::is_checkbox($key)) {
-                $settings[$key] = $raw !== '' ? '1' : '0';
+                // Das Formular schickt für einen leeren Haken „0“ mit; auch das ist ein nicht leerer Text.
+                $settings[$key] = in_array(strtolower(trim($raw)), ['1', 'on', 'true', 'yes'], true) ? '1' : '0';
             } elseif (str_contains($key, 'color')) {
                 $settings[$key] = self::color($raw, $default);
             } elseif ($key === 'border_radius') {
@@ -317,7 +307,7 @@ final class CMS_Beratung_Settings
 
     private static function is_checkbox(string $key): bool
     {
-        return str_ends_with($key, '_enabled') || str_starts_with($key, 'seo_') || str_starts_with($key, 'tracking_') || in_array($key, ['use_default_font', 'allow_custom_page_css_class', 'captcha_prepared', 'show_submissions_backend'], true);
+        return str_ends_with($key, '_enabled') || str_starts_with($key, 'seo_');
     }
 
     private static function int_range(string $value, int $default, int $min, int $max): int

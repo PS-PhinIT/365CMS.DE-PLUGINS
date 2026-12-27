@@ -45,7 +45,6 @@ $this->flash();
         <?= $this->field('location', 'Standort', $speaker->location ?? '') ?>
         <?= $this->select('speaker_type', 'Speaker-Typ', (string) ($speaker->speaker_type ?? ''), $this->optionMap($taxonomies['speaker_types'] ?? [])) ?>
         <?= $this->statusSelect((string) ($speaker->status ?? 'published')) ?>
-        <?= $this->checkbox('featured', 'Als Highlight anzeigen', !empty($speaker->featured)) ?>
     </div></section>
 
     <section class="admin-card cms365-section"><h3>2. Bio</h3>
@@ -81,8 +80,8 @@ $this->flash();
 
     <section class="admin-card cms365-section"><h3>6. Preisklasse &amp; Verfügbarkeit</h3><div class="cms365-form-grid">
         <?= $this->select('price_class', 'Preisklasse', (string) ($speaker->price_class ?? ''), $this->optionMap($taxonomies['speaker_price_classes'] ?? [])) ?>
-        <?= $this->field('fee_min', 'Honorar min.', $speaker->fee_min ?? '', false, 'number') ?>
-        <?= $this->field('fee_max', 'Honorar max.', $speaker->fee_max ?? '', false, 'number') ?>
+        <?= $this->field('fee_min', 'Honorar min. (intern)', $speaker->fee_min ?? '', false, 'number') ?>
+        <?= $this->field('fee_max', 'Honorar max. (intern)', $speaker->fee_max ?? '', false, 'number') ?>
         <?= $this->field('currency', 'Währung', $speaker->currency ?? 'EUR') ?>
         <?= $this->field('availability', 'Verfügbarkeit', $speaker->availability ?? '') ?>
     </div></section>

@@ -1825,7 +1825,8 @@ final class CMS_365NET_Experts_And_Companie_Database
                 'skills_soft' => $this->cleanTextarea((string) ($row['skills_soft'] ?? ''), 2000),
                 'awards' => $this->cleanTextarea((string) ($row['awards'] ?? ''), 2000),
                 'certifications' => $this->cleanTextarea((string) ($row['certifications'] ?? ''), 2000),
-                'status' => in_array((string) ($row['status'] ?? 'active'), ['active', 'inactive'], true) ? (string) $row['status'] : 'active',
+                // Mitgelieferte Einträge nennen echte Personen und Firmen: erst nach Prüfung veröffentlichen.
+                'status' => 'inactive',
             ];
 
             if ($seedKeySupported) {
@@ -1879,7 +1880,8 @@ final class CMS_365NET_Experts_And_Companie_Database
                 'is_partner' => !empty($row['is_partner']) ? 1 : 0,
                 'is_top_partner' => !empty($row['is_top_partner']) ? 1 : 0,
                 'is_sponsor' => !empty($row['is_sponsor']) ? 1 : 0,
-                'status' => in_array((string) ($row['status'] ?? 'active'), ['active', 'inactive'], true) ? (string) $row['status'] : 'active',
+                // Mitgelieferte Einträge nennen echte Personen und Firmen: erst nach Prüfung veröffentlichen.
+                'status' => 'inactive',
             ];
 
             if ($seedKeySupported) {
