@@ -143,7 +143,7 @@ final class CMS_Booking
                 \CMS\Services\DataRetentionService::registerRule(new \CMS\Services\Retention\RetentionRule(
                     'cms_booking_customers',
                     'Buchungen: Kundendaten',
-                    'Anonymisiert Name, E-Mail, Telefon und Notizen abgeschlossener, stornierter und nicht wahrgenommener Termine nach Ablauf der Frist.',
+                    'Anonymisiert Name, E-Mail, Telefon und Notizen vergangener Buchungen nach Ablauf der Frist, unabhängig vom Status.',
                     static fn (): int => (int) (CMS_Booking_Installer::read_settings()['retention_days'] ?? 0),
                     static fn (): int => CMS_Booking_Bookings::instance()->count_anonymizable((int) (CMS_Booking_Installer::read_settings()['retention_days'] ?? 0)),
                     static fn (): int => CMS_Booking_Bookings::instance()->anonymize_older_than((int) (CMS_Booking_Installer::read_settings()['retention_days'] ?? 0)),

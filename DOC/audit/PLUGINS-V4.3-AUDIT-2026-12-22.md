@@ -76,7 +76,7 @@ Datenbankabfragen je Seitenaufruf als Gast, inklusive Core (vorher → nachher):
 **Produktentscheidungen**
 
 1. **Experts & Companies** veröffentlicht bei Neuinstallation 163 namentlich genannte Personen und 104 Firmen als aktiv, teils mit „(Profil zur Prüfung)“ im Text. **Erledigt am 27.12.:** Seeds werden inaktiv angelegt.
-2. **Buchungen:** Die Aufbewahrungsregel anonymisiert nur abgeschlossene, stornierte und nicht erschienene Termine. Vergangene offene oder bestätigte Buchungen bleiben mit Kundendaten gespeichert. Eine Ausweitung löscht unwiderruflich.
+2. **Buchungen:** Die Aufbewahrungsregel anonymisiert nur abgeschlossene, stornierte und nicht erschienene Termine. Vergangene offene oder bestätigte Buchungen bleiben mit Kundendaten gespeichert. Eine Ausweitung löscht unwiderruflich. **Erledigt am 27.12.**, siehe Nachtrag.
 3. **Buchungen:** Kunden können nicht selbst stornieren (die Stornofrist wird nur angezeigt). `contact_template` hat keine Wirkung, das Tageslimit je Anbieter keine Oberfläche.
 4. **Beratung:** Einstellungen ohne Wirkung und persönliche Aussagen in den Vorlagen. **Erledigt am 27.12.**, siehe Nachtrag.
 5. **Events & Speaker:** Felder ohne öffentliche Ausgabe: **erledigt am 27.12.**, siehe Nachtrag. Offen: Events ohne Datum laufen nie ab.
@@ -115,10 +115,11 @@ Testinstanz: frische Installation von 365CMS 4.3.1, PHP 8.4.28, MariaDB 11.4.14,
 | Beratung | 3.2.1 (Schema 6) | **Neuer Befund:** Jedes Speichern der globalen Einstellungen schaltete alle Haken ein, auch „IP speichern“, „User Agent speichern“ und die automatische Löschung von Anfragen (Fehler seit 2.9.709, im Audit vom 22.12. übersehen). Behoben. Vorlagen ohne Angaben zu einer bestimmten Person; bestehende Seiten behalten ihre Texte. Felder ohne Wirkung entfernt. |
 | Events & Speaker | 4.2.1 | Felder ohne Wirkung ausgeblendet, gespeicherte Werte bleiben erhalten; interne und öffentliche Kontaktfelder gekennzeichnet. |
 | Experts & Companies | 2.2.1 | Mitgelieferte Personen und Firmen werden inaktiv angelegt; bestehende Einträge behalten ihren Status. |
-| Buchungen, Promos, Projekte | 4.2.1, 4.2.1, 4.1.1 | Nur mit 4.3.2 getestet, keine Änderung am Code. |
+| Buchungen | 4.2.1 | Die Aufbewahrungsfrist gilt für alle vergangenen Buchungen, auch offene und bestätigte (Punkt 2). |
+| Promos, Projekte | 4.2.1, 4.1.1 | Nur mit 4.3.2 getestet, keine Änderung am Code. |
 
 **Bestehende Beratungs-Installationen:** Globale Einstellungen nach dem Update einmal prüfen. Der Fehler lässt sich nicht automatisch zurücknehmen, weil gewollte und ungewollte Haken nicht unterscheidbar sind.
 
-**Weiterhin offen:** Aufbewahrung offener und bestätigter Buchungen (Punkt 2), Stornierung durch Kunden (Punkt 3), Events ohne Datum, frühere SVG-Dateien. Events & Speaker veröffentlicht bei Neuinstallation weiterhin 174 mitgelieferte Speaker und 149 Events. Das Partnerband der Beratung („copilotberater.de Netzwerk“) ist vorbelegt, aber ausgeschaltet.
+**Weiterhin offen:** Stornierung durch Kunden (Punkt 3), Events ohne Datum, frühere SVG-Dateien. Events & Speaker veröffentlicht bei Neuinstallation weiterhin 174 mitgelieferte Speaker und 149 Events. Das Partnerband der Beratung („copilotberater.de Netzwerk“) ist vorbelegt, aber ausgeschaltet.
 
 **Geprüft mit 365CMS 4.3.2** (PHP 8.4.28, MariaDB 11.4.14): Update von 1cc3cec und von 636c1ee (Marketplace-Stand) ohne verlorene Zeilen, Beratungsseiten gegenüber 3.2.0 textgleich; Löschen ohne Reste, Neuinstallation aus den Paketen; Syntax aller PHP- und JS-Dateien; PHPStan ohne fehlende Klassen oder Methoden; 206 Admin- und 155 öffentliche Seiten (Stichprobe) mit HTTP 200 ohne PHP-Meldung; 72 Admin-Adressen als Gast und Mitglied umgeleitet; Speichern der geänderten Formulare; Browsertests. Die unter „Nicht geprüft“ genannten Punkte gelten weiter.

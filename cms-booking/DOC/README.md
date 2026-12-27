@@ -54,7 +54,7 @@ Alle Routen auch unter `/en/…`; dort gebuchte Termine erhalten englische Kunde
 |---|---|
 | Cron | `cms_cron_hourly` → `CMS_Booking_Notifications::send_due_reminders()` |
 | E-Mail | `CMS\Services\MailService::sendDetailed()` (Header `X-365CMS-Test-Source: cms-booking`, Reply-To aus den Einstellungen) |
-| Datenaufbewahrung | Regel `cms_booking_customers` (Aktion *anonymisieren*): Name, E-Mail, Telefon, Notizen und Meta abgeschlossener/stornierter/nicht wahrgenommener Termine nach `retention_days` |
+| Datenaufbewahrung | Regel `cms_booking_customers` (Aktion *anonymisieren*): Name, E-Mail, Telefon, Notizen und Meta aller Buchungen, deren Termin länger als `retention_days` Tage zurückliegt, unabhängig vom Status |
 | DSGVO | `dsgvo_export_data` schreibt die Buchungen der Person als JSON in die private Ablage (`PrivateStorageService`, `cms-booking/privacy-exports`; Download/Löschen unter Buchungen, Entfernung nach 30 Tagen); `dsgvo_delete_data` anonymisiert sie; `cms_member_export_data` ergänzt die Selbstauskunft (`buchungen`). Zuordnung über das Konto **und** die vom Core gelieferte (bestätigte) E-Mail-Adresse – auch Gastbuchungen |
 | Systemhinweise | `cms_booking_pending` – Anfragen, deren Termin unbearbeitet verstrichen ist |
 | Sitemap | `cms_sitemap_entries`: aktive Anbieter mit mindestens einer aktiven Leistung |

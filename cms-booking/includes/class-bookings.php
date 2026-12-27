@@ -618,15 +618,16 @@ final class CMS_Booking_Bookings
         $db = \CMS\Database::instance();
         $stmt = $db->prepare(
             "SELECT COUNT(*) FROM {$db->getPrefix()}bookings
-             WHERE booking_date < (CURDATE() - INTERVAL ? DAY) AND status IN (?, ?, ?) AND customer_email <> ?"
+             WHERE booking_date < (CURDATE() - INTERVAL ? DAY) AND customer_email <> ?"
         );
-        $stmt->execute([$days, self::STATUS_CANCELLED, self::STATUS_COMPLETED, self::STATUS_NO_SHOW, self::ANONYMIZED_EMAIL]);
+        $stmt->execute([$days, self::ANONYMIZED_EMAIL]);
 
         return (int) $stmt->fetchColumn();
     }
 
     /**
-     * Anonymisiert Kundendaten alter, abgeschlossener Buchungen (Statistik bleibt erhalten).
+     * Anonymisiert Kundendaten aller Buchungen, deren Termin länger als die Frist zurückliegt – unabhängig vom Status,
+     * denn nie bestätigte oder nicht abgeschlossene Buchungen behielten sie sonst unbegrenzt. Status und Termin bleiben.
      * Liefert die Anzahl anonymisierter Buchungen.
      */
     public function anonymize_older_than(int $days, int $batch = 500): int
@@ -641,10 +642,10 @@ final class CMS_Booking_Bookings
         for ($i = 0; $i < 40; $i++) {
             $select = $db->prepare(
                 "SELECT id FROM {$p}bookings
-                 WHERE booking_date < (CURDATE() - INTERVAL ? DAY) AND status IN (?, ?, ?) AND customer_email <> ?
+                 WHERE booking_date < (CURDATE() - INTERVAL ? DAY) AND customer_email <> ?
                  LIMIT {$batch}"
             );
-            $select->execute([$days, self::STATUS_CANCELLED, self::STATUS_COMPLETED, self::STATUS_NO_SHOW, self::ANONYMIZED_EMAIL]);
+            $select->execute([$days, self::ANONYMIZED_EMAIL]);
             $ids = array_map('intval', $select->fetchAll(\PDO::FETCH_COLUMN) ?: []);
             if ($ids === []) {
                 break;
