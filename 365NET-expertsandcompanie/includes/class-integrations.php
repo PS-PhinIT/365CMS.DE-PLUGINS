@@ -27,6 +27,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
     private const SEARCH_TYPES = ['experts', 'companies'];
 
     private static bool $registered = false;
+    private static bool $sitemapInvalidation = false;
 
     public static function register(): void
     {
@@ -43,6 +44,25 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         CMS\Hooks::addAction('cms_365net_speaker_deleted', [self::class, 'speakerDeleted'], 10);
         CMS\Hooks::addAction('cms_cron_daily', [self::class, 'prunePrivacyExports'], 60);
         CMS\Hooks::addAction('cms_init', [self::class, 'registerNoticeCheck'], 20);
+        CMS\Hooks::addAction('cms_365net_excomp_changed', [self::class, 'invalidateSitemap'], 90);
+    }
+
+    /** Gespeicherte Sitemap verwerfen, einmal je Aufruf und erst nach der letzten Änderung. */
+    public static function invalidateSitemap(): void
+    {
+        if (self::$sitemapInvalidation) {
+            return;
+        }
+        self::$sitemapInvalidation = true;
+        register_shutdown_function(static function (): void {
+            try {
+                if (class_exists('CMS\\Services\\SEOService')) {
+                    \CMS\Services\SEOService::getInstance()->invalidateSavedSitemaps();
+                }
+            } catch (\Throwable $e) {
+                error_log('CMS 365NET Experts & Companies [sitemap]: ' . $e->getMessage());
+            }
+        });
     }
 
     private static function db(): ?CMS_365NET_Experts_And_Companie_Database

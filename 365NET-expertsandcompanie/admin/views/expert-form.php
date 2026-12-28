@@ -58,7 +58,7 @@ $linkedSpeakerId = (int) ($item->linked_speaker_id ?? 0);
             <?= $A::textField('email', 'E-Mail (erscheint als Kontakt-Button)', $v('email'), 'email', 'maxlength="180"') ?>
             <?= $A::textField('position', 'Position', $v('position')) ?>
             <?= $A::textField('company', 'Unternehmen (Freitext)', $v('company')) ?>
-            <?= $A::textField('website', 'Website', $v('website'), 'url', 'placeholder="https://…"') ?>
+            <?= $A::textField('website', 'Website', $v('website'), 'url', 'placeholder="https://…" maxlength="600"') ?>
             <?= $A::textField('city', 'Stadt', (string) ($item->location_city ?? $item->city ?? '')) ?>
             <?= $A::textField('country', 'Land', $v('country')) ?>
             <?= $A::mediaField('photo_url', 'Profilbild', $v('photo_url'), 'Profilbild hochladen oder aus der Mediathek auswählen.') ?>

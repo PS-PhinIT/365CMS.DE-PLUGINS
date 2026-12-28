@@ -60,7 +60,7 @@ $linkedSpeakerId = (int) ($item->linked_speaker_id ?? 0);
             <?= $A::textField('company_size', 'Firmengröße', $v('company_size')) ?>
             <?= $A::textField('employee_count', 'Mitarbeitende', $v('employee_count'), 'number', 'min="0" step="1"') ?>
             <?= $A::textField('founded_year', 'Gründungsjahr', $v('founded_year'), 'number', 'min="1000" max="2100" step="1"') ?>
-            <?= $A::textField('website', 'Website', $v('website'), 'url', 'placeholder="https://…"') ?>
+            <?= $A::textField('website', 'Website', $v('website'), 'url', 'placeholder="https://…" maxlength="600"') ?>
             <?= $A::mediaField('logo_url', 'Logo / Profilbild', $v('logo_url'), 'Logo hochladen oder aus der Mediathek auswählen.') ?>
             <?= $A::selectField('status', 'Status', $v('status', 'active') === 'inactive' ? 'inactive' : 'active', ['active' => 'Aktiv (öffentlich sichtbar)', 'inactive' => 'Inaktiv (ausgeblendet)']) ?>
         </div>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.2.3 - 2026-12-28
+
+Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Statistik: Je IP-Adresse zählen höchstens 30 Klicks in 10 Minuten, auch für den Webhook-Export. Weitergeleitet wird immer.
+- Fix: Scheitert das Löschen einer Platzierung, behalten die Promos ihre Zuordnung.
+
 ## 4.2.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.

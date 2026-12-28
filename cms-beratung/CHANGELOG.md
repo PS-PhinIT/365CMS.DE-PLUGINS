@@ -2,6 +2,14 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.2.3 - 2026-12-28
+
+Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Datenschutz: Beim Bild-Upload entfernt das Plugin Aufnahmeort und Kameradaten, wie die Mediathek (Medien-Einstellung „EXIF-Daten entfernen“).
+- Fix: Die Seitensuche durchsucht nur noch sichtbare Texte aktiver Bereiche. Bisher fand sie auch interne Bezeichnungen, Texte ausgeschalteter Bereiche und technische Feldnamen; die Groß- und Kleinschreibung zählte mit.
+- Spamschutz: Die Mindestzeit des Core-Antispam wirkt jetzt auch im Anfrageformular.
+
 ## 3.2.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.

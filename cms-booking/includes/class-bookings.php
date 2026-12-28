@@ -135,7 +135,12 @@ final class CMS_Booking_Bookings
 
         // Hook auslösen
         if (class_exists('CMS\Hooks')) {
-            \CMS\Hooks::doAction('booking_created', $bookingId, $fields + ['auto_confirm' => !empty($data['auto_confirm'])]);
+            // Die Buchung ist gespeichert: Ein Fehler in einem Listener darf dem Kunden nicht als „nicht gespeichert“ erscheinen.
+            try {
+                \CMS\Hooks::doAction('booking_created', $bookingId, $fields + ['auto_confirm' => !empty($data['auto_confirm'])]);
+            } catch (\Throwable $e) {
+                error_log('[cms-booking] booking_created #' . $bookingId . ': ' . $e->getMessage());
+            }
         }
 
         return $bookingId;

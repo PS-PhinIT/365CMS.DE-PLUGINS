@@ -595,7 +595,12 @@ final class CMS_365NET_Experts_And_Companie_Admin
         if ($action === 'save') {
             self::guardPost($entity === 'experts' ? 'excomp_expert_form' : 'excomp_company_form', $listUrl);
             $id = max(0, (int) ($_POST['id'] ?? 0));
-            $saved = $entity === 'experts' ? $db->saveExpert(self::expertPayload($id)) : $db->saveCompany(self::companyPayload($id));
+            try {
+                $saved = $entity === 'experts' ? $db->saveExpert(self::expertPayload($id)) : $db->saveCompany(self::companyPayload($id));
+            } catch (\Throwable $e) {
+                error_log('CMS 365NET Experts & Companies [save ' . $entity . ']: ' . $e->getMessage());
+                $saved = false;
+            }
             if ($saved === false) {
                 $target = $id > 0
                     ? self::url($listSlug, ['action' => 'edit', 'id' => $id, 'notice' => 'save_failed'])

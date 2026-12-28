@@ -1,5 +1,13 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.3 - 2026-12-28
+
+Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Neue, geänderte und gelöschte Events und Speaker erscheinen sofort in der Sitemap. Bisher blieb die gespeicherte Fassung stehen, auch nach einer DSGVO-Löschung.
+- Fix: Zwei Installationen mit unterschiedlichem Tabellenpräfix können sich eine Datenbank teilen. Feste Constraint-Namen verhinderten das bei der zweiten Installation. Bestehende Tabellen bleiben unverändert.
+- Fix: Suchadressen mit Arrays (`?q[]=`) schreiben keine PHP-Warnung mehr.
+
 ## 4.2.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.

@@ -2724,7 +2724,8 @@ final class CMS_365NET_Experts_And_Companie_Database
             $value = 'https://' . ltrim($value, '/');
         }
 
-        return filter_var($value, FILTER_VALIDATE_URL) ? $value : '';
+        // Spaltenlänge 600: eine abgeschnittene Adresse wäre falsch, eine zu lange bricht das Speichern ab.
+        return mb_strlen($value, 'UTF-8') <= 600 && filter_var($value, FILTER_VALIDATE_URL) ? $value : '';
     }
 
     private function cleanMediaUrl(string $value): string
@@ -2762,7 +2763,8 @@ final class CMS_365NET_Experts_And_Companie_Database
             return null;
         }
 
-        return (int) $string;
+        // Wertebereich der Spalten (INT)
+        return max(-2147483648, min(2147483647, (int) $string));
     }
 
     private function cleanPositiveInt(mixed $value): ?int
@@ -3028,6 +3030,7 @@ final class CMS_365NET_Experts_And_Companie_Database
             return null;
         }
 
-        return (float) $normalized;
+        // Wertebereich der Spalten (DECIMAL(10,2))
+        return max(-99999999.99, min(99999999.99, (float) $normalized));
     }
 }

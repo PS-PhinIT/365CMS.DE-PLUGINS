@@ -102,7 +102,7 @@ final class CMS_Promos_Public_Controller
         }
 
         $repository = CMS_Promos_Repository::instance();
-        if ($this->should_count_request()) {
+        if ($this->should_count_request() && $this->click_rate_limit_ok()) {
             $repository->increment_click((int) $promo['id']);
             $this->dispatch_click_export_event($promo, $targetUrl, $lang, $repository->get_settings());
         }
@@ -174,6 +174,27 @@ final class CMS_Promos_Public_Controller
      * Nur echte Aufrufe zählen: HEAD, Prefetch und Crawler/Monitoring verfälschen sonst die Statistik
      * (gleiche Regeln wie der Beitragszähler des Core, ThemeRouter::shouldCountPostView()).
      */
+    /** Je IP höchstens 30 gezählte Klicks in 10 Minuten; weitergeleitet wird immer. */
+    private function click_rate_limit_ok(): bool
+    {
+        if (!class_exists('CMS\\Security') || !method_exists(\CMS\Security::class, 'getClientIp')) {
+            return true;
+        }
+        try {
+            $ip = (string) \CMS\Security::getClientIp();
+            if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+                return true;
+            }
+            if (method_exists(\CMS\Security::class, 'consumeDbRateLimit')) {
+                return \CMS\Security::consumeDbRateLimit($ip, 'cms_promos_click', 30, 600);
+            }
+
+            return \CMS\Security::checkRateLimit('cms_promos_click', 30, 600);
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
     private function should_count_request(): bool
     {
         if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {

@@ -130,6 +130,23 @@ final class CMS_Beratung_Admin_Pages
         }
     }
 
+    /** Aufnahmeort und Kameradaten entfernen, wie beim Upload in die Mediathek (Core-Einstellung `strip_exif`). */
+    private static function strip_image_metadata(string $path): void
+    {
+        if (!class_exists('CMS\\Services\\Media\\ImageMetadataStripper')) {
+            return;
+        }
+        try {
+            if (class_exists('CMS\\Services\\MediaService') && empty(\CMS\Services\MediaService::getInstance()->getSettings()['strip_exif'])) {
+                return;
+            }
+            \CMS\Services\Media\ImageMetadataStripper::stripFile($path);
+            clearstatcache(true, $path);
+        } catch (\Throwable $e) {
+            error_log('[cms-beratung] Bild-Metadaten nicht entfernt: ' . $e->getMessage());
+        }
+    }
+
     public static function handle_media_upload(): void
     {
         self::check_access();
@@ -185,6 +202,7 @@ final class CMS_Beratung_Admin_Pages
         }
 
         @chmod($targetPath, 0644);
+        self::strip_image_metadata($targetPath);
 
         $relativePath = 'beratung/' . $filename;
         $url = '/uploads/' . $relativePath;

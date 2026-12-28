@@ -36,6 +36,7 @@ final class CMS_Beratung_Renderer
         }
         $csrfToken = class_exists('CMS\\Security') ? (string) \CMS\Security::instance()->generateToken('beratung_form_' . (int) ($page['id'] ?? 0)) : '';
         $formGuardToken = class_exists('CMS\\Security') ? (string) \CMS\Security::instance()->generateToken('form_guard') : '';
+        CMS_Beratung_Forms::mark_form_started();
 
         include CMS_BERATUNG_PLUGIN_DIR . 'templates/landingpage.php';
     }

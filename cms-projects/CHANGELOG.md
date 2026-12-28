@@ -1,5 +1,11 @@
 # Changelog – CMS Projects
 
+## 4.1.3 - 2026-12-28
+
+Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Liegt 365CMS in einem Unterordner, laden die öffentlichen Projektseiten ihr Stylesheet.
+
 ## 4.1.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.

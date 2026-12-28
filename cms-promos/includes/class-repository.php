@@ -385,14 +385,21 @@ final class CMS_Promos_Repository
             return ['success' => false, 'error' => 'Ungueltige Platzierung.'];
         }
 
+        $pdo = $this->db->getPdo();
         try {
+            // Atomar: Scheiterte das Löschen, verloren die Promos sonst trotzdem ihre Platzierung.
+            $pdo->beginTransaction();
             $stmt = $this->db->prepare("UPDATE {$this->prefix}promos SET placement_id = NULL WHERE placement_id = ?");
             $stmt->execute([$id]);
             $stmt = $this->db->prepare("DELETE FROM {$this->prefix}promo_placements WHERE id = ?");
             $stmt->execute([$id]);
+            $pdo->commit();
             $this->invalidate_read_caches();
             return ['success' => true, 'message' => 'Platzierung gelöscht.'];
         } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
             $this->log_error('Failed to delete placement', $e);
             return ['success' => false, 'error' => 'Die Platzierung konnte nicht gelöscht werden.'];
         }

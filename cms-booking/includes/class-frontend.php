@@ -27,6 +27,8 @@ final class CMS_Booking_Frontend
      */
     private const RATE_LIMIT_MAX = 10;
     private const RATE_LIMIT_WINDOW = 3600;
+    /** Zeitpunkt des Formularaufrufs in der Sitzung (Mindestzeit des Core-Antispam). */
+    private const FORM_STARTED_KEY = 'cms_booking_form_started';
     private const RATE_LIMIT_ACTION = 'booking_submit';
 
     private static ?self $instance = null;
@@ -162,6 +164,9 @@ final class CMS_Booking_Frontend
         $csrfToken = '';
         if (class_exists('CMS\Security')) {
             $csrfToken = \CMS\Security::instance()->generateToken('booking_submit');
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION[self::FORM_STARTED_KEY] = time();
+            }
         }
 
         // Die Seite enthält ein CSRF-Token: nicht in gemeinsamen Caches ablegen.
@@ -244,6 +249,10 @@ final class CMS_Booking_Frontend
             } elseif ($startTime === '' || !$this->is_valid_time($startTime)) {
                 $error = $this->t('error_valid_time_required', $lang, 'Bitte wählen Sie eine Uhrzeit.');
             }
+        }
+
+        if ($error === '' && $this->is_spam((string) $customerName, (string) $customerEmail, $notes)) {
+            $error = $this->t('error_spam_detected', $lang, 'Spam erkannt.');
         }
 
         // Verfügbarkeit prüfen
@@ -830,6 +839,32 @@ final class CMS_Booking_Frontend
         }
 
         return true;
+    }
+
+    /** Core-Antispam (Sperrliste, Linkanzahl, Mindestzeit …), greift nur, wenn er im Core aktiviert ist. */
+    private function is_spam(string $name, string $email, string $notes): bool
+    {
+        if (!class_exists('CMS\\Services\\AntispamService')) {
+            return false;
+        }
+        try {
+            $result = \CMS\Services\AntispamService::getInstance()->evaluate([
+                'honeypot_value' => '',
+                'started_at' => (int) ($_SESSION[self::FORM_STARTED_KEY] ?? 0),
+                'content' => $notes,
+                'email' => $email,
+                'author_name' => $name,
+                'ip_address' => $this->client_ip(),
+                'user_agent' => (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''),
+                'source' => 'cms-booking',
+            ]);
+
+            return !empty($result['rejected']);
+        } catch (\Throwable $e) {
+            error_log('[cms-booking] Spamprüfung nicht möglich: ' . $e->getMessage());
+
+            return false;
+        }
     }
 
     private function record_booking_attempt(): void

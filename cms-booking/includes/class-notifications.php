@@ -15,6 +15,9 @@ final class CMS_Booking_Notifications
 {
     private static ?self $instance = null;
 
+    /** Letzter Versand scheiterte vorübergehend (Klassifizierung des Core-MailService). */
+    private bool $lastFailureRetryable = false;
+
     public static function instance(): self
     {
         return self::$instance ??= new self();
@@ -420,10 +423,12 @@ HTML;
     /**
      * Versand über den Core-MailService (SMTP/Graph, Mail-Log, Zustellfehler-Klassifizierung).
      * Die Absenderadresse aus den Booking-Einstellungen wird als Reply-To gesetzt; der Absender
-     * selbst folgt der zentralen Mail-Konfiguration (SPF/DKIM).
+     * selbst folgt der zentralen Mail-Konfiguration (SPF/DKIM). Ist die Mail-Warteschlange des Cores aktiv, übernimmt sie
+     * Versand und Wiederholungen; sonst wartet der Kunde beim Absenden nicht auf den Mailserver.
      */
     private function send(string $to, string $subject, string $htmlBody): bool
     {
+        $this->lastFailureRetryable = false;
         $to = $this->sanitize_email($to);
         if ($to === '') {
             return false;
@@ -441,6 +446,10 @@ HTML;
             return false;
         }
 
+        if ($this->enqueue($to, $subject, $htmlBody, $headers)) {
+            return true;
+        }
+
         try {
             $result = \CMS\Services\MailService::getInstance()->sendDetailed($to, $subject, $htmlBody, $headers);
         } catch (\Throwable $e) {
@@ -449,11 +458,40 @@ HTML;
         }
 
         if (empty($result['success'])) {
+            $this->lastFailureRetryable = !empty($result['retryable']);
             $this->log_notice('booking notification mail not sent: ' . (string) ($result['error'] ?? 'unbekannt'));
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * In die Mail-Warteschlange des Cores stellen. `false`: Warteschlange aus oder nicht nutzbar, dann direkt senden.
+     *
+     * @param array<string,string> $headers
+     */
+    private function enqueue(string $to, string $subject, string $htmlBody, array $headers): bool
+    {
+        if (!class_exists('CMS\\Services\\MailQueueService')) {
+            return false;
+        }
+
+        try {
+            $queue = \CMS\Services\MailQueueService::getInstance();
+            if (!$queue->shouldQueue($headers)) {
+                return false;
+            }
+            $result = $queue->enqueue($to, $subject, $htmlBody, $headers, null, 'cms-booking');
+            if (!empty($result['success'])) {
+                return true;
+            }
+            $this->log_notice('booking notification not queued: ' . (string) ($result['error'] ?? 'unbekannt'));
+        } catch (\Throwable $e) {
+            $this->log_notice('booking notification not queued: ' . $e->getMessage());
+        }
+
+        return false;
     }
 
     /**
@@ -469,13 +507,20 @@ HTML;
         $hours = max(1, (int) ($this->get_setting('reminder_hours') ?: 24));
         $bookings = CMS_Booking_Bookings::instance();
         $sent = 0;
+        $temporaryFailures = 0;
         foreach ($bookings->get_due_reminders($hours) as $booking) {
             $lang = $this->customer_lang($booking);
             $subject = ($lang === 'en' ? 'Appointment reminder – ' : 'Terminerinnerung – ') . $this->service_title($booking, $lang);
             if ($this->send((string) $booking['customer_email'], $subject, $this->render_template('customer-reminder', $booking, $lang))) {
                 $sent++;
+            } elseif ($this->lastFailureRetryable) {
+                // Vorübergehender Fehler (Mailserver nicht erreichbar): beim nächsten Lauf erneut, höchstens bis zum Termin.
+                if (++$temporaryFailures >= 3) {
+                    break;
+                }
+                continue;
             }
-            // Auch bei Zustellfehlern markieren, damit kein Mail-Sturm bei dauerhaft ungültigen Adressen entsteht.
+            // Auch bei dauerhaften Fehlern markieren, damit ungültige Adressen nicht stündlich angeschrieben werden.
             $bookings->mark_reminder_sent((int) $booking['id']);
         }
 

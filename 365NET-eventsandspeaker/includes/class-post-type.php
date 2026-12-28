@@ -91,8 +91,8 @@ final class CMS_365NET_Events_Post_Type
     {
         $db = CMS_365NET_Events_Database::instance();
         $settings = $db->getSettings();
-        $search = $this->cleanQuery((string) ($_GET['q'] ?? ''));
-        $showPast = (string) ($_GET['past'] ?? '') === '1';
+        $search = $this->cleanQuery(self::queryValue('q', ''));
+        $showPast = self::queryValue('past', '') === '1';
         $page = $this->pageNumber();
         $eventArgs = [
             'status' => 'published',
@@ -159,7 +159,7 @@ final class CMS_365NET_Events_Post_Type
 
     public function singleEvent(string $slug = ''): void
     {
-        $slug = $slug !== '' ? $slug : (string) ($_GET['slug'] ?? '');
+        $slug = $slug !== '' ? $slug : self::queryValue('slug', '');
         $db = CMS_365NET_Events_Database::instance();
         $event = $db->getEventBySlug($this->cleanSlug($slug));
         if (!$event || (string) $event->status !== 'published') {
@@ -200,7 +200,7 @@ final class CMS_365NET_Events_Post_Type
     public function archiveSpeakers(): void
     {
         $db = CMS_365NET_Events_Database::instance();
-        $search = $this->cleanQuery((string) ($_GET['q'] ?? ''));
+        $search = $this->cleanQuery(self::queryValue('q', ''));
         $page = $this->pageNumber();
         $speakerArgs = ['status' => 'published', 'search' => $search, 'public_counts' => true];
         $total = $db->countSpeakers($speakerArgs);
@@ -232,7 +232,7 @@ final class CMS_365NET_Events_Post_Type
 
     public function singleSpeaker(string $slug = ''): void
     {
-        $slug = $slug !== '' ? $slug : (string) ($_GET['slug'] ?? '');
+        $slug = $slug !== '' ? $slug : self::queryValue('slug', '');
         $db = CMS_365NET_Events_Database::instance();
         $speaker = $db->getSpeakerBySlug($this->cleanSlug($slug));
         if (!$speaker || (string) $speaker->status !== 'published') {
@@ -276,10 +276,10 @@ final class CMS_365NET_Events_Post_Type
     public function legacyEvents(): void
     {
         $query = [];
-        if ((string) ($_GET['past'] ?? '') === '1') {
+        if (self::queryValue('past', '') === '1') {
             $query['time'] = 'past';
         }
-        $q = $this->cleanQuery((string) ($_GET['q'] ?? ''));
+        $q = $this->cleanQuery(self::queryValue('q', ''));
         if ($q !== '') {
             $query['q'] = $q;
         }
@@ -315,7 +315,7 @@ final class CMS_365NET_Events_Post_Type
     {
         $query = [];
         foreach (['q', 'sort'] as $key) {
-            $value = $this->cleanQuery((string) ($_GET[$key] ?? ''));
+            $value = $this->cleanQuery(self::queryValue($key, ''));
             if ($value !== '') {
                 $query[$key] = $value;
             }
@@ -686,5 +686,13 @@ final class CMS_365NET_Events_Post_Type
         $value = trim($value);
         $value = preg_replace('/[^a-zA-Z0-9_-]+/', '', $value) ?? '';
         return substr($value, 0, 255);
+    }
+
+    /** Suchparameter als Text; Arrays (`?q[]=`) zählen als nicht gesetzt. */
+    private static function queryValue(string $key, string $default = ''): string
+    {
+        $value = $_GET[$key] ?? $default;
+
+        return is_scalar($value) ? (string) $value : $default;
     }
 }
