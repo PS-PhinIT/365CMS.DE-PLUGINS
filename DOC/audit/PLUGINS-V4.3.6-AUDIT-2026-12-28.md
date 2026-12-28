@@ -23,8 +23,9 @@ Alle sechs Plugins laufen mit 365CMS 4.3.6 und PHP 8.4.29. Alle genutzten Core-K
 | 2 | niedrig | Promos | Gleiche Ursache: Eine neue Webhook-URL wurde nur mit „konnten nicht gespeichert werden“ abgelehnt. Nachgestellt. | Die Meldung nennt Grund und Abhilfe. |
 | 3 | niedrig | Experts & Companies | Die Selbstauskunft im Mitgliederbereich (`cms_member_export_data`) enthielt weder Expert-Profil noch Firmen-Kontaktdaten. Die Auskunft durch Administratoren enthielt beides. | Filter ergänzt, Zuordnung nur über die bestätigte E-Mail-Adresse. |
 | 4 | niedrig | Buchungen | Die früheren Admin-Adressen (`booking-dashboard`, `booking-bookings` …) funktionierten nur über eine Zuordnung im Core, die dort als vorläufig gekennzeichnet ist (REFS-24). | Das Plugin meldet sie über `cms_plugin_admin_page_fallback`. |
-| 5 | Hinweis | alle | Systemhinweise waren ohne Berechtigung registriert. Derzeit ohne Folgen, weil der Core die Hinweise nur Administratoren ausliefert. | `registerCheck()` erhält `manage_options` (seit 4.3.5). |
-| 6 | Hinweis | Projekte | Suche nach Sprachhelfern in `plugins/shared`; die Helfer liefert der Core seit 4.0.0. | Entfernt. |
+| 5 | niedrig | Buchungen | DSGVO-Auskunft, Selbstauskunft und Löschung erfassten nur Buchungen, nicht die Daten von Personen, die selbst Anbieter sind. | Auskünfte ergänzt; die Löschung entfernt E-Mail, Telefon und Kontoverknüpfung. |
+| 6 | Hinweis | alle | Systemhinweise waren ohne Berechtigung registriert. Derzeit ohne Folgen, weil der Core die Hinweise nur Administratoren ausliefert. | `registerCheck()` erhält `manage_options` (seit 4.3.5). |
+| 7 | Hinweis | Projekte | Suche nach Sprachhelfern in `plugins/shared`; die Helfer liefert der Core seit 4.0.0. | Entfernt. |
 
 ## Abgleich mit dem Core-Audit 4.3.6
 
@@ -39,7 +40,7 @@ Alle sechs Plugins laufen mit 365CMS 4.3.6 und PHP 8.4.29. Alle genutzten Core-K
 
 ## Offen (nicht geändert)
 
-1. **Buchungen, Anbieterdaten:** `dsgvo_export_data` und `dsgvo_delete_data` erfassen nur Buchungen von Kunden. Ist die Person selbst Anbieter, bleiben Name, E-Mail, Telefon und die Kontoverknüpfung in `booking_providers` stehen und fehlen in der Auskunft. Nicht geändert, weil eine automatische Löschung laufende Buchungen und Benachrichtigungen träfe. Bis dahin von Hand bearbeiten.
+1. **Buchungen, Anbieterprofil:** Nach einer DSGVO-Löschung bleiben Name, Bild und Biografie des Anbieters stehen, damit bestehende Buchungen weiterlaufen. Bei Bedarf von Hand entfernen; das Audit-Log weist darauf hin.
 2. **404-Protokoll:** Eigene 404-Seiten von Buchungen, Events & Speaker, Experts & Companies, Promos und Projekte erscheinen nicht im 404-Protokoll des Cores. Beratung nutzt `Router::render404()`.
 3. **Core:** Die feste Zuordnung für `cms-booking` in `AdminRouter::resolvePluginAdminFallback()` kann entfallen, sobald 4.2.3 verbreitet ist.
 4. **Core:** Nach einer Neuinstallation fehlte in der Testumgebung die Tabelle `cms_privacy_requests`. Das endgültige Löschen eines Kontos gelang, schrieb aber einen Datenbankfehler ins Protokoll.

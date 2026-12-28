@@ -402,16 +402,22 @@ final class CMS_Booking
         }
     }
 
-    /** Filter `cms_member_export_data`: Buchungen in der Selbstauskunft des Mitgliederbereichs. */
+    /** Filter `cms_member_export_data`: Buchungen und Anbieterdaten in der Selbstauskunft des Mitgliederbereichs. */
     public function member_export_data(mixed $export = [], mixed $userId = 0, mixed $email = ''): mixed
     {
         if (!is_array($export) || !class_exists('CMS_Booking_Bookings')) {
             return $export;
         }
         try {
-            $entries = CMS_Booking_Bookings::instance()->export_entries(is_numeric($userId) ? (int) $userId : 0, is_string($email) ? trim($email) : '');
+            $userId = is_numeric($userId) ? (int) $userId : 0;
+            $email = is_string($email) ? trim($email) : '';
+            $entries = CMS_Booking_Bookings::instance()->export_entries($userId, $email);
             if ($entries !== []) {
                 $export['buchungen'] = $entries;
+            }
+            $providers = CMS_Booking_Providers::instance()->export_entries($userId, $email);
+            if ($providers !== []) {
+                $export['buchungsanbieter'] = $providers;
             }
         } catch (\Throwable $e) {
             error_log('[cms-booking] Selbstauskunft fehlgeschlagen: ' . $e->getMessage());

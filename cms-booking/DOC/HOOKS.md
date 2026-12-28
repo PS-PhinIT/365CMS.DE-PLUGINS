@@ -14,8 +14,8 @@
 | `cms_cron_hourly` | Action | Terminerinnerungen |
 | `cms_sitemap_entries` | Filter | `/booking/<anbieter>`; nach Änderungen an Anbietern/Leistungen wird das gespeicherte Sitemap-Bundle verworfen (`SEOService::invalidateSavedSitemaps()`) |
 | `cms_public_form_persistent_token` | Filter | meldet für `POST /booking/<anbieter>/<leistung>` das eigene Token (`booking_submit`) an, statt des Core-Einmaltokens `form_guard` |
-| `dsgvo_export_data`, `dsgvo_delete_data` | Action | DSGVO-Auskunft (Datei in der privaten Ablage) und -Löschung (Anonymisierung) – je über Konto und E-Mail |
-| `cms_member_export_data` (20) | Filter | Buchungen in der Selbstauskunft (`buchungen`) |
+| `dsgvo_export_data`, `dsgvo_delete_data` | Action | DSGVO-Auskunft (Datei in der privaten Ablage) und -Löschung (Buchungen anonymisiert; bei Anbietern E-Mail, Telefon und Kontoverknüpfung entfernt) – je über Konto und E-Mail |
+| `cms_member_export_data` (20) | Filter | Buchungen und eigene Anbieterdaten in der Selbstauskunft (`buchungen`, `buchungsanbieter`) |
 | `cms_cron_daily` (50) | Action | Auskunftsdateien älter als 30 Tage entfernen |
 
 Registrierungen: `DataRetentionService::registerRule('cms_booking_customers')`, `AdminNoticeService::registerCheck('cms_booking_pending')`.

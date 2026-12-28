@@ -819,18 +819,19 @@ final class CMS_Booking_Bookings
         $userId = is_numeric($userId) ? (int) $userId : 0;
         $email  = is_string($email) ? trim($email) : '';
         $entries = $this->export_entries($userId, $email);
-        if ($entries === []) {
+        $providers = class_exists('CMS_Booking_Providers') ? CMS_Booking_Providers::instance()->export_entries($userId, $email) : [];
+        if ($entries === [] && $providers === []) {
             return;
         }
         if (class_exists('CMS_Booking_Privacy')) {
-            CMS_Booking_Privacy::write_export($userId > 0 ? $userId : null, $email, $entries);
+            CMS_Booking_Privacy::write_export($userId > 0 ? $userId : null, $email, $entries, $providers);
         }
         if (class_exists('CMS\Hooks')) {
-            \CMS\Hooks::doAction('dsgvo_export_data_booking', $userId, ['bookings' => $entries]);
+            \CMS\Hooks::doAction('dsgvo_export_data_booking', $userId, ['bookings' => $entries, 'providers' => $providers]);
         }
     }
 
-    /** Hook `dsgvo_delete_data` (user_id, E-Mail): Buchungen der Person anonymisieren, Meta löschen. */
+    /** Hook `dsgvo_delete_data` (user_id, E-Mail): Buchungen der Person anonymisieren, Meta löschen, Anbieter-Kontaktdaten entfernen. */
     public function delete_user_data(mixed $userId = null, mixed $email = null): void
     {
         $userId = is_numeric($userId) ? (int) $userId : 0;
@@ -838,6 +839,9 @@ final class CMS_Booking_Bookings
         [$where, $params] = $this->person_where($userId, $email, false);
         if ($where === '') {
             return;
+        }
+        if (class_exists('CMS_Booking_Providers')) {
+            CMS_Booking_Providers::instance()->delete_personal_data($userId, $email);
         }
 
         $db = \CMS\Database::instance();
