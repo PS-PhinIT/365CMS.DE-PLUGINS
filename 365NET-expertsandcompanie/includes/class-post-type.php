@@ -328,11 +328,11 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             return;
         }
 
-        $search = $this->cleanText((string) ($_GET['q'] ?? ''), 120);
-        $city = $this->cleanText((string) ($_GET['city'] ?? ''), 80);
+        $search = $this->cleanText(self::queryString('q'), 120);
+        $city = $this->cleanText(self::queryString('city'), 80);
         $type = $routeType;
         if ($routeType === 'all') {
-            $type = $this->allowValue((string) ($_GET['type'] ?? 'all'), ['all', 'experts', 'companies']) ?? 'all';
+            $type = $this->allowValue(self::queryString('type', 'all'), ['all', 'experts', 'companies']) ?? 'all';
         }
 
         $db = CMS_365NET_Experts_And_Companie_Database::instance();
@@ -532,6 +532,11 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             $this->jsonResponse(['success' => 0, 'message' => 'Die Datei konnte nicht gespeichert werden.'], 500);
         }
         @chmod($targetPath, 0644);
+        // Wie die Mediathek: Aufnahmeort und Kameradaten (EXIF/GPS) nicht veröffentlichen.
+        if (class_exists('CMS\\Services\\Media\\ImageMetadataStripper')) {
+            CMS\Services\Media\ImageMetadataStripper::stripFile($targetPath);
+        }
+        clearstatcache(true, $targetPath);
 
         $relativePath = 'experts-companie/' . $filename;
         $url = '/uploads/' . $relativePath;
@@ -541,6 +546,14 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             'path' => $relativePath,
             'file' => ['url' => $url, 'path' => $relativePath, 'name' => $filename, 'size' => filesize($targetPath) ?: $size],
         ]);
+    }
+
+    /** Query-Parameter als Text; Arrays (?q[]=…) gelten als nicht gesetzt. */
+    private static function queryString(string $key, string $default = ''): string
+    {
+        $value = $_GET[$key] ?? $default;
+
+        return is_scalar($value) ? (string) $value : $default;
     }
 
     /** MIME-Typ per finfo-Objekt (wird automatisch freigegeben, PHP 8.5-konform). */

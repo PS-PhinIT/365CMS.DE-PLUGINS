@@ -34,7 +34,7 @@ final class CMS_Projects_Public
         $projects = $this->service->getPublicProjects();
         $currentProject = null;
         $dashboard = null;
-        $this->renderTemplate($projects, $currentProject, $dashboard, 'archive');
+        $this->renderTemplate($projects, $currentProject, $dashboard, 'archive', count($projects));
     }
 
     public function singlePage(string $slug = ''): void
@@ -48,17 +48,17 @@ final class CMS_Projects_Public
             return;
         }
 
-        $projects = $this->service->getPublicProjects();
         $dashboard = $this->service->getProjectDashboardPayload((int) $project['id'], 'public');
         if ($dashboard === null) {
             $this->renderNotFound();
             return;
         }
 
-        $this->renderTemplate($projects, $project, $dashboard, 'single');
+        $projectCount = (int) ($this->service->getSummary()['public_projects'] ?? 0);
+        $this->renderTemplate([], $project, $dashboard, 'single', $projectCount);
     }
 
-    private function renderTemplate(array $projects, ?array $currentProject, ?array $dashboard, string $view): void
+    private function renderTemplate(array $projects, ?array $currentProject, ?array $dashboard, string $view, int $projectCount): void
     {
         self::$renderingPublicProjectsPage = true;
         $publicLang = function_exists('cms_plugin_public_language') ? cms_plugin_public_language() : 'de';

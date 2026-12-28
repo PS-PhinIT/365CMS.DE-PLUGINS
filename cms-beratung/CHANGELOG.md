@@ -2,6 +2,19 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.2.3 - 2026-12-28
+
+Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Umfangreiche FAQs (über 64 KB) werden gespeichert. Bisher meldete die Seite Erfolg, obwohl nichts gespeichert wurde (Schema 7). Fehler beim Speichern werden jetzt angezeigt.
+- Fix: Belegkarten ohne Badge erscheinen wieder auf der Landingpage; ein leerer Belegbereich hat kein Sprungziel mehr und wird beim Bearbeiten nicht wieder mit Beispielkarten gefüllt.
+- Fix: Nach dem Absenden des Anfrageformulars springt die Seite zur Rückmeldung. Bisher landete man ohne Hinweis am Seitenanfang.
+- Fix: Die Liste der Anfragen zeigt alle Einträge in Seiten zu je 100; bisher endete sie nach 300.
+- Fix: Duplizierte Bereiche erhalten eigene Anker; sehr lange Slugs lassen sich duplizieren; der Bearbeiter einer Seite wird gespeichert.
+- Fix: Fließtext wie „online = …“ in HTML-Feldern wird nicht mehr verändert.
+- Datenschutz: Aus hochgeladenen Bildern (JPEG, PNG, WebP) werden Aufnahmeort und Kameradaten entfernt (mit dem Metadaten-Dienst des Cores). Die DSGVO-Löschung entfernt vorhandene Auskunftsdateien der Person sofort.
+- Entfernt: Haken „Kontaktmodul aktiv“ im Kontakt-Baustein; er hatte keine Wirkung. Maßgeblich ist „Kontaktbereich anzeigen“.
+
 ## 3.2.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.

@@ -247,16 +247,8 @@ final class CMS_365NET_Events_Admin
     {
         $db = CMS_365NET_Events_Database::instance();
         $db->refreshSourceSchema();
-        // Die Auswahl zeigt höchstens 300 Speaker. Zugeordnete Speaker müssen immer enthalten sein,
-        // sonst entfernt das nächste Speichern ihre Zuordnung.
         $assignedSpeakers = $event !== null && !empty($event->id) ? $db->getSpeakersForEvent((int) $event->id) : [];
-        $allSpeakers = $db->getSpeakers(['limit' => 300]);
-        $listedIds = array_map(static fn (object $speaker): int => (int) ($speaker->id ?? 0), $allSpeakers);
-        foreach ($assignedSpeakers as $assigned) {
-            if (is_object($assigned) && !in_array((int) ($assigned->id ?? 0), $listedIds, true)) {
-                $allSpeakers[] = $assigned;
-            }
-        }
+        $allSpeakers = $db->getSpeakerOptions();
         $context = [
             'event' => $event,
             'allSpeakers' => $allSpeakers,
@@ -666,10 +658,10 @@ final class CMS_365NET_Events_Admin
     /** @return array{q: string, status: string, time: string, args: array<string, mixed>} */
     private function eventFilters(): array
     {
-        $q = $this->cleanQuery((string) ($_GET['q'] ?? ''));
+        $q = $this->cleanQuery($_GET['q'] ?? '');
         $status = in_array($this->query('status'), ['published', 'draft'], true) ? $this->query('status') : '';
         $time = $this->query('time');
-        if ($time === '' && (string) ($_GET['past'] ?? '') === '1') {
+        if ($time === '' && ($_GET['past'] ?? '') === '1') {
             $time = 'past';
         }
         $time = in_array($time, ['upcoming', 'past', 'all', 'undated'], true) ? $time : 'upcoming';
@@ -689,7 +681,7 @@ final class CMS_365NET_Events_Admin
     /** @return array{q: string, status: string, sort: string, args: array<string, mixed>} */
     private function speakerFilters(): array
     {
-        $q = $this->cleanQuery((string) ($_GET['q'] ?? ''));
+        $q = $this->cleanQuery($_GET['q'] ?? '');
         $status = in_array($this->query('status'), ['published', 'draft'], true) ? $this->query('status') : '';
         $sort = in_array($this->query('sort'), ['az', 'za', 'date_old_new', 'date_new_old'], true) ? $this->query('sort') : 'az';
 
@@ -755,8 +747,9 @@ final class CMS_365NET_Events_Admin
         return is_scalar($raw) ? max(1, min(9999, (int) $raw)) : 1;
     }
 
-    private function cleanQuery(string $value): string
+    private function cleanQuery(mixed $value): string
     {
+        $value = is_scalar($value) ? (string) $value : '';
         $value = trim(strip_tags($value));
 
         return function_exists('mb_substr') ? (string) mb_substr($value, 0, 120, 'UTF-8') : substr($value, 0, 120);
@@ -985,9 +978,10 @@ final class CMS_365NET_Events_Admin
             $messages = [
                 'save' => 'Speichern fehlgeschlagen. Bitte die Eingaben und das Protokoll prüfen.',
                 'required_title' => 'Speichern fehlgeschlagen: Der Titel ist erforderlich.',
-                'required_name' => 'Speichern fehlgeschlagen: Vor- und Nachname (echte Person) oder ein Anzeigename sind erforderlich.',
+                'required_name' => 'Speichern fehlgeschlagen: Vor- und Nachname oder ein Anzeigename sind erforderlich.',
                 'date_range' => 'Nicht gespeichert: Das Enddatum liegt vor dem Startdatum.',
                 'url' => 'Nicht gespeichert: Eine der Webadressen ist ungültig (mit https:// beginnen) oder länger als 600 Zeichen.',
+                'email' => 'Nicht gespeichert: Die E-Mail-Adresse ist ungültig.',
                 'csrf_form' => 'Nicht gespeichert: Die Seite war zu lange geöffnet. Die Eingaben sind noch da – bitte erneut speichern.',
                 'csrf' => 'Sicherheitsprüfung fehlgeschlagen. Bitte die Seite neu laden und erneut absenden.',
                 'not_found' => 'Der Datensatz wurde nicht gefunden.',

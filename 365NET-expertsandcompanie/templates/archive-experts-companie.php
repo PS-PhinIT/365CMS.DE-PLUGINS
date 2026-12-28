@@ -121,8 +121,8 @@ $companyPartnerLabel = static function (object $company): string {
         </section>
 
         <form method="GET" action="<?= $e($hubUrl) ?>" class="cms-excomp-search" role="search" aria-label="Experts and Companies Suche">
-            <input type="search" name="q" value="<?= $e($q) ?>" placeholder="Name, Firma, Branche, Position …">
-            <input type="text" name="city" value="<?= $e($city) ?>" placeholder="Stadt …">
+            <input type="search" name="q" value="<?= $e($q) ?>" placeholder="Name, Firma, Branche, Position …" aria-label="Suche nach Name, Firma, Branche oder Position">
+            <input type="text" name="city" value="<?= $e($city) ?>" placeholder="Stadt …" aria-label="Stadt">
             <select name="type" aria-label="Typ wählen">
                 <option value="all"<?= $type === 'all' ? ' selected' : '' ?>>Alle</option>
                 <option value="experts"<?= $type === 'experts' ? ' selected' : '' ?>>Nur Experts</option>

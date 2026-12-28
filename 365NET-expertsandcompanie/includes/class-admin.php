@@ -603,7 +603,10 @@ final class CMS_365NET_Experts_And_Companie_Admin
                 self::redirect($target);
             }
             self::flushPublic();
-            self::redirect(self::url($listSlug, ['action' => 'edit', 'id' => (int) $saved, 'notice' => $id > 0 ? 'saved' : 'created']));
+            $ignored = $db->ignoredFields();
+            self::redirect(self::url($listSlug, ['action' => 'edit', 'id' => (int) $saved] + ($ignored !== []
+                ? ['notice' => 'saved_ignored', 'fields' => implode(',', $ignored)]
+                : ['notice' => $id > 0 ? 'saved' : 'created'])));
         }
 
         if ($action === 'delete' || $action === 'bulk') {
@@ -650,7 +653,7 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'skills_soft' => $p('skills_soft', 2000),
             'awards' => $p('awards', 2000),
             'certifications' => $p('certifications', 2000),
-            'biography_json' => self::limit((string) ($_POST['biography_json'] ?? ''), 200000),
+            'biography_json' => is_scalar($_POST['biography_json'] ?? null) ? (string) $_POST['biography_json'] : '',
             'biography' => $p('biography', 18000),
             'photo_url' => $p('photo_url', 600),
             'status' => ((string) ($_POST['status'] ?? 'active')) === 'inactive' ? 'inactive' : 'active',
@@ -675,7 +678,7 @@ final class CMS_365NET_Experts_And_Companie_Admin
             'country' => $p('country', 120),
             'founded_year' => $p('founded_year', 10),
             'employee_count' => $p('employee_count', 20),
-            'description_json' => self::limit((string) ($_POST['description_json'] ?? ''), 200000),
+            'description_json' => is_scalar($_POST['description_json'] ?? null) ? (string) $_POST['description_json'] : '',
             'description' => $p('description', 20000),
             'logo_url' => $p('logo_url', 600),
             'is_partner' => !empty($_POST['is_partner']) ? 1 : 0,
@@ -706,7 +709,13 @@ final class CMS_365NET_Experts_And_Companie_Admin
     {
         $code = (string) ($_GET['notice'] ?? '');
         $count = max(0, (int) ($_GET['count'] ?? 0));
+        $labels = array_intersect_key([
+            'email' => 'E-Mail', 'website' => 'Website', 'photo_url' => 'Profilbild', 'logo_url' => 'Logo', 'experience_years' => 'Erfahrung (Jahre)',
+            'hourly_rate' => 'Stundensatz', 'daily_rate' => 'Tagessatz', 'founded_year' => 'Gründungsjahr', 'employee_count' => 'Mitarbeiterzahl',
+            'biography_json' => 'Biografie', 'description_json' => 'Beschreibung',
+        ], array_flip(explode(',', is_scalar($_GET['fields'] ?? null) ? (string) $_GET['fields'] : '')));
         $messages = [
+            'saved_ignored' => ['warning', 'Gespeichert, aber ungültige Eingaben wurden nicht übernommen: ' . implode(', ', $labels) . '. Der bisherige Wert ist unverändert.'],
             'saved' => ['success', 'Änderungen wurden gespeichert.'],
             'created' => ['success', 'Eintrag wurde angelegt.'],
             'saved_partial' => ['warning', 'Einstellungen gespeichert. Ungültige Design-Werte oder Links wurden nicht übernommen (markiert).'],

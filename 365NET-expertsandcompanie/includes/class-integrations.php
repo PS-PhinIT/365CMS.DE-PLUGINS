@@ -269,6 +269,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         }
 
         try {
+            self::deletePrivacyExportsFor(is_numeric($userId) ? (int) $userId : 0, $email);
             $result = $db->deletePersonalData($email);
             if ($result['experts'] + $result['companies'] > 0) {
                 self::audit('excomp.privacy.delete', 'DSGVO-Löschung: Experts/Companies bereinigt', $result, 'warning');
@@ -278,6 +279,21 @@ final class CMS_365NET_Experts_And_Companie_Integrations
             }
         } catch (\Throwable $e) {
             self::log('DSGVO-Löschung', $e);
+        }
+    }
+
+    /** Vorhandene Auskunftsdateien der Person löschen, auch vor Ablauf der Frist. */
+    private static function deletePrivacyExportsFor(int $userId, string $email): void
+    {
+        $email = mb_strtolower($email);
+        foreach (self::listPrivacyExports() as $file) {
+            $path = self::privacyPath($file['name']);
+            $data = $path !== null ? json_decode((string) @file_get_contents($path), true) : null;
+            $subject = is_array($data) && is_array($data['subject'] ?? null) ? $data['subject'] : [];
+            if (($userId > 0 && (int) ($subject['user_id'] ?? 0) === $userId)
+                || ($email !== '' && mb_strtolower(trim((string) ($subject['email'] ?? ''))) === $email)) {
+                self::deletePrivacyExport($file['name']);
+            }
         }
     }
 

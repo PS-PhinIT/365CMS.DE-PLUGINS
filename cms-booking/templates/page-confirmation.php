@@ -110,6 +110,7 @@ try {
                             <th><?php echo $e($confirmationTime); ?></th>
                             <td>
                                 <?php echo $e(substr((string) $booking['start_time'], 0, 5)); ?> – <?php echo $e(substr((string) $booking['end_time'], 0, 5)); ?> <?php echo $e($clockLabel); ?>
+                                <?php $timezoneNote = CMS_Booking_Providers::timezone_note((string) ($booking['provider_timezone'] ?? '')); echo $e($timezoneNote !== '' ? $timezoneNote . ' ' : ''); ?>
                                 (<?php echo (int) $booking['duration_min']; ?> <?php echo $e($minutesShort); ?>)
                             </td>
                         </tr>

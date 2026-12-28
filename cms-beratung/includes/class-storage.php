@@ -100,6 +100,8 @@ final class CMS_Beratung_Storage
             $payload['slug'] = CMS_Beratung_Settings::slug($payload['public_title'] ?: $payload['internal_title'], 'beratung');
         }
         $payload['slug'] = $this->unique_slug((string) $payload['slug'], $id);
+        // Bearbeiter immer aus der Anmeldung, nie aus Eingaben oder einer Importdatei.
+        $payload['created_by'] = $payload['updated_by'] = self::current_user_id();
         $hero = is_array($payload['hero'] ?? null) ? $payload['hero'] : [];
         if (!empty($hero['standalone_header_enabled'])) {
             $standaloneSlug = trim((string) ($hero['standalone_header_slug'] ?? ''));
@@ -191,6 +193,18 @@ final class CMS_Beratung_Storage
         $ok = $stmt->execute([$status, $id]);
         $this->invalidate_sitemaps();
         return $ok;
+    }
+
+    private static function current_user_id(): ?int
+    {
+        try {
+            $user = class_exists('CMS\\Auth') ? \CMS\Auth::instance()->currentUser() : null;
+        } catch (\Throwable) {
+            return null;
+        }
+        $id = is_object($user) ? (int) ($user->id ?? 0) : 0;
+
+        return $id > 0 ? $id : null;
     }
 
     public function duplicate_landingpage(int $id): int
@@ -437,8 +451,6 @@ final class CMS_Beratung_Storage
             }
             $stmt = $this->pdo->prepare("INSERT INTO {$this->prefix}beratung_settings (tenant_id, setting_key, setting_value) VALUES (NULL, ?, ?)");
             $stmt->execute([$key, $value]);
-        } catch (\Throwable $e) {
-            error_log('CMS Beratung FAQ setting save failed: ' . $e->getMessage());
         } finally {
             CMS_Beratung_Settings::forget_cache();
         }
@@ -488,7 +500,7 @@ final class CMS_Beratung_Storage
             !empty($data['copy_to_sender']) ? 1 : 0,
             json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ($settings['store_ip_enabled'] ?? '0') === '1' ? substr(CMS_Beratung_Forms::client_ip(), 0, 45) : '',
-            ($settings['store_user_agent_enabled'] ?? '0') === '1' ? substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 500) : '',
+            ($settings['store_user_agent_enabled'] ?? '0') === '1' ? mb_strcut(mb_scrub((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 'UTF-8'), 0, 500, 'UTF-8') : '',
             !empty($data['is_spam']) ? 1 : 0,
         ]);
         return (int) $this->pdo->lastInsertId();
@@ -667,11 +679,42 @@ final class CMS_Beratung_Storage
         return $stmt->rowCount();
     }
 
-    public function find_submissions(string $status = '', int $landingpageId = 0, string $search = '', int $limit = 200, bool $includeSpam = false): array
+    public function find_submissions(string $status = '', int $landingpageId = 0, string $search = '', int $limit = 200, bool $includeSpam = false, int $offset = 0): array
     {
         if ($this->pdo === null) {
             return [];
         }
+        [$where, $params] = self::submission_filter($status, $landingpageId, $search, $includeSpam);
+        $limit = max(1, min(5000, $limit));
+        $offset = max(0, $offset);
+        $stmt = $this->pdo->prepare(
+            'SELECT ' . self::SUBMISSION_COLUMNS . ", l.public_title AS landingpage_title, l.slug AS landingpage_slug
+             FROM {$this->prefix}beratung_form_submissions s
+             LEFT JOIN {$this->prefix}beratung_landingpages l ON l.id = s.landingpage_id"
+            . $where
+            . " ORDER BY s.created_at DESC, s.id DESC LIMIT {$limit} OFFSET {$offset}"
+        );
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+    }
+
+    /** Anzahl der Anfragen zu denselben Filtern wie find_submissions(). */
+    public function count_submissions(string $status = '', int $landingpageId = 0, string $search = '', bool $includeSpam = false): int
+    {
+        if ($this->pdo === null) {
+            return 0;
+        }
+        [$where, $params] = self::submission_filter($status, $landingpageId, $search, $includeSpam);
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM {$this->prefix}beratung_form_submissions s" . $where);
+        $stmt->execute($params);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /** @return array{0:string,1:list<int|string>} WHERE-Teil und Parameter der Anfragenliste */
+    private static function submission_filter(string $status, int $landingpageId, string $search, bool $includeSpam): array
+    {
         $where = [];
         $params = [];
         if ($status !== '' && array_key_exists($status, self::submission_statuses())) {
@@ -691,17 +734,8 @@ final class CMS_Beratung_Storage
             $where[] = '(s.sender_name LIKE ? OR s.sender_email LIKE ? OR s.company LIKE ? OR s.topic LIKE ?)';
             array_push($params, $like, $like, $like, $like);
         }
-        $limit = max(1, min(5000, $limit));
-        $stmt = $this->pdo->prepare(
-            'SELECT ' . self::SUBMISSION_COLUMNS . ", l.public_title AS landingpage_title, l.slug AS landingpage_slug
-             FROM {$this->prefix}beratung_form_submissions s
-             LEFT JOIN {$this->prefix}beratung_landingpages l ON l.id = s.landingpage_id"
-            . ($where !== [] ? ' WHERE ' . implode(' AND ', $where) : '')
-            . " ORDER BY s.created_at DESC, s.id DESC LIMIT {$limit}"
-        );
-        $stmt->execute($params);
 
-        return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        return [$where !== [] ? ' WHERE ' . implode(' AND ', $where) : '', $params];
     }
 
     /** @return array<string,int> Anzahl je Status (ohne Spam) */
@@ -834,7 +868,9 @@ final class CMS_Beratung_Storage
             if (!$stmt->fetch()) {
                 return $candidate;
             }
-            $candidate = $base . '-' . $i++;
+            // Spalte slug: höchstens 160 Zeichen
+            $suffix = '-' . $i++;
+            $candidate = substr($base, 0, 160 - strlen($suffix)) . $suffix;
         }
     }
 }

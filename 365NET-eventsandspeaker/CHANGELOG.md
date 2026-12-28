@@ -1,5 +1,18 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.3 - 2026-12-28
+
+Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Geleerte Felder bleiben leer. Titel und Namen werden beim Speichern im Formular nicht mehr aus anderen Feldern ergänzt oder umgestellt.
+- Fix: Ungültige E-Mail-Adressen werden gemeldet statt stillschweigend gelöscht; zu große Zahlen führen nicht mehr zu einem Fehler.
+- Fix: Event-Seiten zeigen einen eigenen Datumstext („Herbst 2026“) wie die Übersicht, statt des internen Sortierdatums.
+- Fix: Bildadressen anderer Websites mit `/uploads/` im Pfad werden nicht mehr auf die eigene Website umgeschrieben.
+- Fix: Die Speaker-Auswahl im Event-Formular enthält alle Speaker, bisher höchstens 300.
+- Fix: Sehr lange Titel ergeben gültige Slugs; ungewöhnliche Suchparameter schreiben keine PHP-Warnungen mehr ins Protokoll.
+- Datenschutz: Die DSGVO-Löschung entfernt vorhandene Auskunftsdateien der Person sofort.
+- Barrierefreiheit: Das Suchfeld der Speaker-Übersicht ist benannt.
+
 ## 4.2.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.

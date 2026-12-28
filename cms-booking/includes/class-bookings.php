@@ -135,10 +135,27 @@ final class CMS_Booking_Bookings
 
         // Hook auslösen
         if (class_exists('CMS\Hooks')) {
-            \CMS\Hooks::doAction('booking_created', $bookingId, $fields + ['auto_confirm' => !empty($data['auto_confirm'])]);
+            self::fire('booking_created', $bookingId, $fields + ['auto_confirm' => !empty($data['auto_confirm'])]);
         }
 
         return $bookingId;
+    }
+
+    /** Action auslösen, ohne dass ein Fehler in einem Listener die bereits gespeicherte Buchung als gescheitert meldet. */
+    private static function fire(string $tag, mixed ...$args): void
+    {
+        $onError = static function (\Throwable $e) use ($tag): void {
+            error_log('[cms-booking] Fehler in einem Listener von ' . $tag . ': ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')');
+        };
+        if (method_exists(\CMS\Hooks::class, 'doActionIsolated')) {
+            \CMS\Hooks::doActionIsolated($tag, $onError, ...$args);
+            return;
+        }
+        try {
+            \CMS\Hooks::doAction($tag, ...$args);
+        } catch (\Throwable $e) {
+            $onError($e);
+        }
     }
 
     public function update(int $id, array $data): bool
@@ -336,7 +353,7 @@ final class CMS_Booking_Bookings
         }
 
         if (class_exists('CMS\Hooks')) {
-            \CMS\Hooks::doAction("booking_status_{$newStatus}", $id);
+            self::fire("booking_status_{$newStatus}", $id);
         }
 
         return true;
@@ -839,6 +856,9 @@ final class CMS_Booking_Bookings
         [$where, $params] = $this->person_where($userId, $email, false);
         if ($where === '') {
             return;
+        }
+        if (class_exists('CMS_Booking_Privacy')) {
+            CMS_Booking_Privacy::delete_for_subject($userId, $email);
         }
         if (class_exists('CMS_Booking_Providers')) {
             CMS_Booking_Providers::instance()->delete_personal_data($userId, $email);

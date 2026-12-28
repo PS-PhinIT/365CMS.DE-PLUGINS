@@ -119,6 +119,9 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
                                      'slotLoadError' => $i18n['jsSlotLoadError'] ?? 'Fehler beim Laden der Zeitfenster.',
                                      'chooseDateFirst' => $i18n['jsChooseDateFirst'] ?? 'Bitte zuerst ein Datum wählen.',
                                      'clockLabel' => $i18n['clockLabel'] ?? 'Uhr',
+                                     'calendarPrev' => $i18n['jsCalendarPrev'] ?? 'Vorheriger Monat',
+                                     'calendarNext' => $i18n['jsCalendarNext'] ?? 'Nächster Monat',
+                                     'timezone' => CMS_Booking_Providers::timezone_note((string) ($provider['timezone'] ?? '')),
                                      'summaryAt' => $i18n['jsSummaryAt'] ?? 'um',
                                  ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); ?>'>
                                 <!-- JS-gesteuerter Kalender -->
@@ -129,6 +132,10 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
                         <!-- Schritt 2: Uhrzeit -->
                         <div class="booking-step" id="step-time" hidden>
                             <h2><?php echo $e($bookingChooseTime); ?></h2>
+                            <?php $timezoneNote = CMS_Booking_Providers::timezone_note((string) ($provider['timezone'] ?? '')); ?>
+                            <?php if ($timezoneNote !== ''): ?>
+                            <p class="booking-timezone-note"><?php echo $e(sprintf((string) ($i18n['timezoneNote'] ?? 'Alle Zeiten in der Zeitzone %s.'), $timezoneNote)); ?></p>
+                            <?php endif; ?>
                             <div class="booking-slots" id="bookingSlots" aria-live="polite">
                                 <p class="text-muted"><?php echo $e($i18n['jsChooseDateFirst'] ?? 'Bitte zuerst ein Datum wählen.'); ?></p>
                             </div>
@@ -142,7 +149,7 @@ $bookingSubmit = is_array($i18n ?? null) ? (string) ($i18n['bookingSubmit'] ?? '
                             <div class="booking-field">
                                 <label for="customer_name">Name <span class="required">*</span></label>
                                 <input type="text" id="customer_name" name="customer_name" class="booking-input"
-                                       value="<?php echo $val('customer_name'); ?>" maxlength="255" required
+                                       value="<?php echo $val('customer_name'); ?>" maxlength="120" required
                                        placeholder="<?php echo $e($bookingPlaceholderName); ?>" autocomplete="name">
                             </div>
 

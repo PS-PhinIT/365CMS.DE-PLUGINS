@@ -1039,7 +1039,7 @@ final class CMS_365NET_Events_Database
         return $deleted;
     }
 
-    /** Grund des letzten false aus saveEvent()/saveSpeaker(): required_title, required_name, date_range oder url. */
+    /** Grund des letzten false aus saveEvent()/saveSpeaker(): required_title, required_name, date_range, url oder email. */
     public function saveError(): string
     {
         return $this->saveError;
@@ -1098,8 +1098,9 @@ final class CMS_365NET_Events_Database
         $id = (int) ($data['id'] ?? 0);
         $existing = $id > 0 ? $this->getEvent($id) : null;
         $title = $this->cleanText((string) ($data['title'] ?? ''), 255);
-        if ($title === '' && $existing !== null && (string) ($existing->title ?? '') !== '') {
-            $title = (string) $existing->title;
+        // Bisheriger Wert nur, wenn das Feld gar nicht gesendet wurde; ein geleertes Feld ist eine Eingabe.
+        if (!array_key_exists('title', $data) && $existing !== null) {
+            $title = (string) ($existing->title ?? '');
         }
         if ($title === '') {
             $this->saveError = 'required_title';
@@ -1113,6 +1114,10 @@ final class CMS_365NET_Events_Database
         }
         if (!$this->urlFieldsValid($data)) {
             $this->saveError = 'url';
+            return false;
+        }
+        if (!$this->emailFieldValid($data, 'contact_email')) {
+            $this->saveError = 'email';
             return false;
         }
 
@@ -1143,7 +1148,7 @@ final class CMS_365NET_Events_Database
             'website' => $this->cleanUrl((string) ($data['website'] ?? '')),
             'description' => $description,
             'description_json' => $descriptionJson,
-            'excerpt' => $this->cleanTextarea((string) ($data['excerpt'] ?? ''), 1200),
+            'excerpt' => $this->cleanText((string) ($data['excerpt'] ?? ''), 1200),
             'image_url' => $this->cleanMediaUrl(
                 (string) ($data['image_url'] ?? ''),
                 $existing !== null ? (string) ($existing->image_url ?? '') : null
@@ -1308,6 +1313,16 @@ final class CMS_365NET_Events_Database
         return $stmt->fetchAll() ?: [];
     }
 
+    /** Alle Speaker für Auswahlfelder: nur id, Name und Firma, ohne Obergrenze der Listen. @return array<int, object> */
+    public function getSpeakerOptions(): array
+    {
+        $db = CMS\Database::instance();
+        $stmt = $db->prepare("SELECT id, display_name, company, topic, status FROM {$db->prefix()}365net_event_speakers ORDER BY display_name ASC");
+        $stmt->execute([]);
+
+        return $stmt->fetchAll() ?: [];
+    }
+
     public function countSpeakers(array $args = []): int
     {
         $db = CMS\Database::instance();
@@ -1353,14 +1368,15 @@ final class CMS_365NET_Events_Database
         $firstName = $this->cleanText((string) ($data['first_name'] ?? ''), 120);
         $lastName = $this->cleanText((string) ($data['last_name'] ?? ''), 120);
         $displayName = $this->cleanText((string) ($data['display_name'] ?? ''), 255);
-        if ($firstName === '' && $existing !== null && (string) ($existing->first_name ?? '') !== '') {
-            $firstName = (string) $existing->first_name;
+        // Bisherige Werte nur für nicht gesendete Felder; geleerte Felder sind eine Eingabe.
+        if (!array_key_exists('first_name', $data) && $existing !== null) {
+            $firstName = (string) ($existing->first_name ?? '');
         }
-        if ($lastName === '' && $existing !== null && (string) ($existing->last_name ?? '') !== '') {
-            $lastName = (string) $existing->last_name;
+        if (!array_key_exists('last_name', $data) && $existing !== null) {
+            $lastName = (string) ($existing->last_name ?? '');
         }
-        if ($displayName === '' && $existing !== null && (string) ($existing->display_name ?? '') !== '') {
-            $displayName = (string) $existing->display_name;
+        if (!array_key_exists('display_name', $data) && $existing !== null) {
+            $displayName = (string) ($existing->display_name ?? '');
         }
 
         $hasNamePair = $firstName !== '' && $lastName !== '';
@@ -1368,12 +1384,17 @@ final class CMS_365NET_Events_Database
             $displayName = trim($firstName . ' ' . $lastName);
         }
 
-        if ($displayName === '' || ($hasNamePair && !$this->isRealPersonSpeaker($firstName, $lastName, $displayName))) {
+        // Die Prüfung auf „echte Personen“ gilt nur für importierte Datensätze; von Hand sind alle Namen erlaubt.
+        if ($displayName === '') {
             $this->saveError = 'required_name';
             return false;
         }
         if (!$this->urlFieldsValid($data)) {
             $this->saveError = 'url';
+            return false;
+        }
+        if (!$this->emailFieldValid($data, 'email')) {
+            $this->saveError = 'email';
             return false;
         }
 
@@ -2828,7 +2849,8 @@ final class CMS_365NET_Events_Database
 
     private function uniqueSlug(string $value, string $table = '365net_events', int $ignoreId = 0): string
     {
-        $base = $this->slugify($value) ?: 'eintrag';
+        // Platz für „-<Nummer>“ lassen (Spalte VARCHAR(255); Umlaute verlängern den Titel).
+        $base = rtrim(substr($this->slugify($value), 0, 240), '-') ?: 'eintrag';
         $slug = $base;
         $db = CMS\Database::instance();
         $i = 2;
@@ -3926,13 +3948,22 @@ final class CMS_365NET_Events_Database
             return null;
         }
 
-        return number_format(max(0.0, (float) $raw), 2, '.', '');
+        // Obergrenze der Spalten DECIMAL(10,2)
+        return number_format(min(99999999.99, max(0.0, (float) $raw)), 2, '.', '');
     }
 
     private function cleanPositiveInt(mixed $value): ?int
     {
         $int = (int) $value;
-        return $int > 0 ? $int : null;
+        return $int > 0 ? min($int, 4294967295) : null;
+    }
+
+    /** @param array<string, mixed> $data */
+    private function emailFieldValid(array $data, string $field): bool
+    {
+        $value = trim((string) ($data[$field] ?? ''));
+
+        return $value === '' || (strlen($value) <= 180 && filter_var($value, FILTER_VALIDATE_EMAIL) !== false);
     }
 
     private function cleanEmail(string $value): ?string
@@ -4045,6 +4076,13 @@ final class CMS_365NET_Events_Database
         return $fallback;
     }
 
+    private function isOwnHost(string $host): bool
+    {
+        $normalize = static fn (string $value): string => preg_replace('/^www\./', '', strtolower($value)) ?? '';
+
+        return $host !== '' && $normalize($host) === $normalize((string) (parse_url((string) SITE_URL, PHP_URL_HOST) ?? ''));
+    }
+
     private function normalizeMediaInputUrl(string $value): string
     {
         $url = html_entity_decode(trim($value), ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -4055,7 +4093,8 @@ final class CMS_365NET_Events_Database
 
         if (preg_match('#^https?://#i', $url) === 1) {
             $parts = parse_url($url);
-            if (is_array($parts)) {
+            // Nur Adressen der eigenen Website zu lokalen Pfaden kürzen; fremde Bilder unter /uploads/ bleiben extern.
+            if (is_array($parts) && $this->isOwnHost((string) ($parts['host'] ?? ''))) {
                 $path = (string) ($parts['path'] ?? '');
                 $query = (string) ($parts['query'] ?? '');
                 if (str_starts_with($path, '/uploads/')) {

@@ -13,7 +13,9 @@ final class CMS_Projects_Service
     private const MAX_SUMMARY_LENGTH = 1200;
     private const MAX_DESCRIPTION_LENGTH = 20000;
     private const MAX_COLUMN_KEY_LENGTH = 80;
-    private const MAX_PAYLOAD_LENGTH = 65535;
+    private const MAX_PAYLOAD_LENGTH = 524288;
+    /** Obergrenze beim Lesen; großzügiger als bei der Eingabe, damit früher formatiert gespeicherte Inhalte lesbar bleiben. */
+    private const MAX_STORED_PAYLOAD_LENGTH = 1048576;
 
     /** Spaltenschlüssel, deren Tickets als abgeschlossen gelten (nicht mehr überfällig). */
     private const DONE_COLUMN_KEYS = ['done', 'erledigt', 'fertig', 'abgeschlossen', 'completed', 'released'];
@@ -91,6 +93,28 @@ final class CMS_Projects_Service
         }
 
         return ['success' => true, 'message' => $days > 0 ? sprintf('Audit-Einträge werden nach %d Tagen gelöscht.', $days) : 'Audit-Einträge werden unbegrenzt aufbewahrt.'];
+    }
+
+    /**
+     * Selbstauskunft im Mitgliederbereich (`cms_member_export_data`): eigene Einträge im Änderungsprotokoll. Beim Löschen
+     * eines Kontos bleiben sie wie die Protokolle des Kerns als Nachweis bis zur Löschfrist (Einstellungen) erhalten.
+     */
+    public function memberExport(mixed $export = [], mixed $userId = 0): mixed
+    {
+        $userId = is_numeric($userId) ? (int) $userId : 0;
+        if (!is_array($export) || $userId <= 0) {
+            return $export;
+        }
+        try {
+            $rows = $this->repository->getAuditLogsByActor($userId);
+            if ($rows !== []) {
+                $export['projekte_protokoll'] = $rows;
+            }
+        } catch (\Throwable $e) {
+            error_log('[cms-projects] Selbstauskunft: ' . $e->getMessage());
+        }
+
+        return $export;
     }
 
     public function countAuditLogs(): int
@@ -648,6 +672,9 @@ final class CMS_Projects_Service
         if ($name === '') {
             return ['success' => false, 'message' => 'Projektname ist erforderlich.'];
         }
+        if ($id !== null && $this->repository->findProjectById($id) === null) {
+            return ['success' => false, 'message' => 'Das Projekt wurde inzwischen gelöscht und konnte nicht gespeichert werden.'];
+        }
 
         if ($slug === '') {
             $slug = $this->normalizeSlug($name);
@@ -741,6 +768,11 @@ final class CMS_Projects_Service
         }
 
         $decoded = $this->sanitizeBoardPayload($decoded);
+        // Kompakt speichern und die gespeicherte Länge prüfen: Beim Lesen gilt dieselbe Obergrenze.
+        $encoded = json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($encoded) || strlen($encoded) > self::MAX_STORED_PAYLOAD_LENGTH) {
+            return ['success' => false, 'message' => 'Board-Payload ist zu groß.'];
+        }
 
         $boardId = max(0, (int) ($input['board_id'] ?? 0));
         if ($boardId > 0) {
@@ -763,7 +795,7 @@ final class CMS_Projects_Service
             'position' => max(0, (int) ($input['position'] ?? 0)),
             'is_public' => $this->toBooleanFlag($input['is_public'] ?? 0),
             'is_active' => $this->toBooleanFlag($input['is_active'] ?? 0),
-            'payload' => json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'payload' => $encoded,
         ], $boardId > 0 ? $boardId : null);
 
         $auditAction = $boardId > 0 ? 'board.update' : 'board.create';
@@ -814,6 +846,11 @@ final class CMS_Projects_Service
         }
 
         $decoded = $this->sanitizeWidgetPayload($widgetType, $decoded);
+        // Kompakt speichern und die gespeicherte Länge prüfen: Beim Lesen gilt dieselbe Obergrenze.
+        $encoded = json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($encoded) || strlen($encoded) > self::MAX_STORED_PAYLOAD_LENGTH) {
+            return ['success' => false, 'message' => 'Widget-Payload ist zu groß.'];
+        }
 
         $widgetId = max(0, (int) ($input['widget_id'] ?? 0));
         if ($widgetId > 0) {
@@ -831,7 +868,7 @@ final class CMS_Projects_Service
             'content' => $this->sanitizeMultilineText((string) ($input['content'] ?? ''), self::MAX_DESCRIPTION_LENGTH),
             'position' => max(0, (int) ($input['position'] ?? 0)),
             'is_active' => $this->toBooleanFlag($input['is_active'] ?? 0),
-            'payload' => json_encode($decoded, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'payload' => $encoded,
         ], $widgetId > 0 ? $widgetId : null);
 
         $auditAction = $widgetId > 0 ? 'widget.update' : 'widget.create';
@@ -923,7 +960,7 @@ final class CMS_Projects_Service
             return [];
         }
 
-        if (strlen($payload) > self::MAX_PAYLOAD_LENGTH) {
+        if (strlen($payload) > self::MAX_STORED_PAYLOAD_LENGTH) {
             return null;
         }
 

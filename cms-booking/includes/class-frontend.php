@@ -26,6 +26,7 @@ final class CMS_Booking_Frontend
      * und 10 angelegte Buchungen je Stunde pro IP.
      */
     private const RATE_LIMIT_MAX = 10;
+    private const ADDRESS_LIMIT_MAX = 5;
     private const RATE_LIMIT_WINDOW = 3600;
     private const RATE_LIMIT_ACTION = 'booking_submit';
 
@@ -165,7 +166,7 @@ final class CMS_Booking_Frontend
         }
 
         // Die Seite enthält ein CSRF-Token: nicht in gemeinsamen Caches ablegen.
-        $this->send_private_cache_headers();
+        self::send_private_cache_headers();
 
         // Verfügbare Tage
         $availDates = $this->bookable_dates($provider, $service);
@@ -205,7 +206,7 @@ final class CMS_Booking_Frontend
             return;
         }
 
-        $this->send_private_cache_headers();
+        self::send_private_cache_headers();
         $error   = '';
         $success = '';
         $old     = $_POST;
@@ -227,8 +228,8 @@ final class CMS_Booking_Frontend
 
         // Validierung
         if ($error === '') {
-            // Längen wie in der Datenbank (Name/E-Mail 255, Telefon 50): zu lange Werte endeten in „Fehler beim Speichern“.
-            $customerName  = mb_substr(sanitize_text_field($this->post_string('customer_name')), 0, 255);
+            // Längen wie in der Datenbank (E-Mail 255, Telefon 50): zu lange Werte endeten in „Fehler beim Speichern“.
+            $customerName  = mb_substr(sanitize_text_field($this->post_string('customer_name')), 0, 120);
             $customerEmail = filter_var(trim($this->post_string('customer_email')), FILTER_VALIDATE_EMAIL);
             $customerPhone = mb_substr(sanitize_text_field($this->post_string('customer_phone')), 0, 50);
             $bookingDate   = sanitize_text_field($this->post_string('booking_date'));
@@ -237,6 +238,9 @@ final class CMS_Booking_Frontend
 
             if ($customerName === '') {
                 $error = $this->t('error_name_required', $lang, 'Bitte geben Sie Ihren Namen an.');
+            } elseif (preg_match('~://|www\.|\.[a-z]{2,}/~i', $customerName) === 1) {
+                // Der Name steht in der Mail an die angegebene Adresse: keine Links auf fremde Seiten verschicken.
+                $error = $this->t('error_name_url', $lang, 'Bitte geben Sie Ihren Namen ohne Webadresse an.');
             } elseif (!$customerEmail) {
                 $error = $this->t('error_valid_email_required', $lang, 'Bitte geben Sie eine gültige E-Mail-Adresse an.');
             } elseif (!$this->is_valid_date($bookingDate)) {
@@ -311,6 +315,9 @@ final class CMS_Booking_Frontend
                     $error = $this->t('error_slot_unavailable', $lang, 'Der gewählte Zeitpunkt ist leider nicht mehr verfügbar.');
                 }
             }
+            if ($error === '' && !$this->address_rate_limit_ok((string) $customerEmail)) {
+                $error = $this->t('error_rate_limited', $lang, 'Es wurden zu viele Buchungen in kurzer Zeit gesendet. Bitte versuchen Sie es später erneut.');
+            }
             if ($error !== '') {
                 $this->release_slot_lock();
             }
@@ -348,13 +355,12 @@ final class CMS_Booking_Frontend
                     // Vor dem Mailversand freigeben: sonst warten andere Kunden auf den Mailserver und
                     // bekommen nach 5 Sekunden „nicht mehr verfügbar“.
                     $this->release_slot_lock();
+                    $this->record_booking_attempt();
                 });
 
                 if ($autoConfirm) {
                     CMS_Booking_Bookings::instance()->confirm($bookingId);
                 }
-
-                $this->record_booking_attempt();
 
                 // Benachrichtigungen senden
                 $booking = CMS_Booking_Bookings::instance()->get($bookingId);
@@ -408,20 +414,17 @@ final class CMS_Booking_Frontend
     {
         $this->send_security_headers();
         // Kundendaten: weder Browser noch Proxy dürfen die Seite zwischenspeichern.
-        $this->send_private_cache_headers();
+        self::send_private_cache_headers();
         $lang = $this->detect_lang();
         $i18n = $this->template_translations($lang);
 
         $booking = CMS_Booking_Bookings::instance()->get($bookingId);
-        if (!$booking) {
-            $this->render_404();
-            return;
-        }
 
-        // Token-basierter Zugangsschutz (DSGVO)
+        // Token-basierter Zugangsschutz (DSGVO). Unbekannte Nummern bekommen dieselbe Antwort wie ein falscher
+        // Token, sonst ließe sich ablesen, welche Buchungsnummern es gibt.
         $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
-        $expectedToken = $this->generate_access_token($bookingId, $booking['ical_uid'] ?? '');
-        if (!$this->is_valid_access_token($bookingId, (string) ($booking['ical_uid'] ?? ''), $token)) {
+        $expectedToken = $booking ? $this->generate_access_token($bookingId, $booking['ical_uid'] ?? '') : '';
+        if (!$booking || !$this->is_valid_access_token($bookingId, (string) ($booking['ical_uid'] ?? ''), $token)) {
             http_response_code(403);
             echo '<h1>' . htmlspecialchars($this->t('access_denied', $lang, 'Zugriff verweigert'), ENT_QUOTES, 'UTF-8') . '</h1>';
             echo '<p>' . htmlspecialchars($this->t('access_token_invalid', $lang, 'Ungültiger oder fehlender Zugangs-Token.'), ENT_QUOTES, 'UTF-8') . '</p>';
@@ -461,15 +464,10 @@ final class CMS_Booking_Frontend
         $lang = $this->detect_lang();
 
         $booking = CMS_Booking_Bookings::instance()->get($bookingId);
-        if (!$booking) {
-            http_response_code(404);
-            echo htmlspecialchars($this->t('error_booking_not_found', $lang, 'Buchung nicht gefunden.'), ENT_QUOTES, 'UTF-8');
-            exit;
-        }
 
-        // Token-basierter Zugangsschutz (DSGVO)
+        // Token-basierter Zugangsschutz (DSGVO); gleiche Antwort für unbekannte Nummern
         $token = is_string($_GET['token'] ?? null) ? $_GET['token'] : '';
-        if (!$this->is_valid_access_token($bookingId, (string) ($booking['ical_uid'] ?? ''), $token)) {
+        if (!$booking || !$this->is_valid_access_token($bookingId, (string) ($booking['ical_uid'] ?? ''), $token)) {
             http_response_code(403);
             echo htmlspecialchars($this->t('access_denied', $lang, 'Zugriff verweigert'), ENT_QUOTES, 'UTF-8');
             exit;
@@ -574,7 +572,7 @@ final class CMS_Booking_Frontend
         ]);
     }
 
-    private function send_private_cache_headers(): void
+    public static function send_private_cache_headers(): void
     {
         if (class_exists('CMS\CacheManager') && method_exists('CMS\CacheManager', 'instance')) {
             \CMS\CacheManager::instance()->sendResponseHeaders('private');
@@ -733,23 +731,14 @@ final class CMS_Booking_Frontend
         return hash_hmac('sha256', $bookingId . ':' . $icalUid, $secret);
     }
 
-    /**
-     * Prüft den Zugangs-Token; akzeptiert übergangsweise auch Tokens mit dem bis 3.0.8 genutzten
-     * Ersatzschlüssel, damit bereits versendete Bestätigungslinks gültig bleiben.
-     */
+    /** Prüft den Zugangs-Token der Bestätigungsseite und der Kalenderdatei. */
     private function is_valid_access_token(int $bookingId, string $icalUid, string $token): bool
     {
         if ($token === '' || $icalUid === '') {
             return false;
         }
 
-        if (hash_equals($this->generate_access_token($bookingId, $icalUid), $token)) {
-            return true;
-        }
-
-        $legacySecret = hash('sha256', (defined('ABSPATH') ? (string) ABSPATH : __DIR__) . '|' . (defined('SITE_URL') ? (string) SITE_URL : ''));
-
-        return hash_equals(hash_hmac('sha256', $bookingId . ':' . $icalUid, $legacySecret), $token);
+        return hash_equals($this->generate_access_token($bookingId, $icalUid), $token);
     }
 
     private string $slotLockName = '';
@@ -830,6 +819,17 @@ final class CMS_Booking_Frontend
         }
 
         return true;
+    }
+
+    /** Höchstens ADDRESS_LIMIT_MAX Buchungen je E-Mail-Adresse und Stunde: niemand soll über das Formular Mails an Fremde häufen. */
+    private function address_rate_limit_ok(string $email): bool
+    {
+        try {
+            return !method_exists(\CMS\Security::class, 'consumeDbIdentifierRateLimit')
+                || \CMS\Security::consumeDbIdentifierRateLimit(mb_strtolower($email), 'booking_address', self::ADDRESS_LIMIT_MAX, 3600);
+        } catch (\Throwable) {
+            return true;
+        }
     }
 
     private function record_booking_attempt(): void
@@ -925,6 +925,10 @@ final class CMS_Booking_Frontend
             'error_spam_detected' => ['text' => 'Spam erkannt.', 'text_en' => 'Spam detected.'],
             'error_rate_limited' => ['text' => 'Es wurden zu viele Buchungen in kurzer Zeit gesendet. Bitte versuchen Sie es später erneut.', 'text_en' => 'Too many bookings were submitted in a short time. Please try again later.'],
             'error_name_required' => ['text' => 'Bitte geben Sie Ihren Namen an.', 'text_en' => 'Please provide your name.'],
+            'error_name_url' => ['text' => 'Bitte geben Sie Ihren Namen ohne Webadresse an.', 'text_en' => 'Please enter your name without a web address.'],
+            'timezone_note' => ['text' => 'Alle Zeiten in der Zeitzone %s.', 'text_en' => 'All times are in the %s time zone.'],
+            'calendar_prev' => ['text' => 'Vorheriger Monat', 'text_en' => 'Previous month'],
+            'calendar_next' => ['text' => 'Nächster Monat', 'text_en' => 'Next month'],
             'error_valid_email_required' => ['text' => 'Bitte geben Sie eine gültige E-Mail-Adresse an.', 'text_en' => 'Please provide a valid email address.'],
             'error_valid_date_required' => ['text' => 'Bitte wählen Sie ein gültiges Datum.', 'text_en' => 'Please select a valid date.'],
             'error_valid_time_required' => ['text' => 'Bitte wählen Sie eine Uhrzeit.', 'text_en' => 'Please select a time.'],
@@ -1038,6 +1042,9 @@ final class CMS_Booking_Frontend
             'locationOnlineOrOnsite' => $this->t('location_online_or_onsite', $lang, 'Online oder vor Ort'),
             'locationOnlineSlashOnsite' => $this->t('location_online_slash_onsite', $lang, 'Online / Vor Ort'),
             'freeLabel' => $this->t('pricing_free', $lang, 'Kostenlos'),
+            'timezoneNote' => $this->t('timezone_note', $lang, 'Alle Zeiten in der Zeitzone %s.'),
+            'jsCalendarPrev' => $this->t('calendar_prev', $lang, 'Vorheriger Monat'),
+            'jsCalendarNext' => $this->t('calendar_next', $lang, 'Nächster Monat'),
             'clockLabel' => $this->t('time_o_clock', $lang, 'Uhr'),
             'minutesShort' => $this->t('duration_minutes', $lang, 'Min.'),
             'jsLoadingSlots' => $this->t('js_loading_slots', $lang, 'Zeitfenster werden geladen…'),
