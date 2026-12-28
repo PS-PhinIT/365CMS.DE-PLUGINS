@@ -31,7 +31,7 @@ Doppelt gefundene Punkte (Erinnerungen, Klickzählung, Bild-Metadaten, Fehler in
 
 ## Geändert auf Entscheidung des Betreibers
 
-**Events & Speaker:** Auch die 149 mitgelieferten Events sind bei Neuinstallationen Entwürfe, wie zuvor schon die Speaker-Profile. Bestehende Installationen behalten den Status ihrer Einträge.
+**Events & Speaker 4.2.5:** Auch die 149 mitgelieferten Events sind bei Neuinstallationen Entwürfe, wie zuvor schon die Speaker-Profile. Bestehende Installationen behalten den Status ihrer Einträge.
 
 ## Prüfungen
 

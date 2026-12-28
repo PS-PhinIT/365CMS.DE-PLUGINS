@@ -1,10 +1,13 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.5 - 2026-12-28
+
+- Geändert: Mitgelieferte Events werden bei neuen Installationen als Entwurf angelegt, wie die Speaker-Profile. Sie erscheinen erst nach Prüfung und Veröffentlichung (einzeln oder per Sammelaktion). Bestehende Events behalten ihren Status.
+
 ## 4.2.4 - 2026-12-28
 
 Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
 
-- Geändert: Mitgelieferte Events werden bei neuen Installationen als Entwurf angelegt, wie die Speaker-Profile. Sie erscheinen erst nach Prüfung und Veröffentlichung (einzeln oder per Sammelaktion). Bestehende Events behalten ihren Status.
 - Fix: Neue, geänderte und gelöschte Events und Speaker erscheinen sofort in der Sitemap. Bisher blieb die gespeicherte Fassung stehen, auch nach einer DSGVO-Löschung.
 - Fix: Zwei Installationen mit unterschiedlichem Tabellenpräfix können sich eine Datenbank teilen. Feste Constraint-Namen verhinderten das bei der zweiten Installation. Bestehende Tabellen bleiben unverändert.
 
