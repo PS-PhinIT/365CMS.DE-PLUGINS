@@ -62,4 +62,6 @@ Alle sechs Plugins laufen mit 365CMS 4.3.6 und PHP 8.4.29. Alle genutzten Core-K
 | Einstellungen mit sicherem und mit fehlendem Schlüssel | vor und nach der Korrektur geprüft |
 | Update auf die neuen Versionen, Deaktivieren, Löschen, Neuinstallation (vier Plugins aus den Paketen) | ohne Fehler, keine Tabellen oder Optionen übrig |
 
+**365CMS 4.3.7** erschien während des Audits (Änderungen nur an Medien und WebP-Umwandlung). Wiederholt mit 4.3.7: 163 Admin- und 67 öffentliche Seiten sowie 45 Admin-Seiten im Browser, ohne Fehler. `tested` bleibt bei 4.3.6, weil die übrigen Prüfungen mit 4.3.6 liefen.
+
 **Nicht geprüft:** Laufzeit mit älteren Core-Versionen (die neuen Aufrufe sind für ältere Versionen abgesichert, aber nur am Code geprüft), tatsächlicher Mailversand, Webhooks gegen echte Empfänger, PHP-FPM/LiteSpeed, andere Themes als `cms-default`, Installation im Unterverzeichnis.
