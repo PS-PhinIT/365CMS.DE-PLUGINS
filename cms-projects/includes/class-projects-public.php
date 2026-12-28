@@ -10,10 +10,7 @@ final class CMS_Projects_Public
 {
     private static bool $renderingPublicProjectsPage = false;
 
-    public function __construct(private readonly CMS_Projects_Service $service)
-    {
-        $this->requireSharedPublicI18n();
-    }
+    public function __construct(private readonly CMS_Projects_Service $service) {}
 
     public static function isRenderingPublicProjectsPage(): bool
     {
@@ -141,28 +138,5 @@ final class CMS_Projects_Public
 
         $entry = $messages[$key] ?? ['de' => $key, 'en' => $key];
         return $lang === 'en' ? (string) ($entry['en'] ?? $entry['de'] ?? $key) : (string) ($entry['de'] ?? $key);
-    }
-
-    private function requireSharedPublicI18n(): void
-    {
-        $pluginsRoot = realpath(dirname(CMS_PROJECTS_PLUGIN_DIR));
-        if ($pluginsRoot === false) {
-            return;
-        }
-
-        $sharedFile = $pluginsRoot . DIRECTORY_SEPARATOR . 'shared' . DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'plugin-public-i18n.php';
-        $resolvedSharedFile = realpath($sharedFile);
-        if ($resolvedSharedFile === false || !is_file($resolvedSharedFile)) {
-            return;
-        }
-
-        $normalizedPluginsRoot = rtrim(str_replace('\\', '/', $pluginsRoot), '/');
-        $normalizedSharedFile = str_replace('\\', '/', $resolvedSharedFile);
-        if (!str_starts_with($normalizedSharedFile, $normalizedPluginsRoot . '/')) {
-            error_log('[cms-projects] blocked shared public i18n include outside plugin root');
-            return;
-        }
-
-        require_once $resolvedSharedFile;
     }
 }

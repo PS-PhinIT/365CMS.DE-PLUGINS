@@ -7,14 +7,15 @@
 | `cms_init` (10) | Action | Schema-Migration, Benachrichtigungen, Aufbewahrungsregel, Systemhinweis |
 | `cms_init` (50) | Action | `CMS_Booking_Integration::init()` – löst `booking_register_providers` aus |
 | `cms_admin_menu` | Action | Menü `365CMS \| Buchungen` mit sechs Unterseiten |
+| `cms_plugin_admin_page_fallback` | Filter | Seiten ohne Menüeintrag, z. B. die früheren Adressen `booking-dashboard`, `booking-bookings` (365CMS 4.3.6) |
 | `register_routes` | Action | öffentliche Routen und Slot-API |
 | `member_dashboard_init` | Action | Member-Bereich `booking` (Capability `member`) |
 | `head`, `body_end` | Action | CSS/Primärfarbe bzw. JS auf `/booking*` |
 | `cms_cron_hourly` | Action | Terminerinnerungen |
 | `cms_sitemap_entries` | Filter | `/booking/<anbieter>`; nach Änderungen an Anbietern/Leistungen wird das gespeicherte Sitemap-Bundle verworfen (`SEOService::invalidateSavedSitemaps()`) |
 | `cms_public_form_persistent_token` | Filter | meldet für `POST /booking/<anbieter>/<leistung>` das eigene Token (`booking_submit`) an, statt des Core-Einmaltokens `form_guard` |
-| `dsgvo_export_data`, `dsgvo_delete_data` | Action | DSGVO-Auskunft (Datei in der privaten Ablage) und -Löschung (Anonymisierung) – je über Konto und E-Mail |
-| `cms_member_export_data` (20) | Filter | Buchungen in der Selbstauskunft (`buchungen`) |
+| `dsgvo_export_data`, `dsgvo_delete_data` | Action | DSGVO-Auskunft (Datei in der privaten Ablage) und -Löschung (Buchungen anonymisiert; bei Anbietern E-Mail, Telefon und Kontoverknüpfung entfernt) – je über Konto und E-Mail |
+| `cms_member_export_data` (20) | Filter | Buchungen und eigene Anbieterdaten in der Selbstauskunft (`buchungen`, `buchungsanbieter`) |
 | `cms_cron_daily` (50) | Action | Auskunftsdateien älter als 30 Tage entfernen |
 
 Registrierungen: `DataRetentionService::registerRule('cms_booking_customers')`, `AdminNoticeService::registerCheck('cms_booking_pending')`.

@@ -257,6 +257,100 @@ final class CMS_Booking_Providers
         return $stmt->rowCount() > 0;
     }
 
+    /* ================================================================== */
+    /*  DSGVO                                                              */
+    /* ================================================================== */
+
+    /**
+     * Anbieterdatensätze einer Person (Auskunft und Selbstauskunft) – über das Konto und/oder die vom Core
+     * gelieferte, bestätigte E-Mail-Adresse. Die Buchungen der Kunden gehören nicht dazu.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function export_entries(int $userId, string $email): array
+    {
+        $entries = [];
+        foreach ($this->rows_for_person($userId, $email) as $row) {
+            $entries[] = [
+                'id'           => (int) $row['id'],
+                'display_name' => (string) $row['display_name'],
+                'email'        => (string) ($row['email'] ?? ''),
+                'phone'        => (string) ($row['phone'] ?? ''),
+                'bio'          => (string) ($row['bio'] ?? ''),
+                'avatar_url'   => (string) ($row['avatar_url'] ?? ''),
+                'status'       => (string) $row['status'],
+                'created_at'   => (string) $row['created_at'],
+            ];
+        }
+
+        return $entries;
+    }
+
+    /**
+     * Hook `dsgvo_delete_data`: E-Mail, Telefon und die Verknüpfung zum Konto der Person entfernen. Der Anbieter
+     * selbst (Name, Bild, Biografie, Leistungen, Termine) bleibt, damit bestehende Buchungen weiterlaufen.
+     */
+    public function delete_personal_data(int $userId, string $email): int
+    {
+        $ids = array_map(static fn (array $row): int => (int) $row['id'], $this->rows_for_person($userId, $email));
+        if ($ids === []) {
+            return 0;
+        }
+
+        $db = \CMS\Database::instance();
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        // Bei einem Treffer nur über die E-Mail-Adresse bleibt die Verknüpfung zu einem anderen Konto bestehen.
+        $db->prepare(
+            "UPDATE {$db->getPrefix()}booking_providers
+             SET email = NULL, phone = NULL, user_id = CASE WHEN user_id = ? THEN NULL ELSE user_id END
+             WHERE id IN ({$placeholders})"
+        )->execute([$userId, ...$ids]);
+
+        if (class_exists('CMS\\AuditLogger')) {
+            try {
+                \CMS\AuditLogger::instance()->log(
+                    \CMS\AuditLogger::CAT_SETTING,
+                    'booking.privacy.provider',
+                    'DSGVO-Löschung: Kontaktdaten von Buchungsanbietern entfernt – Name, Bild und Biografie bitte prüfen; Benachrichtigungen an diese Anbieter entfallen',
+                    'plugin',
+                    null,
+                    ['provider_ids' => $ids],
+                    'warning'
+                );
+            } catch (\Throwable) {
+            }
+        }
+
+        return count($ids);
+    }
+
+    /** @return list<array<string,mixed>> */
+    private function rows_for_person(int $userId, string $email): array
+    {
+        $where = [];
+        $params = [];
+        if ($userId > 0) {
+            $where[] = 'user_id = ?';
+            $params[] = $userId;
+        }
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $where[] = 'email = ?';
+            $params[] = $email;
+        }
+        if ($where === []) {
+            return [];
+        }
+
+        $db = \CMS\Database::instance();
+        $stmt = $db->prepare(
+            "SELECT id, display_name, email, phone, bio, avatar_url, status, created_at
+             FROM {$db->getPrefix()}booking_providers WHERE " . implode(' OR ', $where) . ' ORDER BY id'
+        );
+        $stmt->execute($params);
+
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+    }
+
     /** Quelle manuell im Booking-Admin angelegter Anbieter. */
     public const MANUAL_SOURCE = 'cms-booking';
 

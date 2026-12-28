@@ -978,7 +978,7 @@ final class CMS_365NET_Events_Admin
         if ($warning === 'relations') {
             $alert('warning', 'Event gespeichert, aber die Speaker-Zuordnung konnte nicht aktualisiert werden. Details stehen im Protokoll.');
         } elseif ($warning === 'google_key') {
-            $alert('warning', 'Der Google API-Key wurde nicht gespeichert: ungültiges Format oder keine Verschlüsselung verfügbar (CMS_ENCRYPTION_KEY).');
+            $alert('warning', 'Der Google API-Key wurde nicht gespeichert: ungültiges Format oder kein sicherer Schlüssel für die Verschlüsselung (CMS_ENCRYPTION_KEY in config/app.php). Die übrigen Einstellungen sind gespeichert.');
         }
         $error = $this->formError !== '' ? $this->formError : (string) ($_GET['error'] ?? '');
         if ($error !== '') {

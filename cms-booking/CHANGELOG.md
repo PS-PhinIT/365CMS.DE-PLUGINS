@@ -1,5 +1,13 @@
 # Changelog – CMS Booking
 
+## 4.2.3 - 2026-12-28
+
+Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Datenschutz: DSGVO-Auskunft und Selbstauskunft enthalten jetzt auch die Daten von Personen, die selbst Anbieter sind. Die DSGVO-Löschung entfernt E-Mail, Telefon und Kontoverknüpfung des Anbieters. Name, Bild, Biografie, Leistungen und Termine bleiben, damit bestehende Buchungen weiterlaufen; der Anbieter erhält danach keine Benachrichtigungen mehr. Ein Eintrag im Audit-Log weist darauf hin.
+- Neu: Meldet die früheren Admin-Adressen (`/admin/plugins/booking/booking-dashboard`, `booking-bookings`, `booking-providers` …) selbst über den Filter `cms_plugin_admin_page_fallback` (365CMS 4.3.6). Bisher funktionierten sie nur über eine feste, vorläufige Zuordnung im Core; `booking-availability` funktioniert jetzt ebenfalls.
+- Der Systemhinweis zu unbearbeiteten Anfragen verlangt die Berechtigung `manage_options`, wie die verlinkte Seite (wirksam ab 365CMS 4.3.5).
+
 ## 4.2.2 - 2026-12-27
 
 - Datenschutz: Die Aufbewahrungsfrist gilt jetzt für alle vergangenen Buchungen. Bisher behielten offene und bestätigte Buchungen Name, E-Mail, Telefon und Notizen unbegrenzt. Betroffene Buchungen werden nach dem Update beim nächsten täglichen Lauf anonymisiert (Frist unter Einstellungen, Standard 730 Tage, 0 = nie); das ist nicht umkehrbar.

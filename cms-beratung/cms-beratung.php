@@ -3,7 +3,7 @@
  * Plugin Name: CMS Beratung
  * Plugin URI:  https://365network.de/cms-beratung
  * Description: Spezialisierter 365CMS Landingpage Builder für Microsoft 365, Copilot, KI, Security, Compliance und IT Consulting Beratungsleistungen.
- * Version:     3.2.1
+ * Version:     3.2.2
  * Author:      365 Network
  * Author URI:  https://365network.de
  * Requires CMS: 4.0.0
@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-defined('CMS_BERATUNG_VERSION') || define('CMS_BERATUNG_VERSION', '3.2.1');
+defined('CMS_BERATUNG_VERSION') || define('CMS_BERATUNG_VERSION', '3.2.2');
 defined('CMS_BERATUNG_DB_VERSION') || define('CMS_BERATUNG_DB_VERSION', '6');
 defined('CMS_BERATUNG_PLUGIN_DIR') || define('CMS_BERATUNG_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_BERATUNG_PLUGIN_URL') || define('CMS_BERATUNG_PLUGIN_URL', '/plugins/cms-beratung/');
@@ -126,7 +126,7 @@ final class CMS_Beratung
                     '/admin/plugins/cms-beratung/cms-beratung-submissions?status=new',
                     'Anfragen öffnen'
                 );
-            });
+            }, 'manage_options');
         }
     }
 

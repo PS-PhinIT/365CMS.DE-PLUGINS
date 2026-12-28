@@ -206,7 +206,7 @@ final class CMS_365NET_Events_Integrations
             }
 
             return null;
-        });
+        }, 'manage_options');
     }
 
     private function excerpt(string $text): string

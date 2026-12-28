@@ -3,7 +3,7 @@
  * Plugin Name: CMS Booking
  * Plugin URI:  https://365network.de/cms-booking
  * Description: Universelles Buchungs- und Terminverwaltungssystem – Experten, Speaker, Events, Unternehmen u. a. klinken sich ein.
- * Version:     4.2.2
+ * Version:     4.2.3
  * Author:      365 Network
  * Author URI:  https://365network.de
  * Requires CMS: 4.0.0
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // ── Konstanten ────────────────────────────────────────────────────────────────
-defined('CMS_BOOKING_VERSION') || define('CMS_BOOKING_VERSION', '4.2.2');
+defined('CMS_BOOKING_VERSION') || define('CMS_BOOKING_VERSION', '4.2.3');
 defined('CMS_BOOKING_DB_VERSION') || define('CMS_BOOKING_DB_VERSION', '3');
 defined('CMS_BOOKING_PLUGIN_DIR') || define('CMS_BOOKING_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_BOOKING_PLUGIN_URL') || define('CMS_BOOKING_PLUGIN_URL', '/plugins/cms-booking/');
@@ -88,6 +88,8 @@ final class CMS_Booking
 
         // Admin
         \CMS\Hooks::addAction('cms_admin_menu',       [CMS_Booking_Admin_Menu::class, 'register'], 10);
+        // Ab 365CMS 4.3.6: Seiten ohne Menüeintrag (frühere Adressen booking-…) selbst melden statt über die feste Zuordnung im Core.
+        \CMS\Hooks::addFilter('cms_plugin_admin_page_fallback', [CMS_Booking_Admin_Menu::class, 'page_fallback'], 10);
 
         // Frontend-Routen
         \CMS\Hooks::addAction('register_routes',      [CMS_Booking_Frontend::class, 'instance'],   10);
@@ -170,7 +172,7 @@ final class CMS_Booking
                     '/admin/plugins/booking/bookings?status=pending',
                     'Anfragen prüfen'
                 );
-            });
+            }, CMS_Booking_Admin_Pages::CAPABILITY);
         }
     }
 
@@ -400,16 +402,22 @@ final class CMS_Booking
         }
     }
 
-    /** Filter `cms_member_export_data`: Buchungen in der Selbstauskunft des Mitgliederbereichs. */
+    /** Filter `cms_member_export_data`: Buchungen und Anbieterdaten in der Selbstauskunft des Mitgliederbereichs. */
     public function member_export_data(mixed $export = [], mixed $userId = 0, mixed $email = ''): mixed
     {
         if (!is_array($export) || !class_exists('CMS_Booking_Bookings')) {
             return $export;
         }
         try {
-            $entries = CMS_Booking_Bookings::instance()->export_entries(is_numeric($userId) ? (int) $userId : 0, is_string($email) ? trim($email) : '');
+            $userId = is_numeric($userId) ? (int) $userId : 0;
+            $email = is_string($email) ? trim($email) : '';
+            $entries = CMS_Booking_Bookings::instance()->export_entries($userId, $email);
             if ($entries !== []) {
                 $export['buchungen'] = $entries;
+            }
+            $providers = CMS_Booking_Providers::instance()->export_entries($userId, $email);
+            if ($providers !== []) {
+                $export['buchungsanbieter'] = $providers;
             }
         } catch (\Throwable $e) {
             error_log('[cms-booking] Selbstauskunft fehlgeschlagen: ' . $e->getMessage());

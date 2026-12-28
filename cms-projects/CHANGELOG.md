@@ -1,5 +1,12 @@
 # Changelog – CMS Projects
 
+## 4.1.2 - 2026-12-28
+
+Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Der Systemhinweis zu überfälligen Tickets verlangt die Berechtigung `manage_options`, wie die verlinkte Seite (wirksam ab 365CMS 4.3.5).
+- Entfernt: Suche nach Sprachhelfern im gemeinsamen Ordner `plugins/shared`. Die Helfer liefert der Core seit 4.0.0.
+
 ## 4.1.1 - 2026-12-27
 
 Getestet mit 365CMS 4.3.2 (weiterhin lauffähig ab 4.0.0). Keine Änderung am Code.

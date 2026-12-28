@@ -3,7 +3,7 @@
  * CMS Booking – DSGVO-Auskunftsdateien.
  *
  * Beim Abschließen einer Datenschutzauskunft (Core: Auskunft & Löschen → Hook `dsgvo_export_data`)
- * schreibt das Plugin die Buchungen der Person als JSON in die private Ablage (`PrivateStorageService`,
+ * schreibt das Plugin Buchungen und Anbieterdaten der Person als JSON in die private Ablage (`PrivateStorageService`,
  * Bereich cms-booking/privacy-exports). Download und Löschen unter Buchungen; der tägliche Cron entfernt
  * Dateien nach EXPORT_KEEP_DAYS Tagen.
  *
@@ -22,11 +22,14 @@ final class CMS_Booking_Privacy
     public const EXPORT_KEEP_DAYS = 30;
     private const EXPORT_PATTERN = '/^buchungen-\d{8}-\d{6}-[a-f0-9]{12}\.json$/';
 
-    /** @param list<array<string,mixed>> $entries */
-    public static function write_export(?int $userId, string $email, array $entries): void
+    /**
+     * @param list<array<string,mixed>> $entries   Buchungen
+     * @param list<array<string,mixed>> $providers Anbieterdatensätze der Person
+     */
+    public static function write_export(?int $userId, string $email, array $entries, array $providers = []): void
     {
         $dir = self::export_dir();
-        if ($entries === [] || $dir === null) {
+        if (($entries === [] && $providers === []) || $dir === null) {
             return;
         }
         try {
@@ -37,6 +40,7 @@ final class CMS_Booking_Privacy
                 'subject' => ['user_id' => $userId !== null && $userId > 0 ? $userId : null, 'email' => $email],
                 'count' => count($entries),
                 'bookings' => $entries,
+                'providers' => $providers,
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
             if (is_string($json) && file_put_contents($dir . $name, $json, LOCK_EX) !== false) {
                 @chmod($dir . $name, 0640);
