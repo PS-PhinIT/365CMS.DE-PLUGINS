@@ -12,6 +12,7 @@ if (!defined('ABSPATH')) {
 final class CMS_Promos_Public_Controller
 {
     private const FREQUENCY_COOKIE = 'cms_promos_freq';
+    private const CLICK_LIMIT = 10;
     /** Obergrenze des kodierten Cookies; Browser verwerfen Cookies über 4 KB vollständig. */
     private const FREQUENCY_COOKIE_MAX_BYTES = 3500;
     private static ?self $instance = null;
@@ -102,7 +103,7 @@ final class CMS_Promos_Public_Controller
         }
 
         $repository = CMS_Promos_Repository::instance();
-        if ($this->should_count_request()) {
+        if ($this->should_count_request() && $this->click_within_limit((int) $promo['id'])) {
             $repository->increment_click((int) $promo['id']);
             $this->dispatch_click_export_event($promo, $targetUrl, $lang, $repository->get_settings());
         }
@@ -174,6 +175,26 @@ final class CMS_Promos_Public_Controller
      * Nur echte Aufrufe zählen: HEAD, Prefetch und Crawler/Monitoring verfälschen sonst die Statistik
      * (gleiche Regeln wie der Beitragszähler des Core, ThemeRouter::shouldCountPostView()).
      */
+    /**
+     * Höchstens CLICK_LIMIT Klicks je Besucher (IP), Promo und Stunde zählen und an den Webhook melden, sonst ließe sich die
+     * Statistik mit wiederholten Aufrufen beliebig hochtreiben. Die Weiterleitung selbst funktioniert immer.
+     */
+    private function click_within_limit(int $promoId): bool
+    {
+        try {
+            if (!method_exists(\CMS\Security::class, 'consumeDbRateLimit')) {
+                return \CMS\Security::checkRateLimit('promo_click_' . $promoId, self::CLICK_LIMIT, 3600);
+            }
+            $ip = method_exists(\CMS\Security::class, 'getClientIp') ? (string) \CMS\Security::getClientIp() : (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+
+            return \CMS\Security::consumeDbRateLimit($ip, 'promo_click_' . $promoId, self::CLICK_LIMIT, 3600);
+        } catch (\Throwable $e) {
+            $this->log_error('Click limit failed: ' . $e->getMessage());
+
+            return true;
+        }
+    }
+
     private function should_count_request(): bool
     {
         if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {
@@ -410,15 +431,18 @@ final class CMS_Promos_Public_Controller
             return $targetUrl;
         }
 
-        $existing = [];
-        parse_str((string) ($parts['query'] ?? ''), $existing);
+        // Vorhandene Abfrage unverändert lassen (id=1&id=2, a.b=3, Schalter ohne Wert) und nur Fehlendes anhängen.
+        $pairs = array_filter(explode('&', (string) ($parts['query'] ?? '')), static fn (string $pair): bool => $pair !== '');
         foreach ($utm as $key => $value) {
-            if (!array_key_exists($key, $existing) || trim((string) $existing[$key]) === '') {
-                $existing[$key] = $value;
+            $own = array_filter($pairs, static fn (string $pair): bool => rawurldecode(explode('=', $pair, 2)[0]) === $key);
+            $filled = array_filter($own, static fn (string $pair): bool => trim(urldecode(explode('=', $pair, 2)[1] ?? '')) !== '');
+            if ($filled === []) {
+                $pairs = array_diff_key($pairs, $own);
+                $pairs[] = $key . '=' . rawurlencode($value);
             }
         }
 
-        $parts['query'] = http_build_query($existing);
+        $parts['query'] = implode('&', $pairs);
         return $this->unparse_url($parts);
     }
 

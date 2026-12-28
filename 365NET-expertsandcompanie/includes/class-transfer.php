@@ -208,6 +208,9 @@ final class CMS_365NET_Experts_And_Companie_Transfer
             ? $db->existingIds($entity, array_map(static fn (array $row): int => (int) ($row['id'] ?? 0), $rows))
             : [];
 
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(300); // bis zu MAX_ROWS Zeilen
+        }
         foreach ($rows as $index => $row) {
             $line = $index + 2;
             $id = (int) ($row['id'] ?? 0);
@@ -248,6 +251,7 @@ final class CMS_365NET_Experts_And_Companie_Transfer
             }
 
             $ignored = [];
+            $failure = $entity === 'companies' ? 'Name fehlt oder ungültig' : 'Vor- oder Nachname fehlt';
             try {
                 if ($isUpdate) {
                     $payload = array_merge($this->currentPayload($current), $values, ['id' => $id]);
@@ -258,24 +262,22 @@ final class CMS_365NET_Experts_And_Companie_Transfer
                     $ignored = $saved !== false ? $db->ignoredFields() : [];
                 } else {
                     $payload = ['id' => 0] + $values;
-                    $textField = $entity === 'companies' ? 'description' : 'biography';
-                    if (trim((string) ($payload[$textField] ?? '')) === '') {
-                        $payload[$textField] = $db->generatedText($entity, $payload);
-                    }
                     $saved = $entity === 'companies' ? $db->saveCompany($payload) : $db->saveExpert($payload);
+                    $ignored = $saved !== false ? $db->ignoredFields() : [];
                 }
             } catch (\Throwable $e) {
                 error_log('CMS 365NET Experts & Companies [import]: ' . $e->getMessage());
                 $saved = false;
+                $failure = 'Datenbankfehler, Einzelheiten im Fehlerprotokoll';
             }
 
             if ($saved === false) {
                 $result['skipped']++;
-                self::addError($result, 'Zeile ' . $line . ': nicht übernommen (' . ($entity === 'companies' ? 'Name fehlt oder ungültig' : 'Vor- oder Nachname fehlt') . ').');
+                self::addError($result, 'Zeile ' . $line . ': nicht übernommen (' . $failure . ').');
                 continue;
             }
             if ($ignored !== []) {
-                self::addError($result, 'Zeile ' . $line . ': ungültiger Wert in ' . strtoupper(implode(', ', $ignored)) . ' – bisheriger Wert bleibt.');
+                self::addError($result, 'Zeile ' . $line . ': ungültiger Wert in ' . strtoupper(implode(', ', $ignored)) . ' – ' . ($isUpdate ? 'bisheriger Wert bleibt.' : 'Feld ist leer.'));
             }
             $isUpdate ? $result['updated']++ : $result['created']++;
         }

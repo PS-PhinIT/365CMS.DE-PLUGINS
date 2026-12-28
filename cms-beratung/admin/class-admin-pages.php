@@ -185,6 +185,11 @@ final class CMS_Beratung_Admin_Pages
         }
 
         @chmod($targetPath, 0644);
+        // Wie die Mediathek: Aufnahmeort und Kameradaten (EXIF/GPS) nicht veröffentlichen.
+        if (class_exists('CMS\\Services\\Media\\ImageMetadataStripper')) {
+            \CMS\Services\Media\ImageMetadataStripper::stripFile($targetPath);
+        }
+        clearstatcache(true, $targetPath);
 
         $relativePath = 'beratung/' . $filename;
         $url = '/uploads/' . $relativePath;
@@ -632,7 +637,11 @@ final class CMS_Beratung_Admin_Pages
                 'landingpage' => max(0, (int) ($_GET['landingpage'] ?? 0)),
                 'q' => trim(mb_substr((string) ($_GET['q'] ?? ''), 0, 100)),
             ];
-            $items = $storage->find_submissions($filters['status'], $filters['landingpage'], $filters['q'], 300);
+            $perPage = 100;
+            $total = $storage->count_submissions($filters['status'], $filters['landingpage'], $filters['q']);
+            $pages = max(1, (int) ceil($total / $perPage));
+            $currentPage = max(1, min($pages, is_scalar($_GET['p'] ?? null) ? (int) $_GET['p'] : 1));
+            $items = $storage->find_submissions($filters['status'], $filters['landingpage'], $filters['q'], $perPage, false, ($currentPage - 1) * $perPage);
             $settings = CMS_Beratung_Settings::all();
             $retention = (int) ($settings['retention_days'] ?? 180);
 
@@ -678,9 +687,26 @@ final class CMS_Beratung_Admin_Pages
                     . '<td><div class="beratung-row-actions"><a class="btn btn-sm btn-outline-secondary" href="' . self::esc(self::admin_url('cms-beratung-submissions', ['view_id' => $sid])) . '" title="Öffnen"><i class="ti ti-eye" aria-hidden="true"></i><span class="visually-hidden">Öffnen</span></a>'
                     . '<form method="post" data-cms-confirm="Anfrage endgültig löschen?"><input type="hidden" name="csrf_token" value="' . self::esc($token) . '"><input type="hidden" name="beratung_admin_action" value="submission_action"><input type="hidden" name="submission_action" value="delete"><input type="hidden" name="submission_id" value="' . $sid . '"><button class="btn btn-sm btn-outline-danger" type="submit" title="Löschen"><i class="ti ti-trash" aria-hidden="true"></i><span class="visually-hidden">Löschen</span></button></form></div></td></tr>';
             }
-            echo '</tbody></table></div></div>';
+            echo '</tbody></table></div>';
+            self::render_pager($currentPage, $pages, $total, array_filter($filters));
+            echo '</div>';
             self::render_privacy_exports($token);
         });
+    }
+
+    /** @param array<string,int|string> $filters */
+    private static function render_pager(int $current, int $pages, int $total, array $filters): void
+    {
+        if ($pages <= 1) {
+            return;
+        }
+        echo '<nav class="beratung-bulk" aria-label="Seiten der Anfragenliste">';
+        foreach ([['Neuere', $current - 1], ['Ältere', $current + 1]] as [$label, $target]) {
+            if ($target >= 1 && $target <= $pages) {
+                echo '<a class="btn btn-outline-secondary" href="' . self::esc(self::admin_url('cms-beratung-submissions', $filters + ['p' => $target])) . '">' . $label . '</a>';
+            }
+        }
+        echo '<span class="beratung-muted">' . self::esc(sprintf('Seite %d von %d · %s Anfragen', $current, $pages, number_format($total, 0, ',', '.'))) . '</span></nav>';
     }
 
     /** DSGVO-Auskunftsdateien (entstehen beim Abschließen einer Auskunft unter Admin › DSGVO). */

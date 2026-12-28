@@ -70,7 +70,12 @@ if (!$endDate instanceof DateTimeImmutable && $endDateLabelRaw !== '' && preg_ma
     }
 }
 
-if ($startDate instanceof DateTimeImmutable) {
+// Eigener Datumstext („Herbst 2026“) hat Vorrang vor dem internen Sortierdatum, wie auf Karten und in der Übersicht.
+$hasTextDate = $dateLabelRaw !== '' && preg_match('/\d{1,2}\./', $dateLabelRaw) !== 1;
+if ($hasTextDate && preg_match('/\b(?:19|20)\d{2}\b/', $dateLabelRaw, $labelYear) === 1) {
+    $dateYear = $labelYear[0];
+}
+if (!$hasTextDate && $startDate instanceof DateTimeImmutable) {
     $months = [
         1 => 'JAN', 2 => 'FEB', 3 => 'MÄR', 4 => 'APR', 5 => 'MAI', 6 => 'JUN',
         7 => 'JUL', 8 => 'AUG', 9 => 'SEP', 10 => 'OKT', 11 => 'NOV', 12 => 'DEZ',
@@ -191,23 +196,7 @@ if ($addressCountry !== '') {
 $detailRows = [];
 $organizerValues = array_values(array_filter(array_map('trim', preg_split('/[,;\n]+/', (string) ($event->organizer ?? '')) ?: []), static fn(string $value): bool => $value !== ''));
 $organizerValues = array_slice(array_values(array_unique($organizerValues)), 0, 8);
-$detailDateLabel = '';
-$detailDateLabelRaw = $dateLabelRaw;
-$detailEndDateLabelRaw = $endDateLabelRaw;
-
-if ($startDate instanceof DateTimeImmutable && $endDate instanceof DateTimeImmutable) {
-    $detailDateLabel = $startDate->format('Y-m-d') === $endDate->format('Y-m-d')
-        ? (string) $startDate->format('d.m.Y')
-        : (string) $startDate->format('d.m.Y') . ' – ' . (string) $endDate->format('d.m.Y');
-} elseif ($startDate instanceof DateTimeImmutable) {
-    $detailDateLabel = (string) $startDate->format('d.m.Y');
-} elseif ($detailDateLabelRaw !== '') {
-    $detailDateLabel = $detailDateLabelRaw;
-    if ($detailEndDateLabelRaw !== '' && $detailDateLabelRaw !== $detailEndDateLabelRaw) {
-        $detailDateLabel .= ' – ' . $detailEndDateLabelRaw;
-    }
-}
-
+$detailDateLabel = $dateMeta;
 if ($detailDateLabel !== '') {
     $detailRows[] = ['label' => 'Datum', 'value' => $detailDateLabel, 'class' => 'is-date'];
 }

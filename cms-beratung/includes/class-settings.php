@@ -268,7 +268,8 @@ final class CMS_Beratung_Settings
         }
         if (str_starts_with($value, '/') && !str_starts_with($value, '//')) {
             $path = rawurldecode((string) (parse_url($value, PHP_URL_PATH) ?: $value));
-            return str_contains($path, '..') || preg_match('#[<>`"\']#', $path) === 1 ? '' : $value;
+            // Pfad und Abfrage prüfen: Der Wert steht auch in style-Attributen (url('…')).
+            return str_contains($path, '..') || preg_match('#[<>`"\']#', $path) === 1 || preg_match('#[<>`"\'\s]#', $value) === 1 ? '' : $value;
         }
         return self::public_url($value);
     }

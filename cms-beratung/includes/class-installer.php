@@ -258,7 +258,7 @@ final class CMS_Beratung_Installer
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             tenant_id BIGINT UNSIGNED DEFAULT NULL,
             setting_key VARCHAR(120) NOT NULL,
-            setting_value TEXT DEFAULT NULL,
+            setting_value MEDIUMTEXT DEFAULT NULL,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY idx_tenant_key (tenant_id, setting_key),
             KEY idx_setting_key (setting_key)
@@ -307,6 +307,18 @@ final class CMS_Beratung_Installer
         // Spalten-Migrationen erst nach dem Anlegen aller Tabellen ausführen,
         // sonst scheitert die Frischinstallation am ALTER auf form_submissions.
         self::ensure_landingpage_columns($pdo, $prefix);
+        self::ensure_large_settings($pdo, $prefix);
+    }
+
+    /** Schema 7: FAQ-Inhalte liegen in einer Einstellung; TEXT (64 KB) war für viele Fragen zu klein. */
+    private static function ensure_large_settings(\PDO $pdo, string $prefix): void
+    {
+        $table = $prefix . 'beratung_settings';
+        $stmt = $pdo->prepare('SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $stmt->execute([$table, 'setting_value']);
+        if (strtolower((string) $stmt->fetchColumn()) === 'text') {
+            $pdo->exec('ALTER TABLE ' . self::quote_identifier(self::validated_table_name($table)) . ' MODIFY COLUMN setting_value MEDIUMTEXT DEFAULT NULL');
+        }
     }
 
     private static function seed_defaults(bool $freshInstall = false): void

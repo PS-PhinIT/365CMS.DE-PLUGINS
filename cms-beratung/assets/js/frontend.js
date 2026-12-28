@@ -2,6 +2,15 @@
   const roots = document.querySelectorAll('.cms-beratung');
   if (!roots.length) return;
 
+  // Nach dem Absenden zur Rückmeldung springen (Formular steht am Seitenende) und sie vorlesen lassen.
+  // Erst nach dem Laden: Der Sprung zum Anker (#kontakt) setzt den Fokus sonst wieder zurück.
+  const formNotice = document.querySelector('[data-beratung-form-notice]');
+  if (formNotice) {
+    const focusNotice = () => window.setTimeout(() => formNotice.focus(), 0);
+    if (document.readyState === 'complete') focusNotice();
+    else window.addEventListener('load', focusNotice, { once: true });
+  }
+
   roots.forEach((root) => root.addEventListener('click', (event) => {
     try {
       const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;

@@ -1,6 +1,6 @@
 # 365CMS | Beratung – Datenbank
 
-> Stand 3.2.1 (Schema `CMS_BERATUNG_DB_VERSION` = `6`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
+> Stand 3.2.3 (Schema `CMS_BERATUNG_DB_VERSION` = `7`; `beratung_settings.setting_value` ist seit Schema 7 `MEDIUMTEXT`) · Präfix aus `Database::getPrefix()` · InnoDB · `utf8mb4_unicode_ci`
 
 `CMS_Beratung_Installer::maybe_install()` läuft bei `cms_init` nur, wenn die Option `beratung_db_version` (über `OptionStore`) abweicht. Spalten-Migrationen laufen nach dem Anlegen aller Tabellen. Alle Tabellen besitzen `tenant_id` (vorbereitet für Mandantenfilter).
 

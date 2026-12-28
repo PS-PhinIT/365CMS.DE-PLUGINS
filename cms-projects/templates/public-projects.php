@@ -158,7 +158,7 @@ $renderWidgetBlock = static function (array $widget) use ($publicLang): void {
             <p><?php echo $view === 'single' && $currentProject !== null ? htmlspecialchars((string) ($currentProject['summary'] ?? ''), ENT_QUOTES, 'UTF-8') : htmlspecialchars($t('hero_desc_archive', ''), ENT_QUOTES, 'UTF-8'); ?></p>
         </div>
         <div class="cp-hero-meta">
-            <span class="cp-hero-pill"><?php echo count($projects); ?> <?php echo htmlspecialchars($t('project_count', 'Project(s)'), ENT_QUOTES, 'UTF-8'); ?></span>
+            <span class="cp-hero-pill"><?php echo $projectCount; ?> <?php echo htmlspecialchars($t('project_count', 'Project(s)'), ENT_QUOTES, 'UTF-8'); ?></span>
             <?php if ($view === 'single' && $currentProject !== null): ?>
                 <span class="cp-hero-pill"><?php echo (int) ($currentProject['board_count'] ?? 0); ?> <?php echo htmlspecialchars($t('boards', 'Boards'), ENT_QUOTES, 'UTF-8'); ?></span>
                 <span class="cp-hero-pill"><?php echo (int) ($currentProject['widget_count'] ?? 0); ?> <?php echo htmlspecialchars($t('widgets', 'Widgets'), ENT_QUOTES, 'UTF-8'); ?></span>

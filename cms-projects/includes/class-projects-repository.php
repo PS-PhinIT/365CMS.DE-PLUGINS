@@ -492,6 +492,18 @@ final class CMS_Projects_Repository
         ]);
     }
 
+    /** @return list<array<string,mixed>> */
+    public function getAuditLogsByActor(int $actorId, int $limit = 500): array
+    {
+        $limit = max(1, min(500, $limit));
+        $rows = $this->db->get_results(
+            'SELECT ' . self::AUDIT_COLUMNS . " FROM `{$this->auditLogTableFull}` WHERE actor_id = ? ORDER BY id DESC LIMIT {$limit}",
+            [$actorId]
+        ) ?: [];
+
+        return array_map([$this, 'mapAuditLogRow'], $rows);
+    }
+
     public function getAuditLogs(int $limit = 100): array
     {
         $limit = max(1, min(500, $limit));

@@ -14,7 +14,10 @@
         loadingSlots: 'Zeitfenster werden geladen…',
         noSlots: 'Keine freien Zeiten an diesem Tag.',
         slotLoadError: 'Fehler beim Laden der Zeitfenster.',
-        summaryAt: 'um'
+        summaryAt: 'um',
+        calendarPrev: 'Vorheriger Monat',
+        calendarNext: 'Nächster Monat',
+        timezone: ''
     };
 
     // Laufende Nummer der Slot-Abfrage: Antworten zu einem inzwischen verworfenen Datum werden ignoriert.
@@ -116,6 +119,12 @@
             return node;
         }
 
+        // render() ersetzt alle Schaltflächen: Fokus für die Tastaturbedienung wieder setzen.
+        function focusNode(selector) {
+            const node = el.querySelector(selector);
+            if (node) node.focus({ preventScroll: true });
+        }
+
         function render() {
             const firstDay  = new Date(currentYear, currentMonth, 1);
             const lastDay   = new Date(currentYear, currentMonth + 1, 0);
@@ -128,10 +137,13 @@
             const prevButton = createNode('button', '', '‹');
             prevButton.type = 'button';
             prevButton.dataset.calPrev = '';
+            prevButton.setAttribute('aria-label', texts.calendarPrev);
             const title = createNode('span', '', monthNames[currentMonth] + ' ' + currentYear);
+            title.setAttribute('aria-live', 'polite');
             const nextButton = createNode('button', '', '›');
             nextButton.type = 'button';
             nextButton.dataset.calNext = '';
+            nextButton.setAttribute('aria-label', texts.calendarNext);
             header.append(prevButton, title, nextButton);
 
             const grid = createNode('div', 'booking-cal-grid');
@@ -162,6 +174,9 @@
                 day.type = 'button';
                 day.dataset.date = dateStr;
                 day.disabled = !isAvail;
+                day.setAttribute('aria-label', d + '. ' + monthNames[currentMonth] + ' ' + currentYear);
+                if (isAvail) day.setAttribute('aria-pressed', isSel ? 'true' : 'false');
+                if (isToday) day.setAttribute('aria-current', 'date');
                 grid.appendChild(day);
             }
 
@@ -172,17 +187,20 @@
                 currentMonth--;
                 if (currentMonth < 0) { currentMonth = 11; currentYear--; }
                 render();
+                focusNode('[data-cal-prev]');
             });
             nextButton.addEventListener('click', function () {
                 currentMonth++;
                 if (currentMonth > 11) { currentMonth = 0; currentYear++; }
                 render();
+                focusNode('[data-cal-next]');
             });
 
             el.querySelectorAll('.cal-day.available').forEach(function (cell) {
                 cell.addEventListener('click', function () {
                     selectedDate = this.dataset.date;
                     render();
+                    focusNode('.cal-day.selected');
                     selectDate(selectedDate, '');
                 });
             });
@@ -282,7 +300,8 @@
         if (date && time) {
             var parts = date.split('-');
             var formatted = parts[2] + '.' + parts[1] + '.' + parts[0];
-            summary.textContent = formatted + ' ' + texts.summaryAt + ' ' + time + ' ' + texts.clockLabel;
+            summary.textContent = formatted + ' ' + texts.summaryAt + ' ' + time + ' ' + texts.clockLabel
+                + (texts.timezone ? ' (' + texts.timezone + ')' : '');
         }
     }
 

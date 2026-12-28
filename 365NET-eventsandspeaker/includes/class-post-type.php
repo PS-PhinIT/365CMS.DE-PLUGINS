@@ -91,8 +91,8 @@ final class CMS_365NET_Events_Post_Type
     {
         $db = CMS_365NET_Events_Database::instance();
         $settings = $db->getSettings();
-        $search = $this->cleanQuery((string) ($_GET['q'] ?? ''));
-        $showPast = (string) ($_GET['past'] ?? '') === '1';
+        $search = $this->cleanQuery($_GET['q'] ?? '');
+        $showPast = ($_GET['past'] ?? '') === '1';
         $page = $this->pageNumber();
         $eventArgs = [
             'status' => 'published',
@@ -200,7 +200,7 @@ final class CMS_365NET_Events_Post_Type
     public function archiveSpeakers(): void
     {
         $db = CMS_365NET_Events_Database::instance();
-        $search = $this->cleanQuery((string) ($_GET['q'] ?? ''));
+        $search = $this->cleanQuery($_GET['q'] ?? '');
         $page = $this->pageNumber();
         $speakerArgs = ['status' => 'published', 'search' => $search, 'public_counts' => true];
         $total = $db->countSpeakers($speakerArgs);
@@ -276,10 +276,10 @@ final class CMS_365NET_Events_Post_Type
     public function legacyEvents(): void
     {
         $query = [];
-        if ((string) ($_GET['past'] ?? '') === '1') {
+        if (($_GET['past'] ?? '') === '1') {
             $query['time'] = 'past';
         }
-        $q = $this->cleanQuery((string) ($_GET['q'] ?? ''));
+        $q = $this->cleanQuery($_GET['q'] ?? '');
         if ($q !== '') {
             $query['q'] = $q;
         }
@@ -315,7 +315,7 @@ final class CMS_365NET_Events_Post_Type
     {
         $query = [];
         foreach (['q', 'sort'] as $key) {
-            $value = $this->cleanQuery((string) ($_GET[$key] ?? ''));
+            $value = $this->cleanQuery($_GET[$key] ?? '');
             if ($value !== '') {
                 $query[$key] = $value;
             }
@@ -652,9 +652,9 @@ final class CMS_365NET_Events_Post_Type
         $theme->getFooter();
     }
 
-    private function cleanQuery(string $value): string
+    private function cleanQuery(mixed $value): string
     {
-        $value = trim(strip_tags($value));
+        $value = is_scalar($value) ? trim(strip_tags((string) $value)) : '';
         return function_exists('mb_substr') ? (string) mb_substr($value, 0, 120, 'UTF-8') : substr($value, 0, 120);
     }
 

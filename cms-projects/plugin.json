@@ -1,7 +1,7 @@
 {
   "name": "CMS Projects",
   "slug": "cms-projects",
-  "version": "4.1.2",
+  "version": "4.1.3",
   "description": "Projektmanagement mit Projekt-Dashboards, Boards, Tickets und Widgets für Member- und Public-Bereiche.",
   "author": "365 Network",
   "author_uri": "https://365network.de",
@@ -10,7 +10,7 @@
   "min_cms_version": "4.0.0",
   "requires_php": "8.4.1",
   "min_php": "8.4.1",
-  "tested": "4.3.6",
+  "tested": "4.3.8",
   "last_updated": "2026-12-28",
   "admin_menu_title": "365CMS | Projekte",
   "admin_url": "/admin/plugins/cms-projects",

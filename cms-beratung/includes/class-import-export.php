@@ -392,6 +392,18 @@ final class CMS_Beratung_Import_Export
             $section['sort_order'] = $index + 1;
         }
         unset($section);
+
+        // Doppelte Anker (z. B. nach dem Duplizieren eines Bereichs) eindeutig machen: IDs dürfen je Seite nur einmal vorkommen.
+        $used = [];
+        foreach ($sections as $index => $section) {
+            $base = $anchor = (string) $section['anchor_id'];
+            for ($i = 2; isset($used[$anchor]); $i++) {
+                $anchor = $base . '-' . $i;
+            }
+            $used[$anchor] = true;
+            $sections[$index]['anchor_id'] = $anchor;
+        }
+
         return $sections;
     }
 
@@ -590,11 +602,8 @@ final class CMS_Beratung_Import_Export
 
     private static function safe_html(string $value): string
     {
-        $value = preg_replace('#<(script|style|iframe|object|embed|form|input|button|textarea|select)\b[^>]*>.*?</\1>#is', '', $value) ?? '';
-        $value = preg_replace('/\s+on[a-z]+\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $value) ?? '';
-        $value = preg_replace('/(href|src)\s*=\s*("|\')\s*javascript:[^"\']*\2/i', '$1="#"', $value) ?? '';
-        $allowed = '<p><br><strong><b><em><i><u><span><small><mark><ul><ol><li><a><blockquote><code><pre><h2><h3><h4><h5><h6><div><section><article><figure><figcaption><img><table><thead><tbody><tr><th><td><hr>';
-        return strip_tags($value, $allowed);
+        // Dieselbe Prüfung wie bei der Ausgabe; sie greift nur in Tags und lässt Fließtext wie „online = …“ stehen.
+        return CMS_Beratung_Renderer::safe_html($value);
     }
 
     private static function limit(string $value, int $length): string

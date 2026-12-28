@@ -295,11 +295,11 @@
 }
 .booking-cal-grid .cal-day.available:hover {
     background: var(--booking-primary);
-    color: #fff;
+    color: var(--phinit-color-accent-ink, #1a2233);
 }
 .booking-cal-grid .cal-day.selected {
     background: var(--booking-primary);
-    color: #fff;
+    color: var(--phinit-color-accent-ink, #1a2233);
     font-weight: 700;
 }
 .booking-cal-grid .cal-day.today {
@@ -314,6 +314,11 @@
     display: flex;
     flex-wrap: wrap;
     gap: .5rem;
+}
+.booking-timezone-note {
+    margin: 0 0 .75rem;
+    font-size: .85rem;
+    color: var(--booking-text-muted);
 }
 .booking-slot-btn {
     padding: .5rem 1rem;
@@ -331,7 +336,7 @@
 }
 .booking-slot-btn.selected {
     background: var(--booking-primary);
-    color: #fff;
+    color: var(--phinit-color-accent-ink, #1a2233);
     border-color: var(--booking-primary);
 }
 

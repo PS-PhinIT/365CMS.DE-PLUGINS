@@ -1,5 +1,18 @@
 # Changelog – 365CMS | Experts & Companies
 
+## 2.2.3 - 2026-12-28
+
+Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Ungültige Eingaben (E-Mail, Website, Bild, Zahlen, beschädigter Editor-Inhalt) löschen keine vorhandenen Werte mehr. Der bisherige Wert bleibt, und die Seite nennt die betroffenen Felder.
+- Fix: Adressen mit Umlauten (`https://müller.de/über-uns`) werden angenommen.
+- Fix: Sehr lange Biografien und Beschreibungen werden nicht mehr abgeschnitten und dadurch gelöscht.
+- Geändert: Der CSV-Import erfindet keine Texte mehr. Fehlt Biografie oder Beschreibung, bleibt das Feld leer. Bitte früher importierte Einträge prüfen.
+- Fix: Der Import nennt Datenbankfehler und ungültige Werte je Zeile und bricht bei großen Dateien nicht mehr nach der üblichen Laufzeit ab.
+- Datenschutz: Aus hochgeladenen Bildern (JPEG, PNG, WebP) werden Aufnahmeort und Kameradaten entfernt (mit dem Metadaten-Dienst des Cores). Die DSGVO-Löschung entfernt vorhandene Auskunftsdateien der Person sofort.
+- Fix: Beim Löschen des Plugins werden Verknüpfungen in „Events & Speaker“ gelöst.
+- Barrierefreiheit: Suchfelder der gemeinsamen Übersicht sind benannt; ungewöhnliche Suchparameter schreiben keine PHP-Warnungen mehr ins Protokoll.
+
 ## 2.2.2 - 2026-12-28
 
 Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.
