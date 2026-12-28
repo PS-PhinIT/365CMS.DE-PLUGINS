@@ -1,5 +1,13 @@
 # Changelog – CMS Booking
 
+## 4.2.5 - 2026-12-28
+
+Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
+
+- Speed: Benachrichtigungen gehen über die Mail-Warteschlange des Cores, wenn sie eingeschaltet ist. Kunden warten beim Absenden nicht mehr auf den Mailserver, und der Core wiederholt fehlgeschlagene Zustellungen.
+- Spamschutz: Das Buchungsformular nutzt den Core-Antispam (Sperrliste, Linkanzahl, Mindestzeit), sofern er eingeschaltet ist.
+- Fix: Der Wochenplan wird in einem Schritt ersetzt. Ein Fehler beim Speichern löscht den bisherigen Plan nicht mehr.
+
 ## 4.2.4 - 2026-12-28
 
 Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.

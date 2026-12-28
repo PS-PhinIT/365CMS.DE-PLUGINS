@@ -360,8 +360,8 @@ final class CMS_365NET_Events_Database
             UNIQUE KEY unique_relation (event_id, speaker_id, speaker_nr),
             INDEX idx_event (event_id),
             INDEX idx_speaker (speaker_id),
-            CONSTRAINT fk_365net_rel_event FOREIGN KEY (event_id) REFERENCES {$p}365net_events(id) ON DELETE CASCADE,
-            CONSTRAINT fk_365net_rel_speaker FOREIGN KEY (speaker_id) REFERENCES {$p}365net_event_speakers(id) ON DELETE CASCADE
+            FOREIGN KEY (event_id) REFERENCES {$p}365net_events(id) ON DELETE CASCADE,
+            FOREIGN KEY (speaker_id) REFERENCES {$p}365net_event_speakers(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS {$p}365net_event_settings (
@@ -703,7 +703,8 @@ final class CMS_365NET_Events_Database
                     $description !== '' ? $description : null,
                     $excerpt,
                     $seoDescription,
-                    'published',
+                    // Termine erscheinen erst nach Prüfung durch den Betreiber, wie die Speaker-Profile.
+                    'draft',
                 ]);
 
                 $eventsByUnique[$eventUnique] = $this->findIdByUnique('365net_events', $eventUnique);

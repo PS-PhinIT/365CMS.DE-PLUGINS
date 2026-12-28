@@ -15,6 +15,9 @@ final class CMS_Booking_Notifications
 {
     private static ?self $instance = null;
 
+    /** Letzter Versand scheiterte vorübergehend (Klassifizierung des Core-MailService). */
+    private bool $lastFailureRetryable = false;
+
     public static function instance(): self
     {
         return self::$instance ??= new self();
@@ -424,14 +427,12 @@ HTML;
     /**
      * Versand über den Core-MailService (SMTP/Graph, Mail-Log, Zustellfehler-Klassifizierung).
      * Die Absenderadresse aus den Booking-Einstellungen wird als Reply-To gesetzt; der Absender
-     * selbst folgt der zentralen Mail-Konfiguration (SPF/DKIM).
+     * selbst folgt der zentralen Mail-Konfiguration (SPF/DKIM). Ist die Mail-Warteschlange des Cores aktiv, übernimmt sie
+     * Versand und Wiederholungen; sonst wartet der Kunde beim Absenden nicht auf den Mailserver.
      */
-    /** War der letzte Zustellfehler vorübergehend (z. B. Mailserver nicht erreichbar)? */
-    private bool $lastErrorRetryable = false;
-
     private function send(string $to, string $subject, string $htmlBody): bool
     {
-        $this->lastErrorRetryable = false;
+        $this->lastFailureRetryable = false;
         $to = $this->sanitize_email($to);
         if ($to === '') {
             return false;
@@ -449,6 +450,10 @@ HTML;
             return false;
         }
 
+        if ($this->enqueue($to, $subject, $htmlBody, $headers)) {
+            return true;
+        }
+
         try {
             $result = \CMS\Services\MailService::getInstance()->sendDetailed($to, $subject, $htmlBody, $headers);
         } catch (\Throwable $e) {
@@ -457,12 +462,40 @@ HTML;
         }
 
         if (empty($result['success'])) {
-            $this->lastErrorRetryable = !empty($result['retryable']);
+            $this->lastFailureRetryable = !empty($result['retryable']);
             $this->log_notice('booking notification mail not sent: ' . (string) ($result['error'] ?? 'unbekannt'));
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * In die Mail-Warteschlange des Cores stellen. `false`: Warteschlange aus oder nicht nutzbar, dann direkt senden.
+     *
+     * @param array<string,string> $headers
+     */
+    private function enqueue(string $to, string $subject, string $htmlBody, array $headers): bool
+    {
+        if (!class_exists('CMS\\Services\\MailQueueService')) {
+            return false;
+        }
+
+        try {
+            $queue = \CMS\Services\MailQueueService::getInstance();
+            if (!$queue->shouldQueue($headers)) {
+                return false;
+            }
+            $result = $queue->enqueue($to, $subject, $htmlBody, $headers, null, 'cms-booking');
+            if (!empty($result['success'])) {
+                return true;
+            }
+            $this->log_notice('booking notification not queued: ' . (string) ($result['error'] ?? 'unbekannt'));
+        } catch (\Throwable $e) {
+            $this->log_notice('booking notification not queued: ' . $e->getMessage());
+        }
+
+        return false;
     }
 
     /**
@@ -485,7 +518,7 @@ HTML;
             if ($this->send((string) $booking['customer_email'], $subject, $this->render_template('customer-reminder', $booking, $lang))) {
                 $sent++;
                 $failures = 0;
-            } elseif ($this->lastErrorRetryable) {
+            } elseif ($this->lastFailureRetryable) {
                 // Vorübergehender Fehler: nicht markieren, der nächste Lauf versucht es erneut. Nach mehreren Fehlern
                 // hintereinander ist der Mailserver nicht erreichbar, dann nicht auf jede weitere Mail warten.
                 if (++$failures >= 5) {

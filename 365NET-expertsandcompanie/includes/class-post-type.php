@@ -117,7 +117,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         }
         header('Content-Type: text/css; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
-        $requested = (string) ($_GET['v'] ?? '');
+        $requested = self::queryValue('v', '');
         $hash = substr(hash('sha256', $css), 0, 12);
         header($requested === $hash ? 'Cache-Control: public, max-age=31536000, immutable' : 'Cache-Control: public, max-age=300');
         echo $css;
@@ -328,11 +328,11 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             return;
         }
 
-        $search = $this->cleanText(self::queryString('q'), 120);
-        $city = $this->cleanText(self::queryString('city'), 80);
+        $search = $this->cleanText(self::queryValue('q', ''), 120);
+        $city = $this->cleanText(self::queryValue('city', ''), 80);
         $type = $routeType;
         if ($routeType === 'all') {
-            $type = $this->allowValue(self::queryString('type', 'all'), ['all', 'experts', 'companies']) ?? 'all';
+            $type = $this->allowValue(self::queryValue('type', 'all'), ['all', 'experts', 'companies']) ?? 'all';
         }
 
         $db = CMS_365NET_Experts_And_Companie_Database::instance();
@@ -548,14 +548,6 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         ]);
     }
 
-    /** Query-Parameter als Text; Arrays (?q[]=…) gelten als nicht gesetzt. */
-    private static function queryString(string $key, string $default = ''): string
-    {
-        $value = $_GET[$key] ?? $default;
-
-        return is_scalar($value) ? (string) $value : $default;
-    }
-
     /** MIME-Typ per finfo-Objekt (wird automatisch freigegeben, PHP 8.5-konform). */
     private function detectMime(string $tmpName): string
     {
@@ -721,5 +713,13 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         $theme->getHeader();
         echo '<div class="cms-excomp-public"><div class="cms-excomp-container"><div class="cms-excomp-empty"><h2>Hinweis</h2><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></div></div></div>';
         $theme->getFooter();
+    }
+
+    /** Suchparameter als Text; Arrays (`?q[]=`) zählen als nicht gesetzt. */
+    private static function queryValue(string $key, string $default = ''): string
+    {
+        $value = $_GET[$key] ?? $default;
+
+        return is_scalar($value) ? (string) $value : $default;
     }
 }

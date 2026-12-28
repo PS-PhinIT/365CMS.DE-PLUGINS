@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.4 - 2026-12-28
+
+Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Scheitert das Löschen einer Platzierung, behalten die Promos ihre Zuordnung.
+
 ## 4.2.3 - 2026-12-28
 
 Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.

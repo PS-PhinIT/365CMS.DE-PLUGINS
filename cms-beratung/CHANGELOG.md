@@ -2,6 +2,13 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.2.4 - 2026-12-28
+
+Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Die Seitensuche durchsucht nur noch sichtbare Texte aktiver Bereiche. Bisher fand sie auch interne Bezeichnungen, Texte ausgeschalteter Bereiche und technische Feldnamen; die Groß- und Kleinschreibung zählte mit.
+- Spamschutz: Die Mindestzeit des Core-Antispam wirkt jetzt auch im Anfrageformular.
+
 ## 3.2.3 - 2026-12-28
 
 Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.

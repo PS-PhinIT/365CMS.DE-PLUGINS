@@ -172,10 +172,6 @@ final class CMS_Promos_Public_Controller
     }
 
     /**
-     * Nur echte Aufrufe zählen: HEAD, Prefetch und Crawler/Monitoring verfälschen sonst die Statistik
-     * (gleiche Regeln wie der Beitragszähler des Core, ThemeRouter::shouldCountPostView()).
-     */
-    /**
      * Höchstens CLICK_LIMIT Klicks je Besucher (IP), Promo und Stunde zählen und an den Webhook melden, sonst ließe sich die
      * Statistik mit wiederholten Aufrufen beliebig hochtreiben. Die Weiterleitung selbst funktioniert immer.
      */
@@ -195,6 +191,10 @@ final class CMS_Promos_Public_Controller
         }
     }
 
+    /**
+     * Nur echte Aufrufe zählen: HEAD, Prefetch und Crawler/Monitoring verfälschen sonst die Statistik
+     * (gleiche Regeln wie der Beitragszähler des Core, ThemeRouter::shouldCountPostView()).
+     */
     private function should_count_request(): bool
     {
         if (strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET')) !== 'GET') {

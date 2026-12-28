@@ -610,8 +610,13 @@ final class CMS_Beratung_Storage
         return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
     }
 
+    /** Sichtbare Texte eines Bereichs und seiner Karten (Ausgabe in templates/landingpage.php). */
+    private const SEARCH_SECTION_KEYS = ['eyebrow', 'title', 'intro', 'note_text', 'button_1_text', 'button_2_text'];
+    private const SEARCH_CARD_KEYS = ['label', 'category', 'name', 'title', 'text', 'extra_text', 'metric', 'question', 'answer', 'button_label', 'badge', 'problem_title', 'problem_text', 'solution_title', 'solution_text', 'recommendation'];
+
     /**
-     * Veröffentlichte Landingpages, die alle Suchwörter in Titel, Meta-Beschreibung oder Fokus-Keyword enthalten.
+     * Veröffentlichte Landingpages, die alle Suchwörter in Titel, Meta-Beschreibung, Fokus-Keyword oder in sichtbaren
+     * Texten aktiver Bereiche enthalten. Interne Namen, Feldnamen und ausgeschaltete Bereiche zählen nicht.
      *
      * @param list<string> $words
      * @return list<array<string,mixed>>
@@ -626,14 +631,67 @@ final class CMS_Beratung_Storage
         $params = [];
         foreach ($words as $word) {
             $like = '%' . addcslashes(mb_substr($word, 0, 60), '%_\\') . '%';
-            $where[] = '(public_title LIKE ? OR meta_description LIKE ? OR focus_keyword LIKE ? OR sections_json LIKE ?)';
+            $where[] = '(public_title LIKE ? OR meta_description LIKE ? OR focus_keyword LIKE ? OR CONVERT(sections_json USING utf8mb4) COLLATE utf8mb4_unicode_ci LIKE ?)';
             array_push($params, $like, $like, $like, $like);
         }
         $limit = max(1, min(50, $limit));
-        $stmt = $this->pdo->prepare("SELECT id, slug, public_title, meta_description, updated_at FROM {$this->prefix}beratung_landingpages WHERE " . implode(' AND ', $where) . " ORDER BY updated_at DESC LIMIT {$limit}");
+        $stmt = $this->pdo->prepare("SELECT id, slug, public_title, meta_description, focus_keyword, sections_json, updated_at FROM {$this->prefix}beratung_landingpages WHERE " . implode(' AND ', $where) . ' ORDER BY updated_at DESC LIMIT 200');
         $stmt->execute($params);
 
-        return $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        // Das LIKE auf dem JSON-Text ist nur die Vorauswahl.
+        $needles = array_map(self::search_fold(...), $words);
+        $pages = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [] as $row) {
+            $haystack = self::search_fold(implode("\n", [(string) $row['public_title'], (string) $row['meta_description'], (string) $row['focus_keyword'], self::visible_section_text((string) $row['sections_json'])]));
+            foreach ($needles as $needle) {
+                if (!str_contains($haystack, $needle)) {
+                    continue 2;
+                }
+            }
+            unset($row['focus_keyword'], $row['sections_json']);
+            $pages[] = $row;
+            if (count($pages) >= $limit) {
+                break;
+            }
+        }
+
+        return $pages;
+    }
+
+    private static function visible_section_text(string $json): string
+    {
+        $sections = json_decode($json, true);
+        $texts = [];
+        $collect = static function (array $source, array $keys) use (&$texts): void {
+            foreach ($keys as $key) {
+                if (is_string($source[$key] ?? null) && $source[$key] !== '') {
+                    $texts[] = $source[$key];
+                }
+            }
+        };
+        foreach (is_array($sections) ? $sections : [] as $section) {
+            if (!is_array($section) || empty($section['enabled'])) {
+                continue;
+            }
+            $type = (string) ($section['type'] ?? '');
+            $collect($section, $type === 'divider' ? ['divider_title', 'divider_subtitle', 'note_text'] : self::SEARCH_SECTION_KEYS);
+            if ($type === 'html') {
+                $texts[] = html_entity_decode(strip_tags((string) ($section['html'] ?? '')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
+            foreach (is_array($section['cards'] ?? null) ? $section['cards'] : [] as $card) {
+                if (is_array($card)) {
+                    $collect($card, self::SEARCH_CARD_KEYS);
+                }
+            }
+        }
+
+        return implode("\n", $texts);
+    }
+
+    /** Groß-/Kleinschreibung und Umlaute angleichen, wie die Sortierung `utf8mb4_unicode_ci` der Datenbank. */
+    private static function search_fold(string $text): string
+    {
+        return strtr(mb_strtolower($text, 'UTF-8'), ['ä' => 'a', 'ö' => 'o', 'ü' => 'u', 'ß' => 'ss', 'é' => 'e', 'è' => 'e', 'ê' => 'e', 'á' => 'a', 'à' => 'a', 'ç' => 'c']);
     }
 
     /** @return array{total:int,published:int,draft:int} */

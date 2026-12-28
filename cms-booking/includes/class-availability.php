@@ -98,16 +98,34 @@ final class CMS_Booking_Availability
      */
     public function replace_weekly(int $providerId, array $weekly): void
     {
-        $this->delete_weekly($providerId);
+        // Atomar: Scheiterte ein INSERT nach dem Löschen, war der bisherige Wochenplan verloren.
+        $pdo = \CMS\Database::instance()->getPdo();
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
 
-        foreach ($weekly as $slot) {
-            $this->create([
-                'provider_id' => $providerId,
-                'day_of_week' => (int) $slot['day_of_week'],
-                'start_time'  => (string) $slot['start_time'],
-                'end_time'    => (string) $slot['end_time'],
-                'is_blocked'  => 0,
-            ]);
+        try {
+            $this->delete_weekly($providerId);
+
+            foreach ($weekly as $slot) {
+                $this->create([
+                    'provider_id' => $providerId,
+                    'day_of_week' => (int) $slot['day_of_week'],
+                    'start_time'  => (string) $slot['start_time'],
+                    'end_time'    => (string) $slot['end_time'],
+                    'is_blocked'  => 0,
+                ]);
+            }
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            $this->clear_provider_cache($providerId);
+            throw $e;
         }
     }
 

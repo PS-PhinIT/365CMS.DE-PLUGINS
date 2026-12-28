@@ -2760,7 +2760,8 @@ final class CMS_365NET_Experts_And_Companie_Database
                 . preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $m): string => rawurlencode($m[0]), $parts[3]);
         }
 
-        return filter_var($value, FILTER_VALIDATE_URL) ? $value : '';
+        // Spaltenlänge 600: eine abgeschnittene Adresse wäre falsch, eine zu lange bricht das Speichern ab.
+        return mb_strlen($value, 'UTF-8') <= 600 && filter_var($value, FILTER_VALIDATE_URL) ? $value : '';
     }
 
     private function asciiHost(string $host): string

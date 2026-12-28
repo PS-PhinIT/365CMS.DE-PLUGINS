@@ -18,6 +18,7 @@ final class CMS_Beratung_Forms
     private const RATE_LIMIT_WINDOW = 600;
     private const RATE_LIMIT_ACTION = 'beratung_form';
     private const MESSAGE_MAX_LENGTH = 10000;
+    private const FORM_STARTED_KEY = 'cms_beratung_form_started';
 
     /** @return array<string,string> */
     public static function desired_services(): array
@@ -175,6 +176,14 @@ final class CMS_Beratung_Forms
         }
     }
 
+    /** Aufruf des Formulars merken: Grundlage der Mindestzeit im Core-Antispam. */
+    public static function mark_form_started(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' && session_status() === PHP_SESSION_ACTIVE) {
+            $_SESSION[self::FORM_STARTED_KEY] = time();
+        }
+    }
+
     /** Core-Antispam (Blacklist, Linkanzahl, Mindestzeit …) – greift nur, wenn er im Core aktiviert ist. */
     private static function antispam_verdict(array $values): ?string
     {
@@ -184,6 +193,7 @@ final class CMS_Beratung_Forms
         try {
             $result = \CMS\Services\AntispamService::getInstance()->evaluate([
                 'honeypot_value' => '',
+                'started_at' => (int) ($_SESSION[self::FORM_STARTED_KEY] ?? 0),
                 'content' => (string) ($values['message'] ?? ''),
                 'email' => (string) ($values['sender_email'] ?? ''),
                 'author_name' => (string) ($values['sender_name'] ?? ''),

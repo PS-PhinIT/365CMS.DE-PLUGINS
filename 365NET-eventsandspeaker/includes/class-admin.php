@@ -1093,7 +1093,7 @@ final class CMS_365NET_Events_Admin
 
             $drafts = $db->countEvents(['status' => 'draft']);
             $checks[] = $drafts > 0
-                ? ['label' => 'Entwürfe', 'status' => 'info', 'value' => $drafts . ' nicht veröffentlicht', 'url' => self::url(self::PAGE_EVENTS, ['time' => 'all', 'status' => 'draft'])]
+                ? ['label' => 'Entwürfe', 'status' => 'info', 'value' => $drafts . ' nicht veröffentlicht', 'hint' => 'Mitgelieferte Events sind bei neuen Installationen Entwürfe. Nach Prüfung einzeln oder per Sammelaktion veröffentlichen.', 'url' => self::url(self::PAGE_EVENTS, ['time' => 'all', 'status' => 'draft'])]
                 : ['label' => 'Entwürfe', 'status' => 'ok', 'value' => 'keine offenen Entwürfe'];
 
             $speakers = $db->countSpeakers(['status' => 'published']);
