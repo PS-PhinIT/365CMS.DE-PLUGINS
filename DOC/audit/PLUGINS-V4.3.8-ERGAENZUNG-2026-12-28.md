@@ -29,9 +29,9 @@ Zwei Audits liefen parallel vom selben Ausgangsstand und vergaben dieselben Vers
 
 Doppelt gefundene Punkte (Erinnerungen, Klickzählung, Bild-Metadaten, Fehler in fremden Hook-Funktionen, Zahlenbereiche, Suchparameter als Array) folgen der Lösung des zweiten Audits.
 
-## Offen
+## Geändert auf Entscheidung des Betreibers
 
-**Events & Speaker:** Mitgelieferte Speaker sind bei Neuinstallationen Entwürfe, die 149 mitgelieferten Events werden weiterhin veröffentlicht.
+**Events & Speaker:** Auch die 149 mitgelieferten Events sind bei Neuinstallationen Entwürfe, wie zuvor schon die Speaker-Profile. Bestehende Installationen behalten den Status ihrer Einträge.
 
 ## Prüfungen
 

@@ -703,7 +703,8 @@ final class CMS_365NET_Events_Database
                     $description !== '' ? $description : null,
                     $excerpt,
                     $seoDescription,
-                    'published',
+                    // Termine erscheinen erst nach Prüfung durch den Betreiber, wie die Speaker-Profile.
+                    'draft',
                 ]);
 
                 $eventsByUnique[$eventUnique] = $this->findIdByUnique('365net_events', $eventUnique);
