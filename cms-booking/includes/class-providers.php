@@ -436,6 +436,24 @@ final class CMS_Booking_Providers
         return 'Europe/Berlin';
     }
 
+    /**
+     * Zeitzone für die Anzeige neben Uhrzeiten, z. B. „Europe/London“; leer, solange der Anbieter dieselbe Ortszeit
+     * hat wie die Website.
+     */
+    public static function timezone_note(string $timezone): string
+    {
+        $zone = new \DateTimeZone(self::resolve_timezone($timezone));
+        $site = new \DateTimeZone(date_default_timezone_get());
+        foreach (['-01-15', '-07-15'] as $day) {
+            $at = new \DateTimeImmutable(date('Y') . $day . ' 12:00:00', new \DateTimeZone('UTC'));
+            if ($zone->getOffset($at) !== $site->getOffset($at)) {
+                return str_replace('_', ' ', $zone->getName());
+            }
+        }
+
+        return '';
+    }
+
     /** Anzahl Anbieter je Status (Kennzahlen). */
     public function count_by_status(): array
     {

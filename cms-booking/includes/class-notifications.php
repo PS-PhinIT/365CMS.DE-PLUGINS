@@ -168,6 +168,10 @@ final class CMS_Booking_Notifications
             : '';
         $time = substr((string) ($data['start_time'] ?? ''), 0, 5) . ' – ' . substr((string) ($data['end_time'] ?? ''), 0, 5)
             . ($lang === 'en' ? '' : ' Uhr');
+        $timezone = CMS_Booking_Providers::timezone_note((string) ($data['provider_timezone'] ?? ''));
+        if ($timezone !== '') {
+            $time .= ' (' . $timezone . ')';
+        }
         $cancelHours = max(0, (int) $this->get_setting('cancellation_hours'));
         $cancelHint  = match (true) {
             $lang === 'en' && $cancelHours > 0 => "If you cannot attend, please cancel at least {$cancelHours} hour(s) in advance.",
@@ -186,7 +190,7 @@ final class CMS_Booking_Notifications
             '{{provider_name}}'  => htmlspecialchars($data['provider_name'] ?? ''),
             '{{service_title}}'  => htmlspecialchars($this->service_title($data, $lang)),
             '{{date}}'           => $date,
-            '{{time}}'           => $time,
+            '{{time}}'           => htmlspecialchars($time),
             '{{location_type}}'  => htmlspecialchars($data['location_type'] ?? ''),
             '{{place}}'          => $this->place_html($data, $lang),
             '{{cancel_hint}}'    => ($data['status'] ?? '') === CMS_Booking_Bookings::STATUS_CONFIRMED ? htmlspecialchars($cancelHint) : '',
@@ -507,20 +511,22 @@ HTML;
         $hours = max(1, (int) ($this->get_setting('reminder_hours') ?: 24));
         $bookings = CMS_Booking_Bookings::instance();
         $sent = 0;
-        $temporaryFailures = 0;
+        $failures = 0;
         foreach ($bookings->get_due_reminders($hours) as $booking) {
             $lang = $this->customer_lang($booking);
             $subject = ($lang === 'en' ? 'Appointment reminder – ' : 'Terminerinnerung – ') . $this->service_title($booking, $lang);
             if ($this->send((string) $booking['customer_email'], $subject, $this->render_template('customer-reminder', $booking, $lang))) {
                 $sent++;
+                $failures = 0;
             } elseif ($this->lastFailureRetryable) {
-                // Vorübergehender Fehler (Mailserver nicht erreichbar): beim nächsten Lauf erneut, höchstens bis zum Termin.
-                if (++$temporaryFailures >= 3) {
+                // Vorübergehender Fehler: nicht markieren, der nächste Lauf versucht es erneut. Nach mehreren Fehlern
+                // hintereinander ist der Mailserver nicht erreichbar, dann nicht auf jede weitere Mail warten.
+                if (++$failures >= 5) {
                     break;
                 }
                 continue;
             }
-            // Auch bei dauerhaften Fehlern markieren, damit ungültige Adressen nicht stündlich angeschrieben werden.
+            // Bei dauerhaften Zustellfehlern (ungültige Adresse) markieren, damit kein Mail-Sturm entsteht.
             $bookings->mark_reminder_sent((int) $booking['id']);
         }
 

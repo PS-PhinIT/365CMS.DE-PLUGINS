@@ -2,7 +2,7 @@
 
 Promo- und Kampagnen-Plugin für 365CMS 4.0.0 mit Platzierungen, CTA-Elementen, Ziel-URLs, Laufzeiten, Frequency-Cap, UTM-Parametern und Klick-/Impression-Statistik.
 
-- **Version:** 4.2.3
+- **Version:** 4.2.4
 - **Voraussetzungen:** 365CMS 4.0.0 (getestet mit 4.3.8), PHP 8.4.1
 - **Admin:** `/admin/plugins/promos-dashboard` (Übersicht, Promos, Platzierungen, Einstellungen) im einheitlichen Plugin-Layout
 - **Technische Dokumentation:** [DOC/README.md](DOC/README.md)

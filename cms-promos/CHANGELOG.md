@@ -1,11 +1,19 @@
 # Changelog
 
+## 4.2.4 - 2026-12-28
+
+Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Scheitert das Löschen einer Platzierung, behalten die Promos ihre Zuordnung.
+
 ## 4.2.3 - 2026-12-28
 
-Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
 
-- Statistik: Je IP-Adresse zählen höchstens 30 Klicks in 10 Minuten, auch für den Webhook-Export. Weitergeleitet wird immer.
-- Fix: Scheitert das Löschen einer Platzierung, behalten die Promos ihre Zuordnung.
+- Sicherheit: Je Besucher (IP), Promo und Stunde werden höchstens zehn Klicks gezählt und an den Webhook gemeldet. Bisher ließ sich die Statistik durch wiederholte Aufrufe beliebig hochtreiben. Die Weiterleitung funktioniert immer.
+- Fix: UTM-Parameter werden an die Ziel-Adresse angehängt, ohne deren eigene Parameter zu verändern (z. B. `id=1&id=2`, `a.b=3`, Schalter ohne Wert).
+- Fix: Ein ungültiges Start- oder Enddatum wird gemeldet. Bisher wurde es stillschweigend verworfen, die Promo lief dann sofort oder unbegrenzt.
+- Fix: `/promos` steht nur noch in der Sitemap, wenn dort eine Promo sichtbar ist.
 
 ## 4.2.2 - 2026-12-28
 

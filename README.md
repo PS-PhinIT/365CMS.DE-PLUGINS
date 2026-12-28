@@ -28,12 +28,12 @@ Offizielle Plugins für **365CMS 4.0.0 bis 4.3.x** (getestet mit 4.3.8)
 
 | Plugin | Ordner | Slug | Version | Admin | Zweck |
 |---|---|---|---|---|---|
-| **365CMS \| Buchungen** | [`cms-booking`](cms-booking/) | `cms-booking` | 4.2.4 | `/admin/plugins/booking` | Termin- und Buchungssystem mit Anbietern, Leistungen, Verfügbarkeiten, Mails und iCal |
-| **365CMS \| Beratung** | [`cms-beratung`](cms-beratung/) | `cms-beratung` | 3.2.3 | `/admin/plugins/cms-beratung` | Landingpage-Builder für M365-, Copilot-, KI-, Security- und Compliance-Beratung mit Anfrageformular |
-| **365CMS \| Promos** | [`cms-promos`](cms-promos/) | `cms-promos` | 4.2.3 | `/admin/plugins/promos-dashboard` | Banner, Teaserflächen, Platzierungen und Klick-/Impression-Statistik |
-| **365CMS \| Projekte** | [`cms-projects`](cms-projects/) | `cms-projects` | 4.1.3 | `/admin/plugins/cms-projects` | Projekte, Boards, Tickets und Widgets für Admin-, Member- und Public-Bereich |
-| **365CMS \| Events & Speaker** | [`365NET-eventsandspeaker`](365NET-eventsandspeaker/) | `cms-365neteventsandspeaker` | 4.2.3 | `/admin/plugins/365netevents` | Event- und Speaker-Verzeichnis mit Seed-Daten |
-| **365CMS \| Experts & Companies** | [`365NET-expertsandcompanie`](365NET-expertsandcompanie/) | `cms-365netexpertsandcompanie` | 2.2.3 | `/admin/plugins/experts-companie` | Experten- und Firmenverzeichnis mit Public Hub und CSV-Import/-Export |
+| **365CMS \| Buchungen** | [`cms-booking`](cms-booking/) | `cms-booking` | 4.2.5 | `/admin/plugins/booking` | Termin- und Buchungssystem mit Anbietern, Leistungen, Verfügbarkeiten, Mails und iCal |
+| **365CMS \| Beratung** | [`cms-beratung`](cms-beratung/) | `cms-beratung` | 3.2.4 | `/admin/plugins/cms-beratung` | Landingpage-Builder für M365-, Copilot-, KI-, Security- und Compliance-Beratung mit Anfrageformular |
+| **365CMS \| Promos** | [`cms-promos`](cms-promos/) | `cms-promos` | 4.2.4 | `/admin/plugins/promos-dashboard` | Banner, Teaserflächen, Platzierungen und Klick-/Impression-Statistik |
+| **365CMS \| Projekte** | [`cms-projects`](cms-projects/) | `cms-projects` | 4.1.4 | `/admin/plugins/cms-projects` | Projekte, Boards, Tickets und Widgets für Admin-, Member- und Public-Bereich |
+| **365CMS \| Events & Speaker** | [`365NET-eventsandspeaker`](365NET-eventsandspeaker/) | `cms-365neteventsandspeaker` | 4.2.4 | `/admin/plugins/365netevents` | Event- und Speaker-Verzeichnis mit Seed-Daten |
+| **365CMS \| Experts & Companies** | [`365NET-expertsandcompanie`](365NET-expertsandcompanie/) | `cms-365netexpertsandcompanie` | 2.2.4 | `/admin/plugins/experts-companie` | Experten- und Firmenverzeichnis mit Public Hub und CSV-Import/-Export |
 
 > Bei den beiden `365NET-*`-Plugins weicht der **Ordnername** vom **Installations-Slug** ab. Maßgeblich für Core, Katalog und Updater ist der Slug.
 
@@ -221,6 +221,7 @@ Fehler und Wünsche über die [Issue-Vorlagen](.github/ISSUE_TEMPLATE/) melden, 
 | [`DOC/audit/PLUGINS-V4.2-2026-12-13.md`](DOC/audit/PLUGINS-V4.2-2026-12-13.md) | Prüfprotokoll: Kompatibilität mit 365CMS 4.2.24 |
 | [`DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md`](DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md) | Audit gegen 365CMS 4.3.1: Befunde, Korrekturen, offene Punkte |
 | [`DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md`](DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md) | Audit gegen 365CMS 4.3.6: Befunde, Korrekturen, offene Punkte |
-| [`DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md`](DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md) | Audit gegen 365CMS 4.3.8: Befunde, Korrekturen, offene Punkte |
+| [`DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md`](DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md) | Zweites Audit, geprüft mit 365CMS 4.3.8: Befunde, Korrekturen, offene Punkte |
+| [`DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md`](DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md) | Ergänzung aus einem parallelen Audit gegen 365CMS 4.3.8 |
 | `<plugin>/README.md`, `<plugin>/DOC/` | Plugin-spezifische Dokumentation (Datenbank, Hooks, API) |
 | `<plugin>/CHANGELOG.md` | Versionshistorie je Plugin |

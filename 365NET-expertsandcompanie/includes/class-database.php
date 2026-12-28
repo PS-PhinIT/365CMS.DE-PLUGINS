@@ -72,6 +72,12 @@ final class CMS_365NET_Experts_And_Companie_Database
     /** Von diesem Plugin gelesene/geschriebene Spalten der Speaker-Tabelle (Plugin „Events & Speaker“). */
     private const SPEAKER_COLUMNS = ['id', 'display_name', 'slug', 'topic', 'status', 'linked_expert_id', 'linked_company_id'];
 
+    /** Felder mit Formatprüfung → Feld, das bei ungültiger Eingabe mit stehen bleibt. */
+    private const VALIDATED_FIELDS = [
+        'email' => null, 'website' => null, 'photo_url' => null, 'logo_url' => null, 'experience_years' => null, 'hourly_rate' => null,
+        'daily_rate' => null, 'founded_year' => null, 'employee_count' => null, 'biography_json' => 'biography', 'description_json' => 'description',
+    ];
+
     /** Einstellungen, die nur intern gepflegt werden (nicht über das Einstellungsformular). */
     private const INTERNAL_SETTINGS = ['schema_version'];
 
@@ -221,10 +227,29 @@ final class CMS_365NET_Experts_And_Companie_Database
         foreach ([self::TABLE_EXPERTS, self::TABLE_COMPANIES, self::TABLE_SETTINGS] as $table) {
             $pdo->exec('DROP TABLE IF EXISTS `' . $db->prefix() . $table . '`');
         }
+        $this->releaseSpeakerLinks();
         self::deleteOptions();
         $this->settingsCache = null;
         $this->tableExistsCache = [];
         $this->tableColumnsCache = [];
+    }
+
+    /** Uninstall: Verweise in „Events & Speaker“ lösen, sonst zeigen sie nach einer Neuinstallation auf fremde Einträge. */
+    private function releaseSpeakerLinks(): void
+    {
+        $db = CMS\Database::instance();
+        foreach (['365net_event_speakers', '365net_events'] as $table) {
+            try {
+                if (!$this->tableExists($table)) {
+                    continue;
+                }
+                foreach (array_intersect(['linked_expert_id', 'linked_company_id'], $this->getExistingColumns($table)) as $column) {
+                    $db->prepare('UPDATE ' . $db->prefix() . $table . ' SET ' . $column . ' = NULL WHERE ' . $column . ' IS NOT NULL')->execute([]);
+                }
+            } catch (Throwable $e) {
+                error_log('CMS 365NET Experts & Companies [uninstall links]: ' . $e->getMessage());
+            }
+        }
     }
 
     /** @return array{experts:string,companies:string} */
@@ -992,6 +1017,20 @@ final class CMS_365NET_Experts_And_Companie_Database
     {
         $this->ignoredFields = [];
         if ($onlyFields === null) {
+            // Formular und neue Einträge: ungültige Eingaben melden; bei vorhandenen bleibt der bisherige Wert stehen.
+            foreach (self::VALIDATED_FIELDS as $field => $companion) {
+                if (!array_key_exists($field, $payload) || !in_array($payload[$field], [null, ''], true) || trim((string) ($data[$field] ?? '')) === '') {
+                    continue;
+                }
+                $this->ignoredFields[] = $field;
+                if ((int) ($data['id'] ?? 0) > 0) {
+                    unset($payload[$field]);
+                    if ($companion !== null) {
+                        unset($payload[$companion]);
+                    }
+                }
+            }
+
             return $payload;
         }
 
@@ -1014,18 +1053,10 @@ final class CMS_365NET_Experts_And_Companie_Database
         return $limited;
     }
 
-    /** @return list<string> Felder, deren Wert beim letzten Teil-Update ungültig war und nicht übernommen wurde */
+    /** @return list<string> Felder, deren Wert beim letzten Speichern ungültig war und nicht übernommen wurde */
     public function ignoredFields(): array
     {
         return $this->ignoredFields;
-    }
-
-    /** Vorlagentext für Importe ohne Biografie bzw. Beschreibung. @param array<string, mixed> $row */
-    public function generatedText(string $entity, array $row): string
-    {
-        $row = array_map('strval', array_filter($row, 'is_scalar'));
-
-        return $entity === 'companies' ? $this->buildLongCompanyDescription($row) : $this->buildLongExpertBiography($row);
     }
 
     /* ---------------------------------------------------------------------
@@ -2723,9 +2754,24 @@ final class CMS_365NET_Experts_And_Companie_Database
         if (!str_starts_with($value, 'http://') && !str_starts_with($value, 'https://')) {
             $value = 'https://' . ltrim($value, '/');
         }
+        // Umlaute: Domain in Punycode, Pfad prozentkodiert; sonst gälte „https://müller.de/über-uns“ als ungültig.
+        if (preg_match('#^(https?://)([^/?\#]+)(.*)$#su', $value, $parts) === 1) {
+            $value = $parts[1] . $this->asciiHost($parts[2])
+                . preg_replace_callback('/[^\x21-\x7E]+/', static fn (array $m): string => rawurlencode($m[0]), $parts[3]);
+        }
 
         // Spaltenlänge 600: eine abgeschnittene Adresse wäre falsch, eine zu lange bricht das Speichern ab.
         return mb_strlen($value, 'UTF-8') <= 600 && filter_var($value, FILTER_VALIDATE_URL) ? $value : '';
+    }
+
+    private function asciiHost(string $host): string
+    {
+        if (preg_match('/[^\x00-\x7F]/', $host) !== 1 || !function_exists('idn_to_ascii')) {
+            return $host;
+        }
+        $ascii = idn_to_ascii($host, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46);
+
+        return is_string($ascii) && $ascii !== '' ? $ascii : $host;
     }
 
     private function cleanMediaUrl(string $value): string
@@ -2752,6 +2798,10 @@ final class CMS_365NET_Experts_And_Companie_Database
         if ($value === '') {
             return '';
         }
+        $at = strrpos($value, '@');
+        if ($at !== false) {
+            $value = substr($value, 0, $at + 1) . $this->asciiHost(substr($value, $at + 1));
+        }
 
         return filter_var($value, FILTER_VALIDATE_EMAIL) ? $value : '';
     }
@@ -2762,9 +2812,9 @@ final class CMS_365NET_Experts_And_Companie_Database
         if ($string === '' || preg_match('/^-?\d+$/', $string) !== 1) {
             return null;
         }
+        $int = (int) $string;
 
-        // Wertebereich der Spalten (INT)
-        return max(-2147483648, min(2147483647, (int) $string));
+        return abs($int) <= 2147483647 ? $int : null; // Spaltentyp INT
     }
 
     private function cleanPositiveInt(mixed $value): ?int
@@ -3030,7 +3080,6 @@ final class CMS_365NET_Experts_And_Companie_Database
             return null;
         }
 
-        // Wertebereich der Spalten (DECIMAL(10,2))
-        return max(-99999999.99, min(99999999.99, (float) $normalized));
+        return abs((float) $normalized) < 99999999.995 ? (float) $normalized : null; // Spaltentyp DECIMAL(10,2)
     }
 }

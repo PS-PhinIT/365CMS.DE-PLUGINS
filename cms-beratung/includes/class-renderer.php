@@ -24,6 +24,9 @@ final class CMS_Beratung_Renderer
             if (!empty($section['type']) && (string) $section['type'] === 'collaboration' && empty($section['expert_ids'])) {
                 return false;
             }
+            if (($section['type'] ?? '') === 'proof' && !self::proof_has_content($section)) {
+                return false;
+            }
             return !empty($section['enabled']) && trim((string) ($section['title'] ?? '')) !== '' && trim((string) ($section['anchor_id'] ?? $section['id'] ?? '')) !== '';
         }));
         $hasFaqItems = array_filter(is_array($m365Faq['items'] ?? null) ? $m365Faq['items'] : [], static fn (mixed $item): bool => is_array($item) && !empty($item['enabled'])) !== [];
@@ -39,6 +42,30 @@ final class CMS_Beratung_Renderer
         CMS_Beratung_Forms::mark_form_started();
 
         include CMS_BERATUNG_PLUGIN_DIR . 'templates/landingpage.php';
+    }
+
+    /** Hat der Belegbereich mindestens eine Karte mit Inhalt? @param array<string,mixed> $section */
+    private static function proof_has_content(array $section): bool
+    {
+        foreach (is_array($section['cards'] ?? null) ? $section['cards'] : [] as $card) {
+            if (is_array($card) && self::proof_card_has_content($card)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Karten speichern leere Felder als '', deshalb jedes Feld einzeln prüfen. @param array<string,mixed> $card */
+    public static function proof_card_has_content(array $card): bool
+    {
+        foreach (['badge', 'category', 'label', 'image_url', 'icon', 'title', 'text', 'button_label'] as $field) {
+            if (trim((string) ($card[$field] ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @param array<int,array<string,mixed>> $sections @param array<string,mixed> $page @return array<int,array<string,mixed>> */

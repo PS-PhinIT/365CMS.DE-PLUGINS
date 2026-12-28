@@ -12,6 +12,7 @@
 | `member_plugin_section_head` | Action | CSS im Member-Bereich „Projekte“ |
 | `content_render` | Filter | Shortcodes `[cms_projects]`, `[cms_projects_widget]` |
 | `cms_sitemap_entries` | Filter | Archiv und öffentliche Projekte für `plugins.xml`; Speichern/Löschen eines Projekts verwirft das gespeicherte Sitemap-Bundle (`SEOService::invalidateSavedSitemaps()`) |
+| `cms_member_export_data` (20) | Filter | eigene Einträge im Änderungsprotokoll (`projekte_protokoll`) |
 | `search_results` | Filter | öffentliche Projekte in `/search` (`_type = projects`, `_type_label = Projekte` bzw. `Projects`; auf der englischen Suche mit `/en/`-Adresse) |
 
 Registrierungen an Core-Diensten:

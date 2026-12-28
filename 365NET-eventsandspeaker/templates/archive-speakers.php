@@ -91,7 +91,7 @@ $speakerCardExcerpt = static function (object $speaker): string {
         </section>
         <form method="GET" class="cms-events-search cms-events-search--header-card" role="search">
             <div class="cms-events-search__field">
-                <input type="search" name="q" value="<?= $q ?>" placeholder="<?= $speakersSearchPlaceholderEnabled ? htmlspecialchars((string) ($settings['speaker_search_placeholder'] ?? 'Speaker, Thema oder Tag suchen …'), ENT_QUOTES, 'UTF-8') : '' ?>">
+                <input type="search" name="q" aria-label="Speaker durchsuchen" value="<?= $q ?>" placeholder="<?= $speakersSearchPlaceholderEnabled ? htmlspecialchars((string) ($settings['speaker_search_placeholder'] ?? 'Speaker, Thema oder Tag suchen …'), ENT_QUOTES, 'UTF-8') : '' ?>">
             </div>
             <div class="cms-events-search__actions">
                 <button type="submit"><?= htmlspecialchars((string) ($settings['archive_search_button'] ?? 'Suchen'), ENT_QUOTES, 'UTF-8') ?></button>

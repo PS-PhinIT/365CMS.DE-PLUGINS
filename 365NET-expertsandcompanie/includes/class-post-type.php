@@ -532,6 +532,11 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             $this->jsonResponse(['success' => 0, 'message' => 'Die Datei konnte nicht gespeichert werden.'], 500);
         }
         @chmod($targetPath, 0644);
+        // Wie die Mediathek: Aufnahmeort und Kameradaten (EXIF/GPS) nicht veröffentlichen.
+        if (class_exists('CMS\\Services\\Media\\ImageMetadataStripper')) {
+            CMS\Services\Media\ImageMetadataStripper::stripFile($targetPath);
+        }
+        clearstatcache(true, $targetPath);
 
         $relativePath = 'experts-companie/' . $filename;
         $url = '/uploads/' . $relativePath;

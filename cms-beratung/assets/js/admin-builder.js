@@ -661,7 +661,6 @@
       <div class="beratung-builder__section is-contact">
         <div class="beratung-builder__section-head"><strong>Kontakt direkt bearbeiten</strong><span>Keine JSON-Bearbeitung notwendig</span></div>
         <div class="beratung-builder__grid">
-          <label><input data-field="enabled" type="checkbox"> Kontaktmodul aktiv</label>
           <label>Modus <select data-field="mode"><option value="form">Formular anzeigen</option><option value="button">Nur Button anzeigen</option></select></label>
           <label>Kontakt Layout <select data-field="layout"><option value="split-form">Split: Text links, Formular rechts</option><option value="form-left">Formular links, Text rechts</option><option value="centered-card">Zentrierte Kontakt-Card</option><option value="compact-band">Kompaktes Kontaktband</option><option value="image-left-flush">Bild links nahtlos, Formular rechts</option></select></label>
           <label>Anker ID <input data-field="anchor_id" placeholder="kontakt"></label>
@@ -901,7 +900,7 @@
       proofSection.card_type ??= 'text';
       proofSection.card_design ??= 'accent';
       proofSection.columns = Math.max(1, Math.min(4, Number(proofSection.columns || 3)));
-      proofSection.cards = Array.isArray(proofSection.cards) && proofSection.cards.length > 0 ? proofSection.cards : proofDefaultCards();
+      proofSection.cards = Array.isArray(proofSection.cards) && proofSection.cards.length > 0 ? proofSection.cards : (seedMissing ? proofDefaultCards() : []);
     }
     ensure('comparison', 2, {
       id: 'vergleich-genai-agentic-ai',
@@ -1321,7 +1320,15 @@
       $$('[data-action]', box).forEach((button) => button.addEventListener('click', () => {
         const action = button.dataset.action;
         if (action === 'delete') sections.splice(index, 1);
-        if (action === 'duplicate') sections.splice(index + 1, 0, JSON.parse(JSON.stringify(section)));
+        if (action === 'duplicate') {
+          const copy = JSON.parse(JSON.stringify(section));
+          const base = String(section.anchor_id || section.id || 'bereich').replace(/-kopie(-\d+)?$/, '');
+          let anchor = `${base}-kopie`;
+          for (let i = 2; sections.some((item) => item.anchor_id === anchor || item.id === anchor); i += 1) anchor = `${base}-kopie-${i}`;
+          copy.anchor_id = anchor;
+          if (copy.id) copy.id = anchor;
+          sections.splice(index + 1, 0, copy);
+        }
         if (action === 'move-up' && index > 0) [sections[index - 1], sections[index]] = [sections[index], sections[index - 1]];
         if (action === 'move-down' && index < sections.length - 1) [sections[index + 1], sections[index]] = [sections[index], sections[index + 1]];
         if (action === 'add-card') section.cards.push(newCard(section.card_type));

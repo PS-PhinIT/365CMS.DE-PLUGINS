@@ -1,14 +1,24 @@
 # Changelog – CMS Booking
 
-## 4.2.4 - 2026-12-28
+## 4.2.5 - 2026-12-28
 
-Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
 
 - Speed: Benachrichtigungen gehen über die Mail-Warteschlange des Cores, wenn sie eingeschaltet ist. Kunden warten beim Absenden nicht mehr auf den Mailserver, und der Core wiederholt fehlgeschlagene Zustellungen.
-- Fix: Scheitert eine Terminerinnerung vorübergehend, etwa weil der Mailserver nicht erreichbar ist, versucht der nächste stündliche Lauf es erneut. Bisher galt sie als versendet.
 - Spamschutz: Das Buchungsformular nutzt den Core-Antispam (Sperrliste, Linkanzahl, Mindestzeit), sofern er eingeschaltet ist.
 - Fix: Der Wochenplan wird in einem Schritt ersetzt. Ein Fehler beim Speichern löscht den bisherigen Plan nicht mehr.
-- Fix: Fehler in Erweiterungen, die auf `booking_created` reagieren, zeigen dem Kunden keinen Speicherfehler mehr, obwohl die Buchung angelegt ist. Sie stehen im Fehlerprotokoll.
+
+## 4.2.4 - 2026-12-28
+
+Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Neu: Liegt der Anbieter in einer anderen Zeitzone als die Website, steht sie bei der Terminwahl, in der Zusammenfassung, auf der Bestätigungsseite und in den Mails. Bisher war nicht erkennbar, dass die Uhrzeiten dort Ortszeit des Anbieters sind.
+- Fix: Terminerinnerungen gehen nicht mehr verloren, wenn der Mailserver vorübergehend nicht erreichbar ist. Sie werden beim nächsten Lauf erneut versucht.
+- Fix: Ein Fehler in einer anderen Erweiterung, die auf neue oder geänderte Buchungen reagiert, lässt die bereits gespeicherte Buchung nicht mehr als gescheitert erscheinen.
+- Sicherheit: Höchstens fünf Buchungen je E-Mail-Adresse und Stunde (wirksam ab 365CMS 4.3.6) und keine Webadressen im Namensfeld, damit über das Formular keine Mails an Fremde gehäuft oder Links verschickt werden. Der Name ist auf 120 Zeichen begrenzt.
+- Sicherheit: Bestätigungsseite und Kalenderdatei antworten bei unbekannten Buchungsnummern wie bei falschem Zugangscode. Links aus Bestätigungsmails bis Version 3.0.8 (vorhersagbarer Ersatzschlüssel) gelten nicht mehr.
+- Datenschutz: Die Kalenderdatei wird auch von vorgeschalteten Caches nicht mehr gespeichert. Die DSGVO-Löschung entfernt vorhandene Auskunftsdateien der Person sofort statt nach 30 Tagen.
+- Verbessert: Der Kalender ist mit Tastatur und Vorlesesoftware bedienbar (Fokus bleibt erhalten, Tage und Monatsschalter sind benannt); gewählte Tage und Zeiten sind besser lesbar.
 
 ## 4.2.3 - 2026-12-28
 

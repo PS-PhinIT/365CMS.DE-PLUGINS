@@ -104,7 +104,7 @@ final class CMS_Booking_Calendar_Export
         header('Content-Type: text/calendar; charset=utf-8');
         header('X-Content-Type-Options: nosniff');
         // Enthält Kundendaten: weder Browser noch Proxy dürfen die Datei zwischenspeichern.
-        header('Cache-Control: private, no-store, max-age=0');
+        CMS_Booking_Frontend::send_private_cache_headers();
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         header('Content-Length: ' . strlen($ics));
         echo $ics;

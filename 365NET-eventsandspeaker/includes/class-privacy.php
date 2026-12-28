@@ -81,6 +81,7 @@ final class CMS_365NET_Events_Privacy
         }
 
         try {
+            self::deleteExportsFor(is_numeric($userId) ? (int) $userId : 0, $email);
             $result = CMS_365NET_Events_Database::instance()->deletePersonalData($email);
             if ($result['speakers'] + $result['event_contacts'] > 0) {
                 $message = 'DSGVO-Löschung: Events & Speaker bereinigt';
@@ -92,6 +93,21 @@ final class CMS_365NET_Events_Privacy
             }
         } catch (\Throwable $e) {
             self::log('privacy.delete', $e);
+        }
+    }
+
+    /** Vorhandene Auskunftsdateien der Person löschen, auch vor Ablauf der Frist. */
+    private static function deleteExportsFor(int $userId, string $email): void
+    {
+        $email = mb_strtolower($email);
+        foreach (self::exports() as $file) {
+            $path = self::resolve($file['name']);
+            $data = $path !== null ? json_decode((string) @file_get_contents($path), true) : null;
+            $subject = is_array($data) && is_array($data['subject'] ?? null) ? $data['subject'] : [];
+            if (($userId > 0 && (int) ($subject['user_id'] ?? 0) === $userId)
+                || ($email !== '' && mb_strtolower(trim((string) ($subject['email'] ?? ''))) === $email)) {
+                self::deleteExport($file['name']);
+            }
         }
     }
 

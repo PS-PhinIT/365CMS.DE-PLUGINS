@@ -1,6 +1,6 @@
 # 365CMS | Events & Speaker
 
-Version: 4.2.3 (getestet mit 365CMS 4.3.8)
+Version: 4.2.4 (getestet mit 365CMS 4.3.8)
 
 Manuelle Installation: Ordner als `cms-365neteventsandspeaker` nach `CMS/plugins/` kopieren, nicht unter dem Repository-Namen `365NET-eventsandspeaker`. Der Core leitet Aktivierung und Deinstallation aus dem Ordnernamen ab.
 
@@ -16,7 +16,7 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 ## Features
 
 - Feste Seed-Daten aus der gelieferten CSV-Struktur direkt im Plugin (`defaults/seed-data.php`).
-- Seeds werden nur bei der Erstinstallation eingetragen. Gelöschte Seed-Events kommen weder beim erneuten Aktivieren noch bei Updates zurück; Aktivieren und Updates legen nur fehlende Tabellen und Spalten an.
+- Seeds werden nur bei der Erstinstallation eingetragen: Events veröffentlicht, Speaker-Profile als Entwurf (öffentlich erst nach Prüfung). Gelöschte Seed-Events kommen weder beim erneuten Aktivieren noch bei Updates zurück; Aktivieren und Updates legen nur fehlende Tabellen und Spalten an.
 - „Seed-Beschreibungen“ in den Einstellungen aktualisiert auf Wunsch die Texte der mitgelieferten Events (inkl. `excerpt` und `seo_description`); eigene Events bleiben unverändert.
 - MySQL-Tabellen mit `unique_id`, `slug`, `status`, `created_at` und `updated_at`.
 - Prepared Statements über `CMS\Database`/PDO.

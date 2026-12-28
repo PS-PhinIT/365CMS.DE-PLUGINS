@@ -91,6 +91,7 @@ final class CMS_Beratung_Privacy
     public static function dsgvo_delete(mixed $userId = null, mixed $email = null): void
     {
         try {
+            self::delete_for_subject(is_numeric($userId) ? (int) $userId : 0, is_string($email) ? $email : '');
             CMS_Beratung_Storage::instance()->delete_submissions_for_email(is_string($email) ? $email : '');
         } catch (\Throwable $e) {
             error_log('[cms-beratung] DSGVO-Löschung fehlgeschlagen: ' . $e->getMessage());
@@ -149,6 +150,25 @@ final class CMS_Beratung_Privacy
         $path = self::export_path($name);
 
         return $path !== null && @unlink($path);
+    }
+
+    /** Vorhandene Auskunftsdateien einer Person löschen (Hook `dsgvo_delete_data`), auch vor Ablauf der Frist. */
+    public static function delete_for_subject(int $userId, string $email): int
+    {
+        $email = mb_strtolower(trim($email));
+        $deleted = 0;
+        foreach (self::exports() as $file) {
+            $path = self::export_path($file['name']);
+            $data = $path !== null ? json_decode((string) @file_get_contents($path), true) : null;
+            $subject = is_array($data) && is_array($data['subject'] ?? null) ? $data['subject'] : [];
+            $sameUser = $userId > 0 && (int) ($subject['user_id'] ?? 0) === $userId;
+            $sameEmail = $email !== '' && mb_strtolower(trim((string) ($subject['email'] ?? ''))) === $email;
+            if (($sameUser || $sameEmail) && self::delete_export($file['name'])) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
     }
 
     public static function prune_exports(): void

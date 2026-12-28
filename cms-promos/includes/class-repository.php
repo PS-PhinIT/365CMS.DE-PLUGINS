@@ -564,6 +564,12 @@ final class CMS_Promos_Repository
 
             $startAt = $this->normalize_datetime((string) ($post['start_at'] ?? ''));
             $endAt = $this->normalize_datetime((string) ($post['end_at'] ?? ''));
+            // Ungültige Zeitpunkte melden: ohne Hinweis liefe die Promo sofort bzw. unbegrenzt.
+            foreach (['Startdatum' => [$startAt, 'start_at'], 'Enddatum' => [$endAt, 'end_at']] as $label => [$parsed, $field]) {
+                if ($parsed === null && trim((string) ($post[$field] ?? '')) !== '') {
+                    return ['success' => false, 'error' => 'Das ' . $label . ' ist ungültig.'];
+                }
+            }
             if ($startAt !== null && $endAt !== null && strtotime($endAt) < strtotime($startAt)) {
                 return ['success' => false, 'error' => 'Das Enddatum darf nicht vor dem Startdatum liegen.'];
             }
@@ -854,8 +860,10 @@ final class CMS_Promos_Repository
     {
         try {
             return (int) $this->db->get_var(
-                "SELECT COUNT(*) FROM {$this->prefix}promos
-                 WHERE status = 'active' AND (start_at IS NULL OR start_at <= NOW()) AND (end_at IS NULL OR end_at >= NOW())"
+                "SELECT COUNT(*) FROM {$this->prefix}promos pr
+                 LEFT JOIN {$this->prefix}promo_placements p ON p.id = pr.placement_id
+                 WHERE pr.status = 'active' AND (pr.placement_id IS NULL OR p.status = 'active')
+                   AND (pr.start_at IS NULL OR pr.start_at <= NOW()) AND (pr.end_at IS NULL OR pr.end_at >= NOW())"
             );
         } catch (\Throwable $e) {
             $this->log_error('Failed to count live promos', $e);
@@ -1002,7 +1010,13 @@ final class CMS_Promos_Repository
             ?: DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value)
             ?: DateTimeImmutable::createFromFormat('Y-m-d H:i', $value);
 
-        return $date instanceof DateTimeImmutable ? $date->format('Y-m-d H:i:s') : null;
+        // createFromFormat() rechnet „31.02.“ stillschweigend in den März um.
+        $errors = DateTimeImmutable::getLastErrors();
+        if (!$date instanceof DateTimeImmutable || (is_array($errors) && $errors['warning_count'] + $errors['error_count'] > 0)) {
+            return null;
+        }
+
+        return $date->format('Y-m-d H:i:s');
     }
 
     private function clean_text(string $value): string

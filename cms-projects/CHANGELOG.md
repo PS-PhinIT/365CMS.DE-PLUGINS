@@ -1,10 +1,19 @@
 # Changelog – CMS Projects
 
-## 4.1.3 - 2026-12-28
+## 4.1.4 - 2026-12-28
 
-Audit gegen 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+Ergänzung zum Audit mit 365CMS 4.3.8, Protokoll: `DOC/audit/PLUGINS-V4.3.8-ERGAENZUNG-2026-12-28.md` im Plugin-Repository.
 
 - Fix: Liegt 365CMS in einem Unterordner, laden die öffentlichen Projektseiten ihr Stylesheet.
+
+## 4.1.3 - 2026-12-28
+
+Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Große Boards und Widgets gehen nicht mehr verloren. Beim Speichern konnte der Inhalt über die Obergrenze wachsen und wurde danach als leer gelesen. Die Grenze liegt jetzt bei 512 KB und wird vor dem Speichern geprüft; betroffene Inhalte sind nach dem Update wieder lesbar.
+- Fix: Das Speichern eines inzwischen gelöschten Projekts meldet einen Fehler statt Erfolg.
+- Datenschutz: Die Selbstauskunft im Mitgliederbereich enthält die eigenen Einträge im Änderungsprotokoll.
+- Performance: Eine Projektseite lädt nicht mehr alle öffentlichen Projekte, um deren Anzahl anzuzeigen.
 
 ## 4.1.2 - 2026-12-28
 

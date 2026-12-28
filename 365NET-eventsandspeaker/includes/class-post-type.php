@@ -652,9 +652,9 @@ final class CMS_365NET_Events_Post_Type
         $theme->getFooter();
     }
 
-    private function cleanQuery(string $value): string
+    private function cleanQuery(mixed $value): string
     {
-        $value = trim(strip_tags($value));
+        $value = is_scalar($value) ? trim(strip_tags((string) $value)) : '';
         return function_exists('mb_substr') ? (string) mb_substr($value, 0, 120, 'UTF-8') : substr($value, 0, 120);
     }
 
