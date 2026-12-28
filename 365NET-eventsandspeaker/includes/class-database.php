@@ -738,7 +738,8 @@ final class CMS_365NET_Events_Database
                     $award !== '' ? $award : null,
                     $this->cleanUrl((string) ($row['website'] ?? '')),
                     $this->seedBio($topic, $award, $company),
-                    'published',
+                    // Profile realer Personen erscheinen erst nach Prüfung durch den Betreiber.
+                    'draft',
                 ]);
 
                 $speakersByUnique[$speakerUnique] = $this->findIdByUnique('365net_event_speakers', $speakerUnique);

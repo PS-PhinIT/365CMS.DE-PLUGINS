@@ -4,6 +4,7 @@
 
 Zweites Audit, geprüft mit 365CMS 4.3.8 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.8-AUDIT-2026-12-28.md` im Plugin-Repository.
 
+- Datenschutz: Mitgelieferte Speaker-Profile werden bei neuen Installationen als Entwurf angelegt und erscheinen erst nach Prüfung und Veröffentlichung (einzeln oder per Sammelaktion). Bestehende Profile behalten ihren Status.
 - Fix: Geleerte Felder bleiben leer. Titel und Namen werden beim Speichern im Formular nicht mehr aus anderen Feldern ergänzt oder umgestellt.
 - Fix: Ungültige E-Mail-Adressen werden gemeldet statt stillschweigend gelöscht; zu große Zahlen führen nicht mehr zu einem Fehler.
 - Fix: Event-Seiten zeigen einen eigenen Datumstext („Herbst 2026“) wie die Übersicht, statt des internen Sortierdatums.

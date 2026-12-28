@@ -35,6 +35,7 @@ Keine Lücke mit hoher Schwere: kein Zugriff auf fremde Daten, keine SQL-Injecti
 | D2 | mittel | Buchungen, Beratung, Events & Speaker, Experts & Companies | Nach einer DSGVO-Löschung blieben Auskunftsdateien der Person bis zu 30 Tage liegen. | Werden sofort gelöscht. |
 | D3 | niedrig | Buchungen | Kalenderdatei trug Cache-Header, die einem vorgeschalteten Cache das Speichern erlaubten. | Private Header über `CacheManager`. |
 | D4 | niedrig | Projekte | Änderungsprotokoll fehlte in der Selbstauskunft. | Filter `cms_member_export_data`. Beim Löschen eines Kontos bleiben die Einträge wie die Protokolle des Cores bis zur Löschfrist. |
+| D5 | mittel | Events & Speaker | Beim Aktivieren wurden rund 170 mitgelieferte Profile realer Personen sofort veröffentlicht. | Neue Installationen legen sie als Entwurf an; das Dashboard weist darauf hin. Bestehende Installationen behalten den Status ihrer Profile. |
 
 ### Fehler mit Datenverlust
 
@@ -60,7 +61,7 @@ Keine Lücke mit hoher Schwere: kein Zugriff auf fremde Daten, keine SQL-Injecti
 
 ## Offen: Entscheidung des Betreibers
 
-1. **Events & Speaker, mitgelieferte Profile:** Beim Aktivieren werden rund 170 Profile realer Personen veröffentlicht. Bei Experts & Companies sind solche Einträge seit 2.2.1 zunächst inaktiv. Empfehlung: ebenso vorgehen.
+1. **Events & Speaker, bestehende Installationen:** Bereits veröffentlichte mitgelieferte Profile bleiben öffentlich. Bei Bedarf in der Speaker-Liste per Sammelaktion auf Entwurf setzen.
 2. **Promos, Anzeigelimit:** Das Cookie für die Anzeigehäufigkeit wird ohne Einwilligung gesetzt. Rechtlich klären.
 3. **Buchungen, kostenpflichtige Leistungen:** Ob die Beschriftung „Verbindlich buchen“ genügt (§ 312j BGB), rechtlich prüfen lassen.
 4. **Experts & Companies, `/en/`:** Die englischen Adressen zeigen deutsche Texte.

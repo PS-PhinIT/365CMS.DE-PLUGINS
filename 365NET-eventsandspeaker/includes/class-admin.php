@@ -1098,6 +1098,11 @@ final class CMS_365NET_Events_Admin
 
             $speakers = $db->countSpeakers(['status' => 'published']);
             $checks[] = ['label' => 'Speaker-Verzeichnis', 'status' => $speakers > 0 ? 'ok' : 'warning', 'value' => $speakers . ' öffentlich', 'url' => '/speakers'];
+
+            $speakerDrafts = $db->countSpeakers(['status' => 'draft']);
+            if ($speakerDrafts > 0) {
+                $checks[] = ['label' => 'Speaker-Entwürfe', 'status' => 'info', 'value' => $speakerDrafts . ' nicht veröffentlicht', 'hint' => 'Mitgelieferte Profile sind bei neuen Installationen Entwürfe. Nach Prüfung einzeln oder per Sammelaktion veröffentlichen.', 'url' => self::url(self::PAGE_SPEAKERS, ['status' => 'draft'])];
+            }
         } catch (\Throwable $e) {
             error_log('CMS 365NET Events [adminDashboard]: ' . $e->getMessage());
             $checks[] = ['label' => 'Datenbank', 'status' => 'error', 'value' => 'Abfrage fehlgeschlagen', 'hint' => 'Details stehen im Fehlerprotokoll.'];
