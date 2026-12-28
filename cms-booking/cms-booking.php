@@ -3,8 +3,8 @@
  * Plugin Name: CMS Booking
  * Plugin URI:  https://365network.de/cms-booking
  * Description: Universelles Buchungs- und Terminverwaltungssystem – Experten, Speaker, Events, Unternehmen u. a. klinken sich ein.
- * Version:     4.2.5
- * Author:      365 Network
+ * Version:     4.2.6
+ * Author:      PHINIT.DE / Andreas Hepp
  * Author URI:  https://365network.de
  * Requires CMS: 4.0.0
  * Requires at least: 4.0.0
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // ── Konstanten ────────────────────────────────────────────────────────────────
-defined('CMS_BOOKING_VERSION') || define('CMS_BOOKING_VERSION', '4.2.5');
+defined('CMS_BOOKING_VERSION') || define('CMS_BOOKING_VERSION', '4.2.6');
 defined('CMS_BOOKING_DB_VERSION') || define('CMS_BOOKING_DB_VERSION', '3');
 defined('CMS_BOOKING_PLUGIN_DIR') || define('CMS_BOOKING_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_BOOKING_PLUGIN_URL') || define('CMS_BOOKING_PLUGIN_URL', '/plugins/cms-booking/');

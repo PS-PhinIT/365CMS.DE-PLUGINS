@@ -1,9 +1,9 @@
 {
     "name": "CMS Booking",
     "slug": "cms-booking",
-    "version": "4.2.5",
+    "version": "4.2.6",
     "description": "Universelles Buchungs- und Terminverwaltungssystem – Anbieter, Leistungen, Verfügbarkeiten, Online-Buchung mit Kalender, Mails und iCal.",
-    "author": "365 Network",
+    "author": "PHINIT.DE / Andreas Hepp",
     "homepage": "https://365network.de/cms-booking",
     "requires_cms": "4.0.0",
     "min_cms_version": "4.0.0",

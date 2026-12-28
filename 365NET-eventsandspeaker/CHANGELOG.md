@@ -1,5 +1,9 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.6 - 2026-12-28
+
+- Autorenangabe vereinheitlicht: PHINIT.DE / Andreas Hepp. Keine Änderung an Funktionen.
+
 ## 4.2.5 - 2026-12-28
 
 - Geändert: Mitgelieferte Events werden bei neuen Installationen als Entwurf angelegt, wie die Speaker-Profile. Sie erscheinen erst nach Prüfung und Veröffentlichung (einzeln oder per Sammelaktion). Bestehende Events behalten ihren Status.
