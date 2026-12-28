@@ -3,7 +3,8 @@
   "name": "365CMS | Experts & Companies",
   "type": "plugin",
   "license": "free",
-  "version": "2.2.4",
+  "version": "2.2.5",
+  "author": "PHINIT.DE / Andreas Hepp",
   "description": "Experts und Companies mit gemeinsamem Public Hub, Detailseiten, CSV-Import/-Export und Admin-Zentrale.",
   "requires_cms": "4.0.0",
   "min_cms_version": "4.0.0",
@@ -15,6 +16,7 @@
   "download_url": "",
   "checksum_sha256": "",
   "changelog": {
+    "2.2.5": "Autorenangabe vereinheitlicht: PHINIT.DE / Andreas Hepp. Keine Änderung an Funktionen.",
     "2.2.4": "Getestet mit 365CMS 4.3.8, weiterhin lauffähig ab 4.0.0. Fix: Neue, geänderte und gelöschte Einträge erscheinen sofort in der Sitemap, auch nach einer DSGVO-Löschung. Fix: Website-Adressen über 600 Zeichen führen beim Speichern nicht mehr zu einem Serverfehler. Scheitert das Speichern, erscheint die Fehlermeldung im Formular.",
     "2.2.3": "Getestet mit 365CMS 4.3.8, weiterhin lauffähig ab 4.0.0. Fix: Ungültige Eingaben (E-Mail, Website, Bild, Zahlen, beschädigter Editor-Inhalt) löschen keine vorhandenen Werte mehr. Der bisherige Wert bleibt, und die Seite nennt die betroffenen Felder. Fix: Adressen mit Umlauten (https://müller.de/über-uns) werden angenommen. Fix: Sehr lange Biografien und Beschreibungen werden nicht mehr abgeschnitten und dadurch gelöscht. Geändert: Der CSV-Import erfindet keine Texte mehr. Fehlt Biografie oder Beschreibung, bleibt das Feld leer. Bitte früher importierte Einträge prüfen. Fix: Der Import nennt Datenbankfehler und ungültige Werte je Zeile und bricht bei großen Dateien nicht mehr nach der üblichen Laufzeit ab. Datenschutz: Aus hochgeladenen Bildern (JPEG, PNG, WebP) werden Aufnahmeort und Kameradaten entfernt (mit dem Metadaten-Dienst des Cores). Die DSGVO-Löschung entfernt vorhandene Auskunftsdateien der Person sofort. Fix: Beim Löschen des Plugins werden Verknüpfungen in „Events & Speaker“ gelöst. Barrierefreiheit: Suchfelder der gemeinsamen Übersicht sind benannt; ungewöhnliche Suchparameter schreiben keine PHP-Warnungen mehr ins Protokoll.",
     "2.2.2": "Getestet mit 365CMS 4.3.6, weiterhin lauffähig ab 4.0.0. Datenschutz: Die Selbstauskunft im Mitgliederbereich enthält jetzt auch das Expert-Profil und Firmen-Kontaktdaten zur bestätigten E-Mail-Adresse des Mitglieds. Die Auskunft durch Administratoren enthielt sie bereits. Der Systemhinweis zu fehlenden oder veralteten Tabellen verlangt die Berechtigung manage_options, wie die verlinkte Seite (wirksam ab 365CMS 4.3.5).",

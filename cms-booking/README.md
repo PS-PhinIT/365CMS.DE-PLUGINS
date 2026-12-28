@@ -1,7 +1,7 @@
 # CMS Booking – Universelles Buchungssystem
 
-> **Version:** 4.2.5  
-> **Autor:** 365 Network  
+> **Version:** 4.2.6  
+> **Autor:** PHINIT.DE / Andreas Hepp  
 > **Abhängigkeiten:** 365CMS ≥ 4.0.0 (getestet mit 4.3.8), PHP ≥ 8.4.1  
 > **Optionale Integration:** 365NET Events & Speaker, 365NET Experts & Companies
 

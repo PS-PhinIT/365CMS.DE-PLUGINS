@@ -1,9 +1,9 @@
 {
   "name": "CMS Projects",
   "slug": "cms-projects",
-  "version": "4.1.4",
+  "version": "4.1.5",
   "description": "Projektmanagement mit Projekt-Dashboards, Boards, Tickets und Widgets für Member- und Public-Bereiche.",
-  "author": "365 Network",
+  "author": "PHINIT.DE / Andreas Hepp",
   "author_uri": "https://365network.de",
   "homepage": "https://365network.de/cms-projects",
   "requires_cms": "4.0.0",

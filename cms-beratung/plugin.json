@@ -1,9 +1,9 @@
 {
   "name": "CMS Beratung",
   "slug": "cms-beratung",
-  "version": "3.2.4",
+  "version": "3.2.5",
   "description": "Landingpage-Builder für Microsoft 365, Copilot, KI, Security und Compliance-Beratung mit Anfrageformular.",
-  "author": "365 Network",
+  "author": "PHINIT.DE / Andreas Hepp",
   "homepage": "https://365network.de/cms-beratung",
   "requires_cms": "4.0.0",
   "min_cms_version": "4.0.0",

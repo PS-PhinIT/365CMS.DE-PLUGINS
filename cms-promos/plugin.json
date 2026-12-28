@@ -1,9 +1,9 @@
 {
   "name": "CMS Promos",
   "slug": "cms-promos",
-  "version": "4.2.4",
+  "version": "4.2.5",
   "description": "Promo- und Kampagnenverwaltung für Banner, Teaserflächen, Platzierungen und klickbare Aktionsboxen im 365CMS.",
-  "author": "365 Network",
+  "author": "PHINIT.DE / Andreas Hepp",
   "author_uri": "https://365network.de",
   "homepage": "https://365network.de/cms-promos",
   "requires_cms": "4.0.0",
