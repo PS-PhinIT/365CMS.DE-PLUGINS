@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name: 365CMS | Events & Speaker
- * Plugin URI: https://365network.de/cms-365neteventsandspeaker
+ * Plugin URI: https://365cms.de
  * Description: Modulares Event- und Speaker-Verzeichnis für 365CMS mit Seed-Daten, Admin-CRUD und Public-Views.
- * Version: 4.2.6
- * Author: PHINIT.DE / Andreas Hepp
- * Author URI: https://365network.de
+ * Version: 4.2.7
+ * Author: PHINIT.DE
+ * Author URI: https://phinit.de
  * Requires CMS: 4.0.0
  * Requires at least: 4.0.0
  * Requires PHP: 8.4.1
@@ -22,7 +22,7 @@ if (!defined('ABSPATH')) {
 $pluginDirPath = str_replace('\\', '/', dirname(__FILE__));
 $pluginFolderName = basename($pluginDirPath);
 
-defined('CMS_365NET_EVENTS_VERSION') || define('CMS_365NET_EVENTS_VERSION', '4.2.6');
+defined('CMS_365NET_EVENTS_VERSION') || define('CMS_365NET_EVENTS_VERSION', '4.2.7');
 defined('CMS_365NET_EVENTS_PLUGIN_DIR') || define('CMS_365NET_EVENTS_PLUGIN_DIR', rtrim($pluginDirPath, '/') . '/');
 defined('CMS_365NET_EVENTS_PLUGIN_URL') || define('CMS_365NET_EVENTS_PLUGIN_URL', '/plugins/' . $pluginFolderName . '/');
 defined('CMS_365NET_EVENTS_TEXT_DOMAIN') || define('CMS_365NET_EVENTS_TEXT_DOMAIN', 'cms-365neteventsandspeaker');

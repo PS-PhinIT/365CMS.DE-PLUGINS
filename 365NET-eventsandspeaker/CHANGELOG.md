@@ -1,5 +1,9 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.7 - 2026-12-28
+
+- Autor ist jetzt PHINIT.DE, Autoren- und Projektadressen verweisen auf phinit.de und 365cms.de. Keine Änderung an Funktionen.
+
 ## 4.2.6 - 2026-12-28
 
 - Autorenangabe vereinheitlicht: PHINIT.DE / Andreas Hepp. Keine Änderung an Funktionen.

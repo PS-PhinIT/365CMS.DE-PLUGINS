@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name: CMS Promos
- * Plugin URI: https://365network.de/cms-promos
+ * Plugin URI: https://365cms.de
  * Description: Promo- und Kampagnenverwaltung für Banner, Teaserflächen, Platzierungen und klickbare Aktionsboxen im 365CMS.
- * Version: 4.2.5
- * Author: PHINIT.DE / Andreas Hepp
- * Author URI: https://365network.de
+ * Version: 4.2.6
+ * Author: PHINIT.DE
+ * Author URI: https://phinit.de
  * Requires CMS: 4.0.0
  * Requires at least: 4.0.0
  * Requires PHP: 8.4.1
@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-defined('CMS_PROMOS_VERSION') || define('CMS_PROMOS_VERSION', '4.2.5');
+defined('CMS_PROMOS_VERSION') || define('CMS_PROMOS_VERSION', '4.2.6');
 defined('CMS_PROMOS_DB_VERSION') || define('CMS_PROMOS_DB_VERSION', '1.2.0');
 defined('CMS_PROMOS_PLUGIN_DIR') || define('CMS_PROMOS_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_PROMOS_PLUGIN_URL') || define('CMS_PROMOS_PLUGIN_URL', '/plugins/cms-promos/');

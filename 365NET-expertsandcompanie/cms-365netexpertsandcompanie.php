@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name: 365CMS | Experts & Companies
- * Plugin URI: https://365network.de/cms-365netexpertsandcompanie
+ * Plugin URI: https://365cms.de
  * Description: Vereint Experten und Firmen in einem eigenständigen Plugin mit gemeinsamer Übersicht, Detailseiten, CSV-Import/-Export und Admin-Zentrale.
- * Version: 2.2.5
- * Author: PHINIT.DE / Andreas Hepp
- * Author URI: https://365network.de
+ * Version: 2.2.6
+ * Author: PHINIT.DE
+ * Author URI: https://phinit.de
  * Requires CMS: 4.0.0
  * Requires at least: 4.0.0
  * Requires PHP: 8.4.1
@@ -22,7 +22,7 @@ if (!defined('ABSPATH')) {
 $pluginDirPath = str_replace('\\', '/', dirname(__FILE__));
 $pluginFolderName = basename($pluginDirPath);
 
-defined('CMS_365NET_EXCOMP_VERSION') || define('CMS_365NET_EXCOMP_VERSION', '2.2.5');
+defined('CMS_365NET_EXCOMP_VERSION') || define('CMS_365NET_EXCOMP_VERSION', '2.2.6');
 defined('CMS_365NET_EXCOMP_PLUGIN_DIR') || define('CMS_365NET_EXCOMP_PLUGIN_DIR', rtrim($pluginDirPath, '/') . '/');
 defined('CMS_365NET_EXCOMP_PLUGIN_URL') || define('CMS_365NET_EXCOMP_PLUGIN_URL', '/plugins/' . $pluginFolderName . '/');
 defined('CMS_365NET_EXCOMP_TEXT_DOMAIN') || define('CMS_365NET_EXCOMP_TEXT_DOMAIN', 'cms-365netexpertsandcompanie');
