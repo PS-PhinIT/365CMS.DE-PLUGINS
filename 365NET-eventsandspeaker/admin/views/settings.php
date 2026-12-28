@@ -98,7 +98,7 @@ $this->flash();
 
     <section class="admin-card cms365-section"><h3>6. Google-Suche für den Speaker-Backfill (optional)</h3>
         <p class="cms365-muted">Google Programmable Search (Custom Search JSON API). Umgebungsvariablen <code>CMS_365NETEVENTS_GOOGLE_API_KEY</code> / <code>CMS_365NETEVENTS_GOOGLE_CSE_ID</code> haben Vorrang. Der API-Key wird verschlüsselt gespeichert und nicht wieder angezeigt.</p>
-        <?php if (!$google['crypto']): ?><div class="alert alert-warning" role="status">Die Verschlüsselung (CryptoService) ist nicht verfügbar – ein API-Key kann deshalb nur als Umgebungsvariable hinterlegt werden.</div><?php endif; ?>
+        <?php if (!$google['crypto']): ?><div class="alert alert-warning" role="status">Neue API-Keys lassen sich hier nicht speichern: Die Verschlüsselung ist nicht verfügbar oder es fehlt ein sicherer Schlüssel. Abhilfe: in <code>config/app.php</code> einen zufälligen <code>CMS_ENCRYPTION_KEY</code> setzen oder den API-Key als Umgebungsvariable hinterlegen.</div><?php endif; ?>
         <div class="cms365-form-grid">
             <label class="form-group"><span>API-Key</span>
                 <input class="form-control" type="password" name="google_api_key" value="" autocomplete="new-password" placeholder="<?= $this->e($google['api_key_env'] ? 'aus Umgebungsvariable' : ($google['api_key_stored'] ? 'gespeichert – leer lassen, um ihn zu behalten' : 'nicht gesetzt')) ?>">

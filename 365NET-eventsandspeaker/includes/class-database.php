@@ -3143,7 +3143,7 @@ final class CMS_365NET_Events_Database
             'api_key_stored' => trim((string) ($rows['google_api_key'] ?? '')) !== '',
             'cse_id_env' => $this->readEnvValue(['CMS_365NETEVENTS_GOOGLE_CSE_ID', 'GOOGLE_CSE_ID', 'GOOGLE_SEARCH_ENGINE_ID']) !== '',
             'cse_id' => $this->cleanText((string) ($rows['google_cse_id'] ?? ''), 200),
-            'crypto' => $this->crypto() !== null,
+            'crypto' => $this->canEncrypt(),
         ];
     }
 
@@ -3164,7 +3164,7 @@ final class CMS_365NET_Events_Database
         if ($apiKey === '') {
             // Altwert im Klartext beim nächsten Speichern verschlüsseln.
             $stored = (string) ($this->loadSettingRows()['google_api_key'] ?? '');
-            $crypto = $this->crypto();
+            $crypto = $this->canEncrypt() ? $this->crypto() : null;
             if ($stored !== '' && $crypto !== null && !$crypto->isEncrypted($stored)) {
                 $this->saveSetting('google_api_key', $crypto->encrypt($stored, CMS\Services\CryptoService::CONTEXT_SETTINGS, 'cms365net_events.google_api_key'));
             }
@@ -3175,9 +3175,9 @@ final class CMS_365NET_Events_Database
             return false;
         }
 
-        $crypto = $this->crypto();
+        $crypto = $this->canEncrypt() ? $this->crypto() : null;
         if ($crypto === null) {
-            // Ohne Verschlüsselung keinen Klartext-Key in die Datenbank schreiben.
+            // Ohne sichere Verschlüsselung keinen Klartext-Key in die Datenbank schreiben.
             return false;
         }
 
@@ -3207,6 +3207,17 @@ final class CMS_365NET_Events_Database
             $this->logDatabaseWarning('google_api_key_decrypt', $e);
             return '';
         }
+    }
+
+    /**
+     * Neue Werte verschlüsseln: ab 365CMS 4.3.6 nur mit sicherem Schlüssel, sonst wirft encrypt() eine
+     * WeakEncryptionKeyException. Entschlüsseln vorhandener Werte geht weiterhin über crypto().
+     */
+    private function canEncrypt(): bool
+    {
+        $crypto = $this->crypto();
+
+        return $crypto !== null && !(method_exists($crypto, 'hasWeakKey') && $crypto->hasWeakKey());
     }
 
     private function crypto(): ?CMS\Services\CryptoService

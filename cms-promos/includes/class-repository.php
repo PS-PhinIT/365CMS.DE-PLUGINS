@@ -207,6 +207,9 @@ final class CMS_Promos_Repository
 
             $this->write_settings($settings);
             return ['success' => true, 'message' => 'Promo-Einstellungen gespeichert.'];
+        } catch (\CMS\Services\WeakEncryptionKeyException) {
+            // Ab 365CMS 4.3.6: ohne sicheren Schlüssel verschlüsselt der Core keine neuen Geheimnisse.
+            return ['success' => false, 'error' => 'Nichts gespeichert: Die Webhook-URL wird verschlüsselt abgelegt, dafür fehlt ein sicherer Schlüssel. In config/app.php einen zufälligen CMS_ENCRYPTION_KEY setzen oder ohne neue Webhook-URL speichern.'];
         } catch (\Throwable $e) {
             $this->log_error('Failed to save settings', $e);
             return ['success' => false, 'error' => 'Die Einstellungen konnten nicht gespeichert werden.'];

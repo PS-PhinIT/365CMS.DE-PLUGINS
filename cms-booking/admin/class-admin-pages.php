@@ -50,7 +50,7 @@ final class CMS_Booking_Admin_Pages
     public static function dispatch_services(): void { self::render_page('services'); }
     public static function dispatch_settings(): void { self::render_page('settings'); }
 
-    // Vom Core-AdminRouter (resolvePluginAdminFallback) referenziert.
+    // Von der festen Zuordnung im Core-AdminRouter bis 365CMS 4.3.5 referenziert; ab 4.3.6 gilt CMS_Booking_Admin_Menu::page_fallback().
     public static function render_dashboard(): void { self::render_page('booking'); }
     public static function render_bookings(): void { self::render_page('bookings'); }
     public static function render_providers(): void { self::render_page('providers'); }

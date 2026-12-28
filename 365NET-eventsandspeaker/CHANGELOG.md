@@ -1,5 +1,12 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.2 - 2026-12-28
+
+Audit gegen 365CMS 4.3.6 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.3.6-AUDIT-2026-12-28.md` im Plugin-Repository.
+
+- Fix: Fehlt der Installation ein sicherer Schlüssel, meldete das Speichern der Einstellungen mit Google API-Key „Speichern fehlgeschlagen“, obwohl alle übrigen Einstellungen gespeichert waren. Mit einem alten, unverschlüsselten API-Key erschien der Fehler bei jedem Speichern. 365CMS verschlüsselt seit 4.3.6 in diesem Fall keine neuen Geheimnisse; die Seite weist jetzt darauf hin und nennt die Abhilfe (`CMS_ENCRYPTION_KEY`).
+- Der Systemhinweis zu fehlenden Tabellen verlangt die Berechtigung `manage_options`, wie die verlinkte Seite (wirksam ab 365CMS 4.3.5).
+
 ## 4.2.1 - 2026-12-27
 
 Getestet mit 365CMS 4.3.2 (weiterhin lauffähig ab 4.0.0). Restpunkte aus `DOC/audit/PLUGINS-V4.3-AUDIT-2026-12-22.md` im Plugin-Repository.

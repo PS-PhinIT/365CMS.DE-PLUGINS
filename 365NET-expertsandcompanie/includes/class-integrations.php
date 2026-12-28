@@ -4,6 +4,7 @@
  * - `cms_sitemap_entries`: Verzeichnisse und aktive Detailseiten,
  * - `search_results`: öffentliche Experts/Companies (alle Suchwörter müssen vorkommen),
  * - `dsgvo_export_data` / `dsgvo_delete_data`: Einträge mit der E-Mail-Adresse der Person,
+ * - `cms_member_export_data`: dieselben Einträge in der Selbstauskunft des Mitgliederbereichs,
  * - `AdminNoticeService::registerCheck()`: Hinweis bei fehlenden/veralteten Tabellen,
  * - `cms_cron_daily`: alte DSGVO-Auskunftsdateien entfernen.
  *
@@ -38,6 +39,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         CMS\Hooks::addFilter('search_results', [self::class, 'searchResults'], 20);
         CMS\Hooks::addAction('dsgvo_export_data', [self::class, 'privacyExport'], 20);
         CMS\Hooks::addAction('dsgvo_delete_data', [self::class, 'privacyDelete'], 20);
+        CMS\Hooks::addFilter('cms_member_export_data', [self::class, 'memberExport'], 20);
         CMS\Hooks::addAction('cms_365net_speaker_deleted', [self::class, 'speakerDeleted'], 10);
         CMS\Hooks::addAction('cms_cron_daily', [self::class, 'prunePrivacyExports'], 60);
         CMS\Hooks::addAction('cms_init', [self::class, 'registerNoticeCheck'], 20);
@@ -228,6 +230,35 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         }
     }
 
+    /**
+     * Filter `cms_member_export_data`: Expert-Profile und Company-Kontaktdaten in der Selbstauskunft. Zugeordnet wird
+     * nur über die vom Core gelieferte, bestätigte E-Mail-Adresse.
+     */
+    public static function memberExport(mixed $export = [], mixed $userId = 0, mixed $email = ''): mixed
+    {
+        $email = is_string($email) ? trim($email) : '';
+        $db = self::db();
+        if (!is_array($export) || $email === '' || $db === null) {
+            return $export;
+        }
+
+        try {
+            $data = $db->collectPersonalData($email);
+            if ($data['experts'] !== []) {
+                $export['expert_profile'] = $data['experts'];
+            }
+            // Das Unternehmen selbst ist kein personenbezogenes Datum, nur Zuordnung und Kontaktdaten.
+            $contact = array_flip(['id', 'name', 'email', 'phone']);
+            foreach ($data['companies'] as $company) {
+                $export['firmen_kontakte'][] = array_intersect_key($company, $contact);
+            }
+        } catch (\Throwable $e) {
+            self::log('Selbstauskunft', $e);
+        }
+
+        return $export;
+    }
+
     /** Hook `dsgvo_delete_data`: Expert-Profile löschen, Company-Kontaktdaten entfernen. */
     public static function privacyDelete(mixed $userId = null, mixed $email = null): void
     {
@@ -388,7 +419,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
             } catch (\Throwable) {
                 return null;
             }
-        });
+        }, CMS_365NET_Experts_And_Companie_Admin::CAPABILITY);
     }
 
     /* ---------------------------------------------------------------------

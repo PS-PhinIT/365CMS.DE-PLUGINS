@@ -7,6 +7,7 @@
 | `cms_init` (10) | Action | Schema-Migration, Benachrichtigungen, Aufbewahrungsregel, Systemhinweis |
 | `cms_init` (50) | Action | `CMS_Booking_Integration::init()` – löst `booking_register_providers` aus |
 | `cms_admin_menu` | Action | Menü `365CMS \| Buchungen` mit sechs Unterseiten |
+| `cms_plugin_admin_page_fallback` | Filter | Seiten ohne Menüeintrag, z. B. die früheren Adressen `booking-dashboard`, `booking-bookings` (365CMS 4.3.6) |
 | `register_routes` | Action | öffentliche Routen und Slot-API |
 | `member_dashboard_init` | Action | Member-Bereich `booking` (Capability `member`) |
 | `head`, `body_end` | Action | CSS/Primärfarbe bzw. JS auf `/booking*` |
