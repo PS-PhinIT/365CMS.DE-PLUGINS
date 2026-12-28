@@ -1,10 +1,10 @@
 {
   "name": "365CMS | Experts & Companies",
   "slug": "cms-365netexpertsandcompanie",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "description": "Experts und Companies mit gemeinsamem Public Hub (/experts-companie), Verzeichnissen /experts und /companies, Detailseiten, CSV-Import/-Export und Admin-Zentrale.",
-  "author": "PHINIT.DE / Andreas Hepp",
-  "homepage": "https://365network.de/cms-365netexpertsandcompanie",
+  "author": "PHINIT.DE",
+  "homepage": "https://365cms.de",
   "requires_cms": "4.0.0",
   "min_cms_version": "4.0.0",
   "requires_php": "8.4.1",

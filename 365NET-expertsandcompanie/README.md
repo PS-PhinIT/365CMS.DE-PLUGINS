@@ -1,6 +1,6 @@
 # 365CMS | Experts & Companies
 
-Version: 2.2.5 (getestet mit 365CMS 4.3.8)
+Version: 2.2.6 (getestet mit 365CMS 4.3.8)
 
 Manuelle Installation: Ordner als `cms-365netexpertsandcompanie` nach `CMS/plugins/` kopieren, nicht unter dem Repository-Namen `365NET-expertsandcompanie`. Der Core leitet Aktivierung und Deinstallation aus dem Ordnernamen ab.
 

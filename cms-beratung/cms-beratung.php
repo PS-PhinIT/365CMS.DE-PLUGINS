@@ -1,11 +1,11 @@
 <?php
 /**
  * Plugin Name: CMS Beratung
- * Plugin URI:  https://365network.de/cms-beratung
+ * Plugin URI:  https://365cms.de
  * Description: Spezialisierter 365CMS Landingpage Builder für Microsoft 365, Copilot, KI, Security, Compliance und IT Consulting Beratungsleistungen.
- * Version:     3.2.5
- * Author:      PHINIT.DE / Andreas Hepp
- * Author URI:  https://365network.de
+ * Version:     3.2.6
+ * Author:      PHINIT.DE
+ * Author URI:  https://phinit.de
  * Requires CMS: 4.0.0
  * Requires at least: 4.0.0
  * Requires PHP: 8.4.1
@@ -19,7 +19,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-defined('CMS_BERATUNG_VERSION') || define('CMS_BERATUNG_VERSION', '3.2.5');
+defined('CMS_BERATUNG_VERSION') || define('CMS_BERATUNG_VERSION', '3.2.6');
 defined('CMS_BERATUNG_DB_VERSION') || define('CMS_BERATUNG_DB_VERSION', '7');
 defined('CMS_BERATUNG_PLUGIN_DIR') || define('CMS_BERATUNG_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_BERATUNG_PLUGIN_URL') || define('CMS_BERATUNG_PLUGIN_URL', '/plugins/cms-beratung/');

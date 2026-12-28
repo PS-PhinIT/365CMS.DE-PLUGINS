@@ -15,11 +15,11 @@ Jede Plugin-Hauptdatei (`cms-[name].php`) beginnt mit:
 <?php
 /**
  * Plugin Name: CMS [Name]
- * Plugin URI: https://365network.de/cms-[name]
+ * Plugin URI: https://365cms.de
  * Description: [Beschreibung]
  * Version: X.Y.Z
- * Author: PHINIT.DE / Andreas Hepp
- * Author URI: https://365network.de
+ * Author: PHINIT.DE
+ * Author URI: https://phinit.de
  *
  * @package CMS_[Name]
  */
