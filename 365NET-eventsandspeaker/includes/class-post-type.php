@@ -381,13 +381,7 @@ final class CMS_365NET_Events_Post_Type
     /** @param array<string, scalar> $query */
     private function legacyRedirect(string $page, array $query = [], bool $post = false): void
     {
-        $target = CMS_365NET_Events_Admin::url($page, $query);
-        if (method_exists('CMS\\Security', 'safeLocalPath')) {
-            $target = CMS\Security::safeLocalPath($target, '/admin/plugins/' . CMS_365NET_Events_Admin::MENU_SLUG);
-        }
-
-        header('Location: ' . rtrim((string) SITE_URL, '/') . $target, true, $post ? 307 : 302);
-        exit;
+        CMS_365NET_Events_Admin::redirectTo($page, $query, $post ? 307 : 302);
     }
 
     // --- Verknüpfungen --------------------------------------------------------------------------

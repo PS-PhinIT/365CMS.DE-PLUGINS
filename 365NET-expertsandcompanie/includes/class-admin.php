@@ -100,13 +100,15 @@ final class CMS_365NET_Experts_And_Companie_Admin
 
     /**
      * Adresse einer Admin-Unterseite (Pfad-Route des AdminRouters). Die Navigation schreibt sie in der Ausgabe
-     * auf ihre ?view=-Form um; alte Pfade leitet sie weiter.
+     * auf ihre ?view=-Form um; alte Pfade leitet sie weiter. Enthält den Pfad der Installation (SITE_URL
+     * https://host/cms → /cms/admin/plugins/…), für Weiterleitungen also nicht noch einmal voranstellen.
      *
      * @param array<string, scalar> $query
      */
     public static function url(string $page = '', array $query = []): string
     {
-        $url = '/admin/plugins/' . self::MENU_SLUG . ($page !== '' && $page !== self::MENU_SLUG ? '/' . $page : '');
+        $base = defined('SITE_URL') ? rtrim((string) parse_url((string) SITE_URL, PHP_URL_PATH), '/') : '';
+        $url = $base . '/admin/plugins/' . self::MENU_SLUG . ($page !== '' && $page !== self::MENU_SLUG ? '/' . $page : '');
         $query = array_filter($query, static fn (mixed $value): bool => $value !== '' && $value !== null);
 
         return $query !== [] ? $url . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : $url;
@@ -821,7 +823,7 @@ final class CMS_365NET_Experts_And_Companie_Admin
         return $tokens[$action] ??= self::token($action);
     }
 
-    /** Nur lokale Ziele (Security::safeLocalPath), 303 nach POST. */
+    /** Nur lokale Ziele aus url() (Security::safeLocalPath), 303 nach POST. */
     public static function redirect(string $path): never
     {
         $fallback = self::url();
@@ -829,7 +831,7 @@ final class CMS_365NET_Experts_And_Companie_Admin
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
-        header('Location: ' . rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/') . $path, true, 303);
+        header('Location: ' . $path, true, 303);
         exit;
     }
 

@@ -1,6 +1,6 @@
 # 365CMS | Events & Speaker
 
-Version: 4.2.7 (getestet mit 365CMS 4.3.8)
+Version: 4.2.8 (getestet mit 365CMS 4.3.11)
 
 Manuelle Installation: Ordner als `cms-365neteventsandspeaker` nach `CMS/plugins/` kopieren, nicht unter dem Repository-Namen `365NET-eventsandspeaker`. Der Core leitet Aktivierung und Deinstallation aus dem Ordnernamen ab.
 

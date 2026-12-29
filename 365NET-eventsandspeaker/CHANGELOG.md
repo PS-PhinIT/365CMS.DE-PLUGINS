@@ -1,5 +1,10 @@
 # 365CMS | Events & Speaker – Changelog
 
+## 4.2.8 - 2026-12-29
+
+- Adminbereich nutzt die Plugin-Navigation 3.2.0. Damit verschwindet die Protokollwarnung „PhinIT_Plugin_Admin_Nav 3.0.0 geladen …“, die die übrigen Plugins bei jedem Seitenaufruf schrieben.
+- Fix: Liegt 365CMS in einem Unterverzeichnis, führen Links und Weiterleitungen im Adminbereich des Plugins auf die richtige Adresse.
+
 ## 4.2.7 - 2026-12-28
 
 - Autor ist jetzt PHINIT.DE, Autoren- und Projektadressen verweisen auf phinit.de und 365cms.de. Keine Änderung an Funktionen.

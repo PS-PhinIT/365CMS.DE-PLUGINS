@@ -21,9 +21,18 @@
  * - Alte Adressen /admin/plugins/<slug>/<unterseite> (Lesezeichen, Formular-Ziele, AJAX) bleiben
  *   gültig: Ein verstecktes Zweitmenü leitet sie um (GET 302, POST 307 mit Formulardaten).
  *   Links und Weiterleitungen der Plugins auf alte Adressen werden in der Ausgabe umgeschrieben.
- * - Design wie im 365CMS-Core: keine Emojis in Menü, Reitern, Überschriften und Brotkrume;
- *   übliche Aktions-Emojis in Buttons/Links werden Tabler-Icons. Formularwerte (value-Attribute,
- *   textarea, option, script, style, pre, code) bleiben unverändert, gespeicherte Daten also auch.
+ * - Ab 3.1.0 (Audit 4.3.6, XP-11) schreibt der Helfer den Seiteninhalt nicht mehr um: Emojis gehören
+ *   nicht in den Quelltext der Plugins (Tabler-Icons verwenden). Nur Beschriftungen, die der Helfer
+ *   selbst ausgibt (Menü, Reiter, Kopfzeile, Kennzahlen), werden mit plain() bereinigt.
+ * - Rechte (XP-05, Entscheidung E8): Menüpunkte ohne Recht oder mit Rechten, die der Core nicht kennt
+ *   (manage_options, manage_plugins, admin), verlangen manage_settings. Fehlt current_user_can(),
+ *   wird nichts angezeigt (fail-closed).
+ * - Layout ohne den Vertrag des Marketplace (XP-07): layoutStart()/layoutEnd() rufen die Admin-Shell
+ *   des Cores mit Seiten-Assets auf; assetUrl() bildet Plugin-Adressen mit Basis-URL (Unterverzeichnis).
+ * - Installation im Unterverzeichnis (ab 3.2.0, XP-04): Plugin-Menü, Schnellaktionen, url() und die Umleitung
+ *   alter Adressen beginnen mit dem Pfad aus SITE_URL (z. B. /cms/admin/plugins/…); bis 3.1.0 fehlte er (404).
+ * - Versionierte Kopie: Lädt ein anderes Plugin zuerst eine ältere Kopie, meldet der Helfer das im
+ *   Protokoll (Kanal phinit); `php tools/phinit-admin-nav/sync.php --check` hält alle Kopien gleich.
  *
  * @package PhinIT
  */
@@ -34,49 +43,25 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
+if (class_exists('PhinIT_Plugin_Admin_Nav', false)) {
+    // Eine Kopie aus einem anderen Plugin wurde zuerst geladen. Ist sie älter, im Protokoll melden (Plugins aktualisieren).
+    if (version_compare(PhinIT_Plugin_Admin_Nav::VERSION, '3.2.0', '<')) {
+        $phinitAdminNavNotice = 'PhinIT_Plugin_Admin_Nav ' . PhinIT_Plugin_Admin_Nav::VERSION . ' geladen, ' . __FILE__ . ' bringt 3.2.0 mit.';
+        if (class_exists('CMS\\Logger')) {
+            \CMS\Logger::instance()->withChannel('phinit')->warning($phinitAdminNavNotice);
+        }
+        unset($phinitAdminNavNotice);
+    }
+} else {
     final class PhinIT_Plugin_Admin_Nav
     {
-        public const VERSION = '3.0.0';
+        public const VERSION = '3.2.0';
 
-        /** Unveränderte Rohtext-Elemente: Inhalt bleibt exakt erhalten. */
-        private const RAW_ELEMENTS = ['script', 'style', 'textarea', 'pre', 'code', 'svg'];
+        /** Recht für alle Plugin-Seiten (Entscheidung E8); Delegation an Nicht-Admins nur über eine Core-Erweiterung. */
+        public const CAPABILITY = 'manage_settings';
 
-        /** In diesen Elementen werden Emojis entfernt statt durch Icons ersetzt. */
-        private const PLAIN_ELEMENTS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'title', 'th', 'legend'];
-
-        /** Emoji (ohne Variation Selector) → Tabler-Icon. */
-        private const ICON_MAP = [
-            '⚙' => 'settings', '🔧' => 'tool', '🧰' => 'tool', '💾' => 'device-floppy', '🔁' => 'refresh',
-            '🔄' => 'refresh', '✅' => 'check', '✓' => 'check', '✔' => 'check', '❌' => 'x', '✕' => 'x',
-            '✖' => 'x', '✗' => 'x', '✘' => 'x', '🎨' => 'palette', '🧾' => 'receipt', '👁' => 'eye',
-            '👀' => 'eye', '➕' => 'plus', '🖥' => 'device-desktop', '💻' => 'device-laptop', '💶' => 'currency-euro',
-            '💰' => 'coin', '🧩' => 'puzzle', '🏢' => 'building', '📌' => 'pin', '🧭' => 'compass', '✏' => 'pencil',
-            '✍' => 'pencil', '📝' => 'edit', '🗑' => 'trash', '⚠' => 'alert-triangle', '❗' => 'alert-circle',
-            '📅' => 'calendar', '🗓' => 'calendar', '📦' => 'package', '🔗' => 'link', '📊' => 'chart-bar',
-            '📈' => 'trending-up', '📉' => 'trending-down', '📋' => 'clipboard-list', '🧮' => 'calculator',
-            '🌐' => 'world', '🏷' => 'tag', '🗂' => 'folders', '📁' => 'folder', '📂' => 'folder-open',
-            '📄' => 'file-text', '📃' => 'file-text', '🖼' => 'photo', '📷' => 'camera', '📭' => 'mailbox',
-            '📬' => 'mailbox', '📐' => 'ruler', '🎁' => 'gift', '⚡' => 'bolt', '⭐' => 'star', '★' => 'star',
-            '🤝' => 'heart-handshake', '📚' => 'books', '📘' => 'book', '📖' => 'book', '🤖' => 'robot',
-            '📰' => 'news', '🏠' => 'home', '👤' => 'user', '👥' => 'users', '🔐' => 'lock', '🔒' => 'lock',
-            '🔓' => 'lock-open', '🔑' => 'key', '🃏' => 'cards', '📤' => 'upload', '📥' => 'download',
-            '⬇' => 'download', '⬆' => 'upload', '🔎' => 'search', '🔍' => 'search', '☁' => 'cloud',
-            '📧' => 'mail', '📩' => 'mail', '✉' => 'mail', '🔔' => 'bell', '⏸' => 'player-pause',
-            '▶' => 'player-play', '🏁' => 'flag', '🔤' => 'abc', '🧠' => 'brain', '🧪' => 'flask',
-            '🔦' => 'bulb', '💡' => 'bulb', '🗄' => 'database', '🎯' => 'target', '🔘' => 'circle-dot',
-            '🚫' => 'ban', '⛔' => 'ban', '🚀' => 'rocket', '🛡' => 'shield', '🔥' => 'flame', '⏱' => 'clock',
-            '⏰' => 'clock', '🕒' => 'clock', '⌛' => 'hourglass', '⏳' => 'hourglass', '📞' => 'phone',
-            '☎' => 'phone', '🎤' => 'microphone', '🧡' => 'heart', '💚' => 'heart', '❤' => 'heart',
-            '🧑' => 'user', '🎓' => 'school', '🏆' => 'trophy', '📍' => 'map-pin', '🗺' => 'map',
-            '🛒' => 'shopping-cart', '💳' => 'credit-card', '🧷' => 'paperclip', '📎' => 'paperclip',
-            '🖨' => 'printer', '📣' => 'speakerphone', '📢' => 'speakerphone', '💬' => 'message',
-            '🗨' => 'message', '❓' => 'help', '❔' => 'help', 'ℹ' => 'info-circle', '🆕' => 'sparkles',
-            '✨' => 'sparkles', '🏗' => 'building-factory', '🔀' => 'arrows-shuffle', '↩' => 'arrow-back-up',
-            '🔙' => 'arrow-left', '➡' => 'arrow-right', '⬅' => 'arrow-left', '🧹' => 'eraser',
-            '♻' => 'recycle', '🔴' => 'point-filled', '🟢' => 'point-filled', '🔵' => 'point-filled',
-            '🟡' => 'point-filled', '🟠' => 'point-filled', '⚪' => 'point', '⚫' => 'point-filled',
-        ];
+        /** Rechte, die der Core nicht kennt (Audit 4.3.6, XP-05) und die durch CAPABILITY ersetzt werden. */
+        public const LEGACY_CAPABILITIES = ['', 'manage_options', 'manage_plugins', 'admin', 'administrator'];
 
         /** @var array<string,array<string,mixed>> */
         private static array $plugins = [];
@@ -169,7 +154,8 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                     self::$tabs[$slug] = self::buildTabs($slug, $menu, $children, $options);
                 }
 
-                $capability = (string) ($menu['capability'] ?? 'manage_options');
+                $capability = self::capability((string) ($menu['capability'] ?? ''));
+                $menu['capability'] = $capability;
                 $menu['children'] = [];
                 $menu['callable'] = [self::class, 'dispatch'];
                 $menu['menu_title'] = (string) $options['menu_title'] !== '' ? (string) $options['menu_title'] : self::plain((string) ($menu['menu_title'] ?? $slug));
@@ -193,6 +179,8 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                         'capability' => $tab['capability'],
                         'menu_slug' => $tab['slug'],
                         'callable' => [self::class, 'legacyRedirect'],
+                        // Route wie bei add_submenu_page() des Cores (ohne Pfad der Installation): Der Core liest das
+                        // Feld nicht für Links, MenuRegistry bildet die Route aus menu_slug und setzt die Basis-URL davor.
                         'url' => '/admin/plugins/' . $slug . '/' . $tab['slug'],
                     ];
                 }
@@ -280,7 +268,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
         {
             [$slug, $page] = self::requestSegments();
             $query = $_GET;
-            if (isset($query['page']) && (string) $query['page'] === $page) {
+            if (isset($query['page']) && is_scalar($query['page']) && (string) $query['page'] === $page) {
                 unset($query['page']);
             }
             unset($query['view']);
@@ -295,7 +283,10 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
             echo '<p><a class="btn btn-primary" href="' . self::esc($target) . '">Weiter</a></p>';
         }
 
-        /** Adresse einer Unterseite in der einheitlichen Navigation. */
+        /**
+         * Adresse einer Unterseite in der einheitlichen Navigation, ab 3.2.0 mit dem Pfad der Installation
+         * (SITE_URL https://host/cms → /cms/admin/plugins/…). Nicht noch einmal voranstellen.
+         */
         public static function url(string $menuSlug, string $page = '', array $query = []): string
         {
             return self::viewUrl(self::slug($menuSlug), self::slug($page), $query);
@@ -341,11 +332,9 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
             $tabs = self::customTabs($context['tabs'], $options);
 
             $contentStart = self::contentStart($html);
-            $head = self::styleHead(substr($html, 0, $contentStart));
-            $content = self::styleContent(substr($html, $contentStart));
-            $content = self::wrapContent($content, $key, $options, $tabs, $contentStart > 0, !self::hasPluginContainer($html));
+            $content = self::wrapContent(substr($html, $contentStart), $key, $options, $tabs, $contentStart > 0, !self::hasPluginContainer($html));
 
-            echo $head . $content;
+            echo substr($html, 0, $contentStart) . $content;
         }
 
         /**
@@ -367,7 +356,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
          */
         private static function buildTabs(string $slug, array $menu, array $children, array $options): array
         {
-            $menuCapability = (string) ($menu['capability'] ?? 'manage_options');
+            $menuCapability = self::capability((string) ($menu['capability'] ?? ''));
             $hidden = array_map([self::class, 'slug'], (array) $options['hidden']);
             $labels = (array) $options['labels'];
             $previous = [];
@@ -392,7 +381,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                     'slug' => $childSlug,
                     'label' => $label,
                     'callable' => $callable,
-                    'capability' => (string) (($child['capability'] ?? '') !== '' ? $child['capability'] : $menuCapability),
+                    'capability' => (string) (($child['capability'] ?? '') !== '' ? self::capability((string) $child['capability']) : $menuCapability),
                     'in_nav' => !in_array($childSlug, $hidden, true),
                     'icon' => self::tabIcon($childSlug, $label, (array) $options['icons']),
                 ];
@@ -430,7 +419,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
          */
         private static function resolveTab(string $slug, array $tabs): array
         {
-            $requested = self::slug((string) ($_GET['view'] ?? ''));
+            $requested = self::slug(is_scalar($_GET['view'] ?? null) ? (string) $_GET['view'] : '');
             if ($requested === '') {
                 // Ältere Links wie ?page=<unterseite> auf der Hauptseite.
                 $page = self::slug(is_scalar($_GET['page'] ?? null) ? (string) $_GET['page'] : '');
@@ -453,13 +442,12 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
 
             $html = self::rewriteUrls($html, $slug);
 
-            // Nur den Inhaltsbereich gestalten; Kopf und Seitenleiste des Cores bleiben unberührt.
+            // Nur den Inhaltsbereich in das Layout setzen; Kopf und Seitenleiste des Cores bleiben unberührt.
             $contentStart = self::contentStart($html);
-            $content = self::styleContent(substr($html, $contentStart));
             $options = self::$plugins[$slug] ?? self::defaultOptions();
-            $content = self::wrapContent($content, $slug, $options, self::navTabs($slug, $current), $contentStart > 0, !self::hasPluginContainer($html));
+            $content = self::wrapContent(substr($html, $contentStart), $slug, $options, self::navTabs($slug, $current), $contentStart > 0, !self::hasPluginContainer($html));
 
-            return self::styleHead(substr($html, 0, $contentStart)) . $content;
+            return substr($html, 0, $contentStart) . $content;
         }
 
         /** Beginn des Inhaltsbereichs, wenn die Ausgabe die komplette Admin-Shell enthält; sonst 0. */
@@ -475,21 +463,6 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
             }
 
             return 0;
-        }
-
-        /** Seitentitel und Brotkrume der Shell ohne Emojis. */
-        private static function styleHead(string $head): string
-        {
-            if ($head === '') {
-                return '';
-            }
-            $head = (string) preg_replace_callback('#<title>(.*?)</title>#is', static fn (array $t): string => '<title>' . self::plain($t[1]) . '</title>', $head);
-
-            return (string) preg_replace_callback(
-                '#(<nav[^>]*cms-topbar__breadcrumb[^>]*>)(.*?)(</nav>)#is',
-                static fn (array $n): string => $n[1] . self::stripTextEmoji($n[2]) . $n[3],
-                $head
-            );
         }
 
         /**
@@ -520,7 +493,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                     $result = call_user_func($provider);
                     $provided = is_array($result) ? $result : [];
                 } catch (\Throwable $e) {
-                    error_log('PhinIT-Admin-Navigation: Dashboard-Daten für „' . $slug . '“ nicht verfügbar: ' . $e->getMessage());
+                    self::log('Dashboard-Daten für „' . $slug . '“ nicht verfügbar: ' . $e->getMessage());
                     $provided = ['checks' => [['label' => 'Dashboard-Daten', 'status' => 'error', 'value' => 'nicht verfügbar', 'hint' => 'Details stehen im Fehlerprotokoll.']]];
                 }
             }
@@ -614,7 +587,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
             try {
                 $stats = call_user_func($provider);
             } catch (\Throwable $e) {
-                error_log('PhinIT-Admin-Navigation: Kennzahlen für „' . $context . '“ nicht verfügbar: ' . $e->getMessage());
+                self::log('Kennzahlen für „' . $context . '“ nicht verfügbar: ' . $e->getMessage());
 
                 return [];
             }
@@ -711,7 +684,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                 try {
                     $status = call_user_func($status);
                 } catch (\Throwable $e) {
-                    error_log('PhinIT-Admin-Navigation: Status für „' . $title . '“ nicht verfügbar: ' . $e->getMessage());
+                    self::log('Status für „' . $title . '“ nicht verfügbar: ' . $e->getMessage());
                     $status = null;
                 }
             }
@@ -813,13 +786,9 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                 return '';
             }
 
-            $plugin = basename(dirname(__DIR__));
-            $file = dirname(__DIR__) . '/assets/css/phinit-admin-nav.css';
-            if ($plugin === '' || !is_file($file)) {
-                return '';
-            }
+            $url = self::assetUrl(dirname(__DIR__) . '/assets/css/phinit-admin-nav.css');
 
-            return '<link rel="stylesheet" href="' . self::esc('/plugins/' . rawurlencode($plugin) . '/assets/css/phinit-admin-nav.css?v=' . self::VERSION . '-' . (int) filemtime($file)) . '">';
+            return $url !== '' ? '<link rel="stylesheet" href="' . self::esc($url) . '">' : '';
         }
 
         /**
@@ -886,7 +855,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                 try {
                     $items = call_user_func($items);
                 } catch (\Throwable $e) {
-                    error_log('PhinIT-Admin-Navigation: Reiter für „' . $page . '“ nicht verfügbar: ' . $e->getMessage());
+                    self::log('Reiter für „' . $page . '“ nicht verfügbar: ' . $e->getMessage());
                     $items = [];
                 }
             }
@@ -949,7 +918,7 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
                     $result = call_user_func($provider);
                     $badges = is_array($result) ? $result : [];
                 } catch (\Throwable $e) {
-                    error_log('PhinIT-Admin-Navigation: Menü-Zähler für „' . $slug . '“ nicht verfügbar: ' . $e->getMessage());
+                    self::log('Menü-Zähler für „' . $slug . '“ nicht verfügbar: ' . $e->getMessage());
                 }
             } elseif (is_array($provider)) {
                 $badges = $provider;
@@ -1105,127 +1074,6 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
             return str_starts_with($icon, 'ti ') ? $icon : 'ti ' . $icon;
         }
 
-        /** Emojis im Inhaltsbereich: Überschriften ohne, Buttons/Links mit Tabler-Icon. */
-        private static function styleContent(string $html): string
-        {
-            $parts = preg_split('/(<!--.*?-->|<[^>]*>)/s', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
-            if (!is_array($parts)) {
-                return $html;
-            }
-
-            $raw = [];
-            $plain = 0;
-            $optionModes = [];
-            $out = '';
-            foreach ($parts as $part) {
-                if ($part === '') {
-                    continue;
-                }
-                if ($part[0] === '<') {
-                    if (preg_match('#^<(/?)([a-z][a-z0-9]*)\b#i', $part, $tag) === 1) {
-                        $name = strtolower($tag[2]);
-                        $closing = $tag[1] === '/';
-                        $selfClosing = str_ends_with(rtrim($part), '/>');
-                        $optionOpen = $optionModes !== [] && ($raw === [] || $raw === ['option']);
-                        // Eine <option> endet mit </option>, der nächsten <option>/<optgroup> oder </select>.
-                        if ($optionOpen && (($name === 'option') || ($name === 'optgroup') || ($name === 'select' && $closing))) {
-                            if (array_pop($optionModes) === true) {
-                                $plain = max(0, $plain - 1);
-                            } else {
-                                array_pop($raw);
-                            }
-                            if ($closing && $name === 'option') {
-                                $out .= $part;
-                                continue;
-                            }
-                        }
-                        if ($name === 'option' && !$closing && $raw === []) {
-                            // Mit value-Attribut ist der Text reine Anzeige → Emojis entfernen; ohne value ist er der Wert.
-                            $withValue = preg_match('/\svalue\s*=/i', $part) === 1;
-                            $optionModes[] = $withValue;
-                            if ($withValue) {
-                                $plain++;
-                            } else {
-                                $raw[] = 'option';
-                            }
-                            $out .= $part;
-                            continue;
-                        }
-                        if ($name === 'option') {
-                            $out .= $part;
-                            continue;
-                        }
-                        if (in_array($name, self::RAW_ELEMENTS, true) && !$selfClosing) {
-                            if ($closing) {
-                                if ($raw !== [] && end($raw) === $name) {
-                                    array_pop($raw);
-                                }
-                            } elseif (!($name === 'svg' && $raw !== [])) {
-                                $raw[] = $name;
-                            }
-                        } elseif ($raw === [] && in_array($name, self::PLAIN_ELEMENTS, true)) {
-                            $plain = max(0, $plain + ($closing ? -1 : 1));
-                        }
-                    }
-                    $out .= $part;
-                    continue;
-                }
-
-                if ($raw !== []) {
-                    $out .= $part;
-                } elseif ($plain > 0) {
-                    $out .= self::stripTextEmoji(self::decodeEmojiEntities($part));
-                } else {
-                    $out .= self::iconizeText(self::decodeEmojiEntities($part));
-                }
-            }
-
-            return $out;
-        }
-
-        /** Numerische Entities von Emojis (z. B. &#128230;) als Zeichen behandeln. */
-        private static function decodeEmojiEntities(string $text): string
-        {
-            if (!str_contains($text, '&#')) {
-                return $text;
-            }
-
-            return (string) preg_replace_callback('/&#(?:[xX]([0-9a-fA-F]{4,6})|([0-9]{4,7}));/', static function (array $m): string {
-                $codepoint = ($m[1] ?? '') !== '' ? (int) hexdec($m[1]) : (int) $m[2];
-                $isEmoji = ($codepoint >= 0x1F000 && $codepoint <= 0x1FAFF) || ($codepoint >= 0x2600 && $codepoint <= 0x27BF) || $codepoint === 0xFE0F;
-
-                return $isEmoji ? (string) mb_chr($codepoint, 'UTF-8') : $m[0];
-            }, $text);
-        }
-
-        private static function stripTextEmoji(string $text): string
-        {
-            return (string) preg_replace_callback(
-                '/(<[^>]*>)|' . substr(self::emojiPattern(), 1, -2) . '[ \x{00A0}]?/u',
-                static fn (array $m): string => ($m[1] ?? '') !== '' ? $m[1] : '',
-                $text
-            );
-        }
-
-        private static function iconizeText(string $text): string
-        {
-            $pattern = '/' . substr(self::emojiPattern(), 1, -2) . '([ \x{00A0}]+)?/u';
-
-            return (string) preg_replace_callback($pattern, static function (array $m): string {
-                $base = (string) preg_replace('/[\x{FE0E}\x{FE0F}\x{200D}\x{20E3}\x{1F3FB}-\x{1F3FF}]/u', '', $m[0]);
-                $first = mb_substr(trim($base), 0, 1);
-                $icon = self::ICON_MAP[$first] ?? null;
-                if ($icon === null) {
-                    return '';
-                }
-
-                // Abstand zum folgenden Text als Klasse statt Leerzeichen (in Flex-Buttons entfällt Whitespace).
-                $spaced = ($m[1] ?? '') !== '';
-
-                return '<i class="ti ti-' . $icon . ($spaced ? ' me-1' : '') . '" aria-hidden="true"></i>';
-            }, $text);
-        }
-
         private static function emojiPattern(): string
         {
             $emoji = '(?:[\x{1F000}-\x{1FAFF}]|[\x{2600}-\x{27BF}]|[\x{2B05}-\x{2B07}\x{2B1B}\x{2B1C}\x{2B50}\x{2B55}]'
@@ -1306,9 +1154,20 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
         private static function viewUrl(string $slug, string $page = '', array $query = []): string
         {
             $params = $page !== '' && $page !== $slug ? ['view' => $page] + $query : $query;
-            $url = '/admin/plugins/' . rawurlencode($slug) . '/' . rawurlencode($slug);
+            $url = self::basePath() . '/admin/plugins/' . rawurlencode($slug) . '/' . rawurlencode($slug);
 
             return $params !== [] ? $url . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986) : $url;
+        }
+
+        /**
+         * Pfad der Installation aus SITE_URL ohne abschließenden Schrägstrich („“ im Web-Root, „/cms“ im
+         * Unterverzeichnis, XP-04).
+         */
+        private static function basePath(): string
+        {
+            $path = defined('SITE_URL') ? (string) parse_url((string) SITE_URL, PHP_URL_PATH) : '';
+
+            return rtrim($path, '/');
         }
 
         private static function requestMenuSlug(): string
@@ -1337,9 +1196,97 @@ if (!class_exists('PhinIT_Plugin_Admin_Nav', false)) {
             return strtolower((string) ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
         }
 
+        /** Fail-closed: ohne current_user_can() (kein Core) ist nichts erlaubt. */
         private static function can(string $capability): bool
         {
-            return $capability === '' || !function_exists('current_user_can') || current_user_can($capability);
+            return function_exists('current_user_can') && current_user_can(self::capability($capability));
+        }
+
+        /** Recht eines Menüpunkts: unbekannte bzw. leere Rechte werden zu CAPABILITY (XP-05, E8). */
+        public static function capability(string $capability): string
+        {
+            $capability = strtolower(trim($capability));
+
+            return in_array($capability, self::LEGACY_CAPABILITIES, true) ? self::CAPABILITY : $capability;
+        }
+
+        /**
+         * Admin-Shell des Cores für Plugin-Seiten mit eigenem Layout (statt cms_plugin_admin_layout_start() aus dem
+         * Marketplace, XP-07): zuerst <!doctype html> und <head>, eigene Stylesheets/Skripte über die Seiten-Assets.
+         * Läuft die Shell schon (verschachtelter Aufruf), kommen die Stylesheets als <link> in den Inhalt.
+         *
+         * @param array{css?: list<string>, js?: list<string>, modules?: list<string>} $assets Adressen, z. B. aus assetUrl()
+         */
+        public static function layoutStart(string $title, string $active = '', array $assets = []): void
+        {
+            if (!function_exists('renderAdminLayoutStart') && defined('ABSPATH') && is_file(ABSPATH . 'includes/functions/admin-menu.php')) {
+                require_once ABSPATH . 'includes/functions/admin-menu.php';
+            }
+            $css = array_values(array_filter(array_map('strval', (array) ($assets['css'] ?? [])), static fn (string $url): bool => $url !== ''));
+            if (!function_exists('renderAdminLayoutStart')) {
+                foreach ($css as $url) {
+                    echo '<link rel="stylesheet" href="' . self::esc($url) . '">';
+                }
+
+                return;
+            }
+            $shellActive = function_exists('cms_admin_layout_is_active') && cms_admin_layout_is_active();
+            renderAdminLayoutStart($title, $active !== '' ? $active : 'plugins', $assets);
+            if ($shellActive) {
+                foreach ($css as $url) {
+                    echo '<link rel="stylesheet" href="' . self::esc($url) . '">';
+                }
+            }
+        }
+
+        /** Gegenstück zu layoutStart(). */
+        public static function layoutEnd(): void
+        {
+            if (function_exists('renderAdminLayoutEnd')) {
+                renderAdminLayoutEnd();
+            }
+        }
+
+        /**
+         * Öffentliche Adresse einer Datei unter plugins/ (absoluter Pfad) mit Versionsparameter, berücksichtigt eine
+         * Installation im Unterverzeichnis (XP-04). Leer, wenn die Datei fehlt oder nicht unter der Installation liegt.
+         */
+        public static function assetUrl(string $file): string
+        {
+            $real = realpath($file);
+            $root = defined('ABSPATH') ? realpath((string) ABSPATH) : false;
+            if (!is_string($real) || !is_file($real) || !is_string($root)) {
+                return '';
+            }
+            $root = rtrim($root, '/\\') . DIRECTORY_SEPARATOR;
+            if (!str_starts_with($real, $root)) {
+                // Plugin als symbolische Verknüpfung: Pfad ab plugins/ bilden.
+                $position = strrpos(str_replace('\\', '/', $file), '/plugins/');
+                if ($position === false) {
+                    return '';
+                }
+                $relative = substr(str_replace('\\', '/', $file), $position + 1);
+            } else {
+                $relative = str_replace(DIRECTORY_SEPARATOR, '/', substr($real, strlen($root)));
+            }
+            $relative = implode('/', array_map('rawurlencode', explode('/', $relative)));
+            $base = function_exists('cms_runtime_base_url') ? (string) cms_runtime_base_url($relative) : rtrim(defined('SITE_URL') ? (string) SITE_URL : '', '/') . '/' . $relative;
+
+            return $base . '?v=' . (int) filemtime($real);
+        }
+
+        /** Meldungen über den Logger des Cores (Kanal phinit-admin-nav), sonst error_log() (XP-19). */
+        private static function log(string $message): void
+        {
+            if (class_exists('CMS\\Logger')) {
+                try {
+                    \CMS\Logger::instance()->withChannel('phinit-admin-nav')->warning($message);
+
+                    return;
+                } catch (\Throwable) {
+                }
+            }
+            error_log('PhinIT-Admin-Navigation: ' . $message);
         }
 
         private static function slug(string $value): string

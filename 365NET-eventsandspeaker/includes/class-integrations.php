@@ -211,7 +211,7 @@ final class CMS_365NET_Events_Integrations
                         'danger',
                         'Events & Speaker: Datenbanktabellen fehlen',
                         'Die Tabellen des Plugins sind nicht vollständig vorhanden. Plugin deaktivieren und erneut aktivieren.',
-                        CMS_365NET_Events_Admin::url(),
+                        '/admin/plugins/' . CMS_365NET_Events_Admin::MENU_SLUG, // Core setzt SITE_URL davor
                         'Plugin öffnen'
                     );
                 }
@@ -221,7 +221,7 @@ final class CMS_365NET_Events_Integrations
                         'warning',
                         'Events & Speaker: Datenbank-Aktualisierung ausstehend',
                         'Die Schema-Version passt nicht zum Plugin-Stand; sie wird beim nächsten Seitenaufruf angehoben.',
-                        CMS_365NET_Events_Admin::url(),
+                        '/admin/plugins/' . CMS_365NET_Events_Admin::MENU_SLUG, // Core setzt SITE_URL davor
                         'Plugin öffnen'
                     );
                 }

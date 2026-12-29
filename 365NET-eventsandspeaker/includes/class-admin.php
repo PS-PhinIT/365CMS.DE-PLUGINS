@@ -91,19 +91,35 @@ final class CMS_365NET_Events_Admin
     }
 
     /**
-     * Adresse einer Admin-Unterseite (mit Helfer: /admin/plugins/365netevents/365netevents?view=…).
+     * Adresse einer Admin-Unterseite (mit Helfer: /admin/plugins/365netevents/365netevents?view=…), immer mit dem
+     * Pfad der Installation (SITE_URL https://host/cms → /cms/admin/plugins/…). Der Helfer setzt ihn ab 3.2.0 selbst;
+     * lädt ein anderes Plugin zuerst eine ältere Kopie, wird er hier ergänzt.
      *
      * @param array<string, scalar> $query
      */
     public static function url(string $page = self::MENU_SLUG, array $query = []): string
     {
         if (class_exists('PhinIT_Plugin_Admin_Nav', false)) {
-            return \PhinIT_Plugin_Admin_Nav::url(self::MENU_SLUG, $page, $query);
+            $url = \PhinIT_Plugin_Admin_Nav::url(self::MENU_SLUG, $page, $query);
+        } else {
+            $url = '/admin/plugins/' . self::MENU_SLUG . ($page !== '' && $page !== self::MENU_SLUG ? '/' . $page : '');
+            $url .= $query !== [] ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '';
+        }
+        $base = rtrim((string) parse_url((string) SITE_URL, PHP_URL_PATH), '/');
+
+        return $base !== '' && !str_starts_with($url, $base . '/admin/plugins/') ? $base . $url : $url;
+    }
+
+    /** Leitet auf eine Admin-Unterseite um; url() enthält den Pfad der Installation schon, SITE_URL käme doppelt. */
+    public static function redirectTo(string $page, array $query, int $status): never
+    {
+        $target = self::url($page, $query);
+        if (method_exists('CMS\\Security', 'safeLocalPath')) {
+            $target = CMS\Security::safeLocalPath($target, self::url());
         }
 
-        $path = '/admin/plugins/' . self::MENU_SLUG . ($page !== '' && $page !== self::MENU_SLUG ? '/' . $page : '');
-
-        return $query !== [] ? $path . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : $path;
+        header('Location: ' . $target, true, $status);
+        exit;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -763,13 +779,7 @@ final class CMS_365NET_Events_Admin
     /** @param array<string, scalar> $query */
     private function redirect(string $page, array $query = []): never
     {
-        $target = self::url($page, $query);
-        if (method_exists('CMS\\Security', 'safeLocalPath')) {
-            $target = CMS\Security::safeLocalPath($target, '/admin/plugins/' . self::MENU_SLUG);
-        }
-
-        header('Location: ' . rtrim((string) SITE_URL, '/') . $target, true, 303);
-        exit;
+        self::redirectTo($page, $query, 303);
     }
 
     // ---------------------------------------------------------------------------------------------
