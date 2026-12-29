@@ -8,7 +8,7 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer (getestet mit 4.3.8)
+- 365CMS 4.0.0 oder neuer (getestet mit 4.3.11)
 - PHP 8.4.1 oder neuer
 - Optional: „365NET Experts & Companies“ (Verknüpfung von Events/Speakern mit Firmen und Experten)
 - Optional: Google Programmable Search (API-Key + Suchmaschinen-ID) für den Speaker-Backfill
