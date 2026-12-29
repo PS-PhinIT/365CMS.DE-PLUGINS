@@ -1,6 +1,6 @@
 # 365CMS | Experts & Companies
 
-Version: 2.2.6 (getestet mit 365CMS 4.3.8)
+Version: 2.2.7 (getestet mit 365CMS 4.3.11)
 
 Manuelle Installation: Ordner als `cms-365netexpertsandcompanie` nach `CMS/plugins/` kopieren, nicht unter dem Repository-Namen `365NET-expertsandcompanie`. Der Core leitet Aktivierung und Deinstallation aus dem Ordnernamen ab.
 
@@ -8,7 +8,7 @@ Kombi-Plugin für Experts und Companies mit gemeinsamer Public-Übersicht, eigen
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer (getestet mit 4.3.8)
+- 365CMS 4.0.0 oder neuer (getestet mit 4.3.11)
 - PHP 8.4.1 oder neuer
 - Optional: Plugin „Events & Speaker“ (Verknüpfung von Experts/Companies mit Speakern)
 

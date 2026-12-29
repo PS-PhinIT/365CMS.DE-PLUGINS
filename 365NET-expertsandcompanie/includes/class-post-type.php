@@ -103,8 +103,8 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             }
         }
         $target = CMS_365NET_Experts_And_Companie_Admin::url($page, $query);
-        $target = class_exists('CMS\\Security') ? CMS\Security::safeLocalPath($target, '/admin') : $target;
-        header('Location: ' . rtrim((string) SITE_URL, '/') . $target, true, $method === 'GET' ? 301 : 307);
+        $target = class_exists('CMS\\Security') ? CMS\Security::safeLocalPath($target, CMS_365NET_Experts_And_Companie_Admin::url()) : $target;
+        header('Location: ' . $target, true, $method === 'GET' ? 301 : 307);
         exit;
     }
 
