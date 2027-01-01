@@ -108,6 +108,24 @@ final class CMS_Booking_Frontend
     /*  Provider-Übersicht                                                 */
     /* ================================================================== */
 
+    /** Link-Prüfung des Cores (ab 4.5.1): Gibt es diesen Anbieter bzw. diese Leistung? Ein Text nennt den Grund, warum nicht. */
+    public static function link_reachable(mixed $answer, mixed $path = ''): mixed
+    {
+        if ($answer !== false || preg_match('#^/(?:[a-z]{2}/)?booking/([^/]+)(?:/([^/]+))?/?$#', (string) $path, $match) !== 1 || in_array($match[1], ['confirm', 'ical'], true)) {
+            return $answer;
+        }
+        $provider = CMS_Booking_Providers::instance()->get_by_slug(rawurldecode($match[1]));
+        if ($provider === null || $provider['status'] !== 'active') {
+            return 'Anbieter nicht gefunden';
+        }
+        if (!isset($match[2])) {
+            return true;
+        }
+        $service = CMS_Booking_Services::instance()->get_by_slug((int) $provider['id'], rawurldecode($match[2]));
+
+        return $service !== null && $service['status'] === 'active' ? true : 'Leistung nicht gefunden';
+    }
+
     private function render_provider_page(string $providerSlug): void
     {
         $this->send_security_headers();
@@ -571,13 +589,22 @@ final class CMS_Booking_Frontend
         if (!class_exists('CMS\Services\SEOService')) {
             return;
         }
+        $base = rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/');
         $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) ?: '/');
+        // Bei Installation in einem Unterverzeichnis enthält SITE_URL den Pfad bereits.
+        $sitePath = rtrim((string) parse_url($base, PHP_URL_PATH), '/');
+        if ($sitePath !== '' && str_starts_with($path, $sitePath . '/')) {
+            $path = substr($path, strlen($sitePath));
+        }
+        $germanPath = (string) preg_replace('#^/en(?=/)#', '', $path);
         \CMS\Services\SEOService::getInstance()->setRequestMeta([
             'title' => $title,
             'description' => $description,
-            'canonical_url' => rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/') . $path,
+            'canonical_url' => $base . $path,
             'robots_index' => $index,
             'robots_follow' => $index,
+            // Ab 365CMS 4.4.0: hreflang beider Sprachfassungen; ältere Versionen übergehen den Schlüssel.
+            'alternates' => ['de' => $base . $germanPath, 'en' => $base . '/en' . $germanPath],
         ]);
     }
 

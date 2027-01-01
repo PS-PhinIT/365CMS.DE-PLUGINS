@@ -128,6 +128,16 @@ final class CMS_Beratung_Frontend
         });
     }
 
+    /** Link-Prüfung des Cores (ab 4.5.1): Gibt es diese Landingpage? Ein Text nennt den Grund, warum nicht. */
+    public static function link_reachable(mixed $answer, mixed $path = ''): mixed
+    {
+        if ($answer !== false || preg_match('#^/(?:[a-z]{2}/)?beratung/([^/]+)/?$#', (string) $path, $match) !== 1) {
+            return $answer;
+        }
+
+        return CMS_Beratung_Storage::instance()->resolve_public_slug(rawurldecode($match[1])) !== null ? true : 'Landingpage nicht gefunden oder nicht veröffentlicht';
+    }
+
     private function dispatch_slug(string $slug): void
     {
         $slug = strtolower(trim($slug, '/'));

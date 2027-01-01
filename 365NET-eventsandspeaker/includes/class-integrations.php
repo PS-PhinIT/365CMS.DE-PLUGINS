@@ -35,6 +35,7 @@ final class CMS_365NET_Events_Integrations
 
         CMS\Hooks::addFilter('cms_sitemap_entries', [$this, 'sitemapEntries'], 20);
         CMS\Hooks::addFilter('search_results', [$this, 'searchResults'], 20);
+        CMS\Hooks::addFilter('cms_link_is_reachable', [$this, 'linkReachable'], 20);
         CMS\Hooks::addFilter('cms_member_export_data', [$this, 'memberExport'], 20);
         CMS\Hooks::addAction('cms_init', [$this, 'registerNoticeCheck'], 20);
         foreach (['event', 'speaker'] as $entity) {
@@ -45,6 +46,19 @@ final class CMS_365NET_Events_Integrations
     }
 
     /** Gespeicherte Sitemap verwerfen, einmal je Aufruf und erst nach der letzten Änderung. */
+    public function linkReachable(mixed $answer, mixed $path = ''): mixed
+    {
+        // Link-Prüfung des Cores (ab 4.5.1): Gibt es dieses Event bzw. diesen Speaker? Ein Text nennt den Grund, warum nicht.
+        if ($answer !== false || preg_match('#^/(?:[a-z]{2}/)?(events|speakers|event-speakers)/([^/]+)/?$#', (string) $path, $match) !== 1) {
+            return $answer;
+        }
+        $db = CMS_365NET_Events_Database::instance();
+        $slug = rawurldecode($match[2]);
+        $row = $match[1] === 'events' ? $db->getEventBySlug($slug) : $db->getSpeakerBySlug($slug);
+
+        return $row !== null && (string) $row->status === 'published' ? true : ($match[1] === 'events' ? 'Event' : 'Speaker') . ' nicht gefunden oder nicht veröffentlicht';
+    }
+
     public function invalidateSitemap(): void
     {
         if (self::$sitemapInvalidation) {
@@ -137,7 +151,7 @@ final class CMS_365NET_Events_Integrations
                     $text = (string) (($row->excerpt ?? '') ?: ($row->description ?? ''));
                     $results[] = [
                         'title' => (string) $row->title,
-                        'url' => 'events/' . rawurlencode((string) $row->slug),
+                        'url' => CMS_365NET_Events_I18n::pathPrefix() . 'events/' . rawurlencode((string) $row->slug),
                         'excerpt' => $this->excerpt(($meta !== '' ? $meta . ' – ' : '') . $text),
                         '_type' => 'events',
                         '_type_label' => 'Events',
@@ -149,7 +163,7 @@ final class CMS_365NET_Events_Integrations
                 foreach ($db->searchPublished('speakers', $words, $limit) as $row) {
                     $results[] = [
                         'title' => (string) $row->title,
-                        'url' => 'speakers/' . rawurlencode((string) $row->slug),
+                        'url' => CMS_365NET_Events_I18n::pathPrefix() . 'speakers/' . rawurlencode((string) $row->slug),
                         'excerpt' => $this->excerpt(trim((string) ($row->topic ?? '') . ' ' . (string) ($row->award ?? '') . ' ' . (string) ($row->excerpt ?? ''))),
                         '_type' => 'speakers',
                         '_type_label' => 'Speaker',

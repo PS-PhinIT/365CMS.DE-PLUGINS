@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.2.7 - 2027-01-01
+
+Geprüft mit 365CMS 4.5.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.5.1-PRUEFUNG-2027-01-01.md` im Plugin-Repository.
+
+- Neu: Die Link-Prüfung von 365CMS 4.5.1 erkennt fehlende Ziele dieses Plugins (Platzierungen und Klick-Adressen) und nennt den Grund.
+- Neu: Die Promo-Übersicht meldet Suchmaschinen ihre deutsche und englische Fassung (`hreflang`, ab 365CMS 4.4.0).
+- Fix: Liegt 365CMS in einem Unterverzeichnis, steht dieses in der Canonical-Adresse nicht mehr doppelt.
+- Fix: Listen im Adminbereich verbreitern auf dem Smartphone nicht mehr die ganze Seite.
+
 ## 4.2.6 - 2026-12-28
 
 - Autor ist jetzt PHINIT.DE, Autoren- und Projektadressen verweisen auf phinit.de und 365cms.de. Keine Änderung an Funktionen.

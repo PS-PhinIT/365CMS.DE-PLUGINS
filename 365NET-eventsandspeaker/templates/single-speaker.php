@@ -7,7 +7,7 @@
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
 
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Events_I18n::baseUrl();
 
 $renderEditor = static function (mixed $json, mixed $fallback): string {
     $json = (string) $json;
@@ -99,7 +99,7 @@ if ($detailRows === []) {
 }
 
 $sidebarPrimaryLink = trim((string) ($speaker->website ?? ''));
-$sidebarPrimaryLabel = 'Zur Website';
+$sidebarPrimaryLabel = CMS_365NET_Events_I18n::text('Zur Website');
 
 // E-Mail und Telefon sind im Admin als „nicht öffentlich“ gekennzeichnet und erscheinen hier nie.
 $sidebarSocialLinks = [];
@@ -140,7 +140,7 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
             <header class="cms-events-detail-header cms-speaker-detail-header cms-events-detail-header--has-image">
                 <div class="cms-events-detail-header__content">
                     <div class="cms-events-detail-header__intro">
-                        <div class="cms-speaker-detail-badge" aria-label="Speakerprofil">
+                        <div class="cms-speaker-detail-badge" aria-label="<?= $t('Speakerprofil') ?>">
                             <?php if ($hasProfileImage): ?>
                                 <img src="<?= htmlspecialchars($profileImageUrl, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($profileImageAlt, ENT_QUOTES, 'UTF-8') ?>" loading="eager">
                             <?php else: ?>
@@ -158,8 +158,8 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
                     <?php else: ?>
                         <div class="cms-speaker-detail-topic-placeholder" aria-hidden="true">
                             <span class="cms-speaker-detail-topic-placeholder__icon">🖼️</span>
-                            <span class="cms-speaker-detail-topic-placeholder__title">Themenbild</span>
-                            <span class="cms-speaker-detail-topic-placeholder__hint">Kein Bild hinterlegt</span>
+                            <span class="cms-speaker-detail-topic-placeholder__title"><?= $t('Themenbild') ?></span>
+                            <span class="cms-speaker-detail-topic-placeholder__hint"><?= $t('Kein Bild hinterlegt') ?></span>
                         </div>
                     <?php endif; ?>
                 </figure>
@@ -176,13 +176,13 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
                             <dl class="cms-events-sidecard__meta">
                                 <?php foreach ($detailRows as $detailRow): ?>
                                     <div class="cms-events-sidecard__meta-row">
-                                        <dt><?= htmlspecialchars((string) ($detailRow['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dt>
-                                        <dd><?= htmlspecialchars((string) ($detailRow['value'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dd>
+                                        <dt><?= $t((string) ($detailRow['label'] ?? '')) ?></dt>
+                                        <dd><?= $t((string) ($detailRow['value'] ?? '')) ?></dd>
                                     </div>
                                 <?php endforeach; ?>
                             </dl>
                             <?php if ($sidebarMvpBadge !== ''): ?>
-                                <div class="cms-events-sidecard__badges cms-events-sidecard__badges--details" aria-label="Auszeichnungen">
+                                <div class="cms-events-sidecard__badges cms-events-sidecard__badges--details" aria-label="<?= $t('Auszeichnungen') ?>">
                                     <span class="is-mvp"><?= htmlspecialchars($sidebarMvpBadge, ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                             <?php endif; ?>
@@ -216,7 +216,7 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
 
                     <?php if (!empty($linkedCompany) || !empty($linkedExpert)): ?>
                         <div class="cms-events-sidecard">
-                            <h2>365CMS-Verknüpfung</h2>
+                            <h2><?= $t('365CMS-Verknüpfung') ?></h2>
                             <div class="cms-events-socials">
                                 <?php if (!empty($linkedExpert)): ?>
                                     <?php
@@ -231,7 +231,7 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
                                 <?php if (!empty($linkedCompany)): ?>
                                     <?php $linkedCompanyName = trim((string) ($linkedCompany->name ?? '')); ?>
                                     <?php $linkedCompanyId = (int) ($linkedCompany->id ?? 0); ?>
-                                    <a class="cms-events-btn" href="<?= htmlspecialchars($linkedCompanyId > 0 ? ($base . '/companies/' . $linkedCompanyId) : ($base . '/companies'), ENT_QUOTES, 'UTF-8') ?>">🏢 <?= htmlspecialchars($linkedCompanyName !== '' ? $linkedCompanyName : 'Firma', ENT_QUOTES, 'UTF-8') ?></a>
+                                    <a class="cms-events-btn" href="<?= htmlspecialchars($linkedCompanyId > 0 ? ($base . '/companies/' . $linkedCompanyId) : ($base . '/companies'), ENT_QUOTES, 'UTF-8') ?>">🏢 <?= htmlspecialchars($linkedCompanyName !== '' ? $linkedCompanyName : CMS_365NET_Events_I18n::text('Firma'), ENT_QUOTES, 'UTF-8') ?></a>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -252,7 +252,7 @@ $hasSidebarLinks = $hasSidebarPrimaryActions || $sidebarSocialLinks !== [];
                                     <span>
                                         <strong><?= htmlspecialchars((string) $event->title, ENT_QUOTES, 'UTF-8') ?></strong>
                                         <small>
-                                            <?= htmlspecialchars(CMS_365NET_Events_Database::eventDateLabel($event) ?: 'Termin offen', ENT_QUOTES, 'UTF-8') ?>
+                                            <?= htmlspecialchars(CMS_365NET_Events_Database::eventDateLabel($event) ?: CMS_365NET_Events_I18n::text('Termin offen'), ENT_QUOTES, 'UTF-8') ?>
                                             <?= !empty($event->location) ? ' · ' . htmlspecialchars((string) $event->location, ENT_QUOTES, 'UTF-8') : '' ?>
                                         </small>
                                     </span>

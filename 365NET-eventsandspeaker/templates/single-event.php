@@ -6,7 +6,7 @@
 /** @var array<string, string> $settings */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Events_I18n::baseUrl();
 $renderEditor = static function (mixed $json, mixed $fallback): string {
     $json = (string) $json;
     if ($json !== '' && class_exists('CMS\\Services\\EditorJsRenderer')) {
@@ -261,9 +261,9 @@ if ($detailPriceMin > 0 || $detailPriceMax > 0) {
                 . $detailCurrencyPrefix . number_format($detailPriceMax, 2, ',', '.');
         }
     } elseif ($detailPriceMin > 0) {
-        $detailPriceInfo = 'ab ' . $detailCurrencyPrefix . number_format($detailPriceMin, 2, ',', '.');
+        $detailPriceInfo = CMS_365NET_Events_I18n::text('ab ') . $detailCurrencyPrefix . number_format($detailPriceMin, 2, ',', '.');
     } else {
-        $detailPriceInfo = 'bis ' . $detailCurrencyPrefix . number_format($detailPriceMax, 2, ',', '.');
+        $detailPriceInfo = CMS_365NET_Events_I18n::text('bis ') . $detailCurrencyPrefix . number_format($detailPriceMax, 2, ',', '.');
     }
 } else {
     $detailPriceLabel = trim((string) ($event->price ?? ''));
@@ -339,7 +339,7 @@ if (!empty($event->early_bird_until)) {
     $detailRows[] = ['label' => 'Frühbucher bis', 'value' => date('d.m.Y', (int) strtotime((string) $event->early_bird_until))];
 }
 if (!empty($event->capacity)) {
-    $detailRows[] = ['label' => 'Kapazität', 'value' => (int) $event->capacity . ' Personen'];
+    $detailRows[] = ['label' => 'Kapazität', 'value' => (int) $event->capacity . ' ' . CMS_365NET_Events_I18n::text('Personen')];
 }
 foreach (['sponsors' => 'Sponsoren / Partner', 'accessibility' => 'Barrierefreiheit'] as $textField => $textLabel) {
     $textValue = trim((string) preg_replace('/\s*\n\s*/u', ', ', trim(html_entity_decode(strip_tags((string) preg_replace('/<(?:br|\/p|\/li|\/div)\b[^>]*>/i', "\n", (string) ($event->{$textField} ?? ''))), ENT_QUOTES | ENT_HTML5, 'UTF-8'))));
@@ -355,14 +355,14 @@ foreach (['sponsors' => 'Sponsoren / Partner', 'accessibility' => 'Barrierefreih
             <header class="cms-events-detail-header<?= $hasHeaderImage ? ' cms-events-detail-header--has-image' : ' cms-events-detail-header--no-image' ?>"<?= $headerInlineStyle ?>>
                 <div class="cms-events-detail-header__content">
                     <div class="cms-events-detail-header__intro">
-                        <div class="cms-events-date-badge" aria-label="Eventdatum">
-                            <span class="cms-events-date-badge__month"><?= htmlspecialchars($dateMonth, ENT_QUOTES, 'UTF-8') ?></span>
+                        <div class="cms-events-date-badge" aria-label="<?= $t('Eventdatum') ?>">
+                            <span class="cms-events-date-badge__month"><?= $t($dateMonth) ?></span>
                             <span class="cms-events-date-badge__day"><?= htmlspecialchars($dateDay, ENT_QUOTES, 'UTF-8') ?></span>
                             <span class="cms-events-date-badge__year"><?= htmlspecialchars($dateYear, ENT_QUOTES, 'UTF-8') ?></span>
                         </div>
                         <div class="cms-events-detail-header__text">
                             <h1><?= htmlspecialchars((string) ($event->title ?? ''), ENT_QUOTES, 'UTF-8') ?></h1>
-                            <?php if ($metaInfo !== []): ?><div class="cms-events-detail-header__meta"><?php foreach (array_slice($metaInfo, 0, 5) as $meta): ?><span><?= htmlspecialchars((string) $meta, ENT_QUOTES, 'UTF-8') ?></span><?php endforeach; ?></div><?php endif; ?>
+                            <?php if ($metaInfo !== []): ?><div class="cms-events-detail-header__meta"><?php foreach (array_slice($metaInfo, 0, 5) as $meta): ?><span><?= $t((string) $meta) ?></span><?php endforeach; ?></div><?php endif; ?>
                         </div>
                     </div>
                     <?php if (!empty($event->excerpt)): ?><p class="cms-events-detail-header__lead"><?= htmlspecialchars((string) $event->excerpt, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
@@ -375,7 +375,7 @@ foreach (['sponsors' => 'Sponsoren / Partner', 'accessibility' => 'Barrierefreih
                 </section>
                 <aside class="cms-events-sidebar">
                     <div class="cms-events-sidebar-stack">
-                        <?php if ($headerCategories !== [] || $targetAudienceBadge !== ''): ?><div class="cms-events-sidecard cms-events-sidecard--categories"><div class="cms-events-sidecard__badges"><?php foreach ($headerCategories as $category): ?><span><?= htmlspecialchars((string) $category, ENT_QUOTES, 'UTF-8') ?></span><?php endforeach; ?><?php if ($targetAudienceBadge !== ''): ?><span class="is-audience"><?= htmlspecialchars($targetAudienceBadge, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?></div></div><?php endif; ?>
+                        <?php if ($headerCategories !== [] || $targetAudienceBadge !== ''): ?><div class="cms-events-sidecard cms-events-sidecard--categories"><div class="cms-events-sidecard__badges"><?php foreach ($headerCategories as $category): ?><span><?= $t((string) $category) ?></span><?php endforeach; ?><?php if ($targetAudienceBadge !== ''): ?><span class="is-audience"><?= htmlspecialchars($targetAudienceBadge, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?></div></div><?php endif; ?>
                         <div class="cms-events-sidecard cms-events-sidecard--details<?= $hasSidebarLinks ? ' cms-events-sidecard--details-has-links' : '' ?>">
                             <dl class="cms-events-sidecard__meta">
                                 <?php foreach ($detailRows as $detailRow): ?>
@@ -383,20 +383,20 @@ foreach (['sponsors' => 'Sponsoren / Partner', 'accessibility' => 'Barrierefreih
                                     <?php $rowValue = (string) ($detailRow['value'] ?? ''); ?>
                                     <?php $rowSubvalue = trim((string) ($detailRow['subvalue'] ?? '')); ?>
                                     <div class="cms-events-sidecard__meta-row<?= $rowClass !== '' ? ' ' . htmlspecialchars($rowClass, ENT_QUOTES, 'UTF-8') : '' ?>">
-                                        <dt><?= htmlspecialchars((string) ($detailRow['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?></dt>
+                                        <dt><?= $t((string) ($detailRow['label'] ?? '')) ?></dt>
                                         <dd>
-                                            <span class="cms-events-sidecard__meta-value-main"><?= htmlspecialchars($rowValue, ENT_QUOTES, 'UTF-8') ?></span>
+                                            <span class="cms-events-sidecard__meta-value-main"><?= $t($rowValue) ?></span>
                                             <?php if ($rowSubvalue !== ''): ?><small class="cms-events-sidecard__meta-value-sub"><?= htmlspecialchars($rowSubvalue, ENT_QUOTES, 'UTF-8') ?></small><?php endif; ?>
                                         </dd>
                                     </div>
                                 <?php endforeach; ?>
                             </dl>
                         </div>
-                        <?php if ($hasSidebarLinks): ?><div class="cms-events-sidecard cms-events-sidecard--links"><?php foreach ($sidebarPrimaryLinks as $linkUrl => $linkConfig): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars((string) $linkUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><span class="cms-events-side-action__icon" aria-hidden="true"><?= $linkConfig['icon'] ?></span><span class="cms-events-side-action__label"><?= htmlspecialchars($linkConfig['label'], ENT_QUOTES, 'UTF-8') ?></span></a></div><?php endforeach; ?><?php if ($sidebarContactLink !== ''): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars($sidebarContactLink, ENT_QUOTES, 'UTF-8') ?>" aria-label="Kontakt" title="Kontakt"><span class="cms-events-side-action__icon">✉</span><span class="cms-events-side-action__label">Kontakt</span></a></div><?php endif; ?><?php if ($sidebarSocialLinks !== []): ?><div class="cms-events-side-actions cms-events-side-actions--social"><?php foreach ($sidebarSocialLinks as $sidebarSocialLink): ?><a class="cms-events-side-action cms-events-side-action--icon-only" href="<?= htmlspecialchars((string) $sidebarSocialLink['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-side-action__icon"><?= htmlspecialchars((string) $sidebarSocialLink['icon'], ENT_QUOTES, 'UTF-8') ?></span></a><?php endforeach; ?></div><?php endif; ?></div><?php endif; ?>
+                        <?php if ($hasSidebarLinks): ?><div class="cms-events-sidecard cms-events-sidecard--links"><?php foreach ($sidebarPrimaryLinks as $linkUrl => $linkConfig): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars((string) $linkUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"><span class="cms-events-side-action__icon" aria-hidden="true"><?= $linkConfig['icon'] ?></span><span class="cms-events-side-action__label"><?= htmlspecialchars($linkConfig['label'], ENT_QUOTES, 'UTF-8') ?></span></a></div><?php endforeach; ?><?php if ($sidebarContactLink !== ''): ?><div class="cms-events-side-actions cms-events-side-actions--primary-row"><a class="cms-events-side-action cms-events-side-action--primary" href="<?= htmlspecialchars($sidebarContactLink, ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= $t('Kontakt') ?>" title="<?= $t('Kontakt') ?>"><span class="cms-events-side-action__icon">✉</span><span class="cms-events-side-action__label"><?= $t('Kontakt') ?></span></a></div><?php endif; ?><?php if ($sidebarSocialLinks !== []): ?><div class="cms-events-side-actions cms-events-side-actions--social"><?php foreach ($sidebarSocialLinks as $sidebarSocialLink): ?><a class="cms-events-side-action cms-events-side-action--icon-only" href="<?= htmlspecialchars((string) $sidebarSocialLink['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars((string) $sidebarSocialLink['label'], ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-side-action__icon"><?= htmlspecialchars((string) $sidebarSocialLink['icon'], ENT_QUOTES, 'UTF-8') ?></span></a><?php endforeach; ?></div><?php endif; ?></div><?php endif; ?>
                     </div>
-                    <?php if ($addressRows !== []): ?><section class="cms-events-address-block" aria-label="Adresse"><ul class="cms-events-address-block__list"><?php foreach ($addressRows as $addressRow): ?><li><span><?= htmlspecialchars((string) ($addressRow['label'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span><strong><?= htmlspecialchars((string) ($addressRow['value'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></li><?php endforeach; ?></ul></section><?php endif; ?>
-                    <?php if (!empty($linkedCompany) || !empty($linkedExpert)): ?><div class="cms-events-sidecard"><h2>365CMS-Verknüpfung</h2><div class="cms-events-socials">
-                        <?php if (!empty($linkedCompany)): ?><a class="cms-events-btn" href="<?= htmlspecialchars($base . '/companies/' . (int) $linkedCompany->id, ENT_QUOTES, 'UTF-8') ?>">🏢 <?= htmlspecialchars((string) ($linkedCompany->name ?? 'Firma'), ENT_QUOTES, 'UTF-8') ?></a><?php endif; ?>
+                    <?php if ($addressRows !== []): ?><section class="cms-events-address-block" aria-label="<?= $t('Adresse') ?>"><ul class="cms-events-address-block__list"><?php foreach ($addressRows as $addressRow): ?><li><span><?= $t((string) ($addressRow['label'] ?? '')) ?></span><strong><?= htmlspecialchars((string) ($addressRow['value'] ?? ''), ENT_QUOTES, 'UTF-8') ?></strong></li><?php endforeach; ?></ul></section><?php endif; ?>
+                    <?php if (!empty($linkedCompany) || !empty($linkedExpert)): ?><div class="cms-events-sidecard"><h2><?= $t('365CMS-Verknüpfung') ?></h2><div class="cms-events-socials">
+                        <?php if (!empty($linkedCompany)): ?><a class="cms-events-btn" href="<?= htmlspecialchars($base . '/companies/' . (int) $linkedCompany->id, ENT_QUOTES, 'UTF-8') ?>">🏢 <?= htmlspecialchars((string) ($linkedCompany->name ?? CMS_365NET_Events_I18n::text('Firma')), ENT_QUOTES, 'UTF-8') ?></a><?php endif; ?>
                         <?php if (!empty($linkedExpert)): ?><a class="cms-events-btn" href="<?= htmlspecialchars($base . '/experts/' . (int) $linkedExpert->id, ENT_QUOTES, 'UTF-8') ?>">👤 <?= htmlspecialchars(trim((string) ($linkedExpert->first_name ?? '') . ' ' . (string) ($linkedExpert->last_name ?? '')) ?: 'Expert', ENT_QUOTES, 'UTF-8') ?></a><?php endif; ?>
                     </div></div><?php endif; ?>
                 </aside>

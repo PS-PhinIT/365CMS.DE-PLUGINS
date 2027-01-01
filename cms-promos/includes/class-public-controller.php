@@ -36,6 +36,7 @@ final class CMS_Promos_Public_Controller
             return;
         }
 
+        \CMS\Hooks::addFilter('cms_link_is_reachable', [$this, 'link_reachable'], 10);
         \CMS\Hooks::addAction('body_start', [$this, 'render_body_start_promos'], 20);
         \CMS\Hooks::addAction('after_header', [$this, 'render_after_header_promos'], 20);
         \CMS\Hooks::addAction('home_content', [$this, 'render_home_content_promos'], 20);
@@ -306,6 +307,23 @@ final class CMS_Promos_Public_Controller
         return ($newTab ? ' target="_blank"' : '') . ($rel !== '' ? ' rel="' . $rel . '"' : '');
     }
 
+    /** Link-Prüfung des Cores (ab 4.5.1): Gibt es diese Platzierung bzw. Promo? Ein Text nennt den Grund, warum nicht. */
+    public function link_reachable(mixed $answer, mixed $path = ''): mixed
+    {
+        if ($answer !== false || preg_match('#^/(?:[a-z]{2}/)?(promos/placement|promo/click)/([^/]+)/?$#', (string) $path, $match) !== 1) {
+            return $answer;
+        }
+        $slug = $this->normalize_slug(rawurldecode($match[2]));
+        if ($match[1] === 'promo/click') {
+            $promo = CMS_Promos_Repository::instance()->get_promo_by_slug($slug);
+
+            return $promo !== null && $this->is_promo_live($promo) ? true : 'Promo läuft nicht oder fehlt';
+        }
+        $placement = CMS_Promos_Repository::instance()->get_placement_by_slug($slug);
+
+        return $placement !== null && (string) ($placement['status'] ?? 'active') === 'active' ? true : 'Platzierung nicht gefunden';
+    }
+
     /**
      * Titel, Beschreibung und Canonical der Archivseite für den Core-SEO-Dienst.
      *
@@ -324,13 +342,16 @@ final class CMS_Promos_Public_Controller
         }
         $path = $slug !== '' ? 'promos/placement/' . rawurlencode($slug) : 'promos';
 
+        $base = rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/');
         try {
             \CMS\Services\SEOService::getInstance()->setRequestMeta([
                 'title' => $title,
                 'description' => mb_substr($this->i18n_value($settings, 'archive_description', $lang), 0, 160),
-                'canonical_url' => rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/') . $this->localized_path($path, $lang),
+                'canonical_url' => $base . ($lang === 'en' ? '/en/' : '/') . $path,
                 'robots_index' => $placement === null,
                 'robots_follow' => true,
+                // Ab 365CMS 4.4.0: hreflang beider Sprachfassungen; ältere Versionen übergehen den Schlüssel.
+                'alternates' => ['de' => $base . '/' . $path, 'en' => $base . '/en/' . $path],
             ]);
         } catch (\Throwable $e) {
             $this->log_error('SEO meta could not be set: ' . $e->getMessage());

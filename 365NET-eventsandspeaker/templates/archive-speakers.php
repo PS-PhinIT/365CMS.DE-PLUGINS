@@ -5,7 +5,7 @@
 /** @var array{current:int,total:int,per_page:int,total_pages:int} $pagination */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Events_I18n::baseUrl();
 $q = htmlspecialchars((string) ($filters['q'] ?? ''), ENT_QUOTES, 'UTF-8');
 $pagination = is_array($pagination ?? null) ? $pagination : ['current' => 1, 'total' => count($speakers), 'per_page' => 15, 'total_pages' => 1];
 $currentPage = max(1, (int) ($pagination['current'] ?? 1));
@@ -82,7 +82,7 @@ $speakerCardExcerpt = static function (object $speaker): string {
                 <?php if ($speakersHeaderDescriptionEnabled): ?><p class="cms-events-hero__description"><?= htmlspecialchars((string) ($settings['speaker_archive_description'] ?? 'Echte Personen mit Bühne, Erfahrung und starken Themen aus dem Event-Datensatz.'), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
             <?php endif; ?>
             <?php if ($speakersHeaderButtons !== []): ?>
-                <div class="cms-events-hero__actions" aria-label="Header-Aktionen">
+                <div class="cms-events-hero__actions" aria-label="<?= $t('Header-Aktionen') ?>">
                     <?php foreach ($speakersHeaderButtons as $button): ?>
                         <a class="cms-events-hero__action" href="<?= htmlspecialchars((string) $button['url'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $button['text'], ENT_QUOTES, 'UTF-8') ?></a>
                     <?php endforeach; ?>
@@ -91,7 +91,7 @@ $speakerCardExcerpt = static function (object $speaker): string {
         </section>
         <form method="GET" class="cms-events-search cms-events-search--header-card" role="search">
             <div class="cms-events-search__field">
-                <input type="search" name="q" aria-label="Speaker durchsuchen" value="<?= $q ?>" placeholder="<?= $speakersSearchPlaceholderEnabled ? htmlspecialchars((string) ($settings['speaker_search_placeholder'] ?? 'Speaker, Thema oder Tag suchen …'), ENT_QUOTES, 'UTF-8') : '' ?>">
+                <input type="search" name="q" aria-label="<?= $t('Speaker durchsuchen') ?>" value="<?= $q ?>" placeholder="<?= $speakersSearchPlaceholderEnabled ? htmlspecialchars((string) ($settings['speaker_search_placeholder'] ?? 'Speaker, Thema oder Tag suchen …'), ENT_QUOTES, 'UTF-8') : '' ?>">
             </div>
             <div class="cms-events-search__actions">
                 <button type="submit"><?= htmlspecialchars((string) ($settings['archive_search_button'] ?? 'Suchen'), ENT_QUOTES, 'UTF-8') ?></button>
@@ -99,7 +99,7 @@ $speakerCardExcerpt = static function (object $speaker): string {
             </div>
         </form>
         <?php if ($speakers === []): ?>
-            <div class="cms-events-empty">Es wurden keine Speaker gefunden.</div>
+            <div class="cms-events-empty"><?= $t('Es wurden keine Speaker gefunden.') ?></div>
         <?php endif; ?>
         <div class="cms-events-grid cms-speakers-grid">
             <?php foreach ($speakers as $speaker): ?>
@@ -136,14 +136,14 @@ $speakerCardExcerpt = static function (object $speaker): string {
 
                     <footer>
                         <span class="cms-speaker-card__events"><?= $speakerEvents ?> Events</span>
-                        <a class="cms-events-card__more" href="<?= htmlspecialchars($speakerUrl, ENT_QUOTES, 'UTF-8') ?>">Mehr Infos …</a>
+                        <a class="cms-events-card__more" href="<?= htmlspecialchars($speakerUrl, ENT_QUOTES, 'UTF-8') ?>"><?= $t('Mehr Infos …') ?></a>
                     </footer>
                 </article>
             <?php endforeach; ?>
         </div>
         <?php if ($totalPages > 1): ?>
-            <nav class="cms-events-pagination" aria-label="Speaker-Seiten">
-                <a class="cms-events-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(max(1, $currentPage - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>">Zurück</a>
+            <nav class="cms-events-pagination" aria-label="<?= $t('Speaker-Seiten') ?>">
+                <a class="cms-events-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(max(1, $currentPage - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>"><?= $t('Zurück') ?></a>
                 <div class="cms-events-pagination__pages">
                     <?php for ($i = 1; $i <= $totalPages; $i++): ?>
                         <?php if ($i === 1 || $i === $totalPages || abs($i - $currentPage) <= 2): ?>
@@ -153,7 +153,7 @@ $speakerCardExcerpt = static function (object $speaker): string {
                         <?php endif; ?>
                     <?php endfor; ?>
                 </div>
-                <a class="cms-events-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(min($totalPages, $currentPage + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>">Weiter</a>
+                <a class="cms-events-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(min($totalPages, $currentPage + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>"><?= $t('Weiter') ?></a>
             </nav>
         <?php endif; ?>
     </div>

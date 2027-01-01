@@ -3,7 +3,7 @@
  * Plugin Name: CMS Booking
  * Plugin URI:  https://365cms.de
  * Description: Universelles Buchungs- und Terminverwaltungssystem – Experten, Speaker, Events, Unternehmen u. a. klinken sich ein.
- * Version:     4.2.7
+ * Version:     4.2.8
  * Author:      PHINIT.DE
  * Author URI:  https://phinit.de
  * Requires CMS: 4.0.0
@@ -20,7 +20,7 @@ if (!defined('ABSPATH')) {
 }
 
 // ── Konstanten ────────────────────────────────────────────────────────────────
-defined('CMS_BOOKING_VERSION') || define('CMS_BOOKING_VERSION', '4.2.7');
+defined('CMS_BOOKING_VERSION') || define('CMS_BOOKING_VERSION', '4.2.8');
 defined('CMS_BOOKING_DB_VERSION') || define('CMS_BOOKING_DB_VERSION', '3');
 defined('CMS_BOOKING_PLUGIN_DIR') || define('CMS_BOOKING_PLUGIN_DIR', __DIR__ . '/');
 defined('CMS_BOOKING_PLUGIN_URL') || define('CMS_BOOKING_PLUGIN_URL', '/plugins/cms-booking/');
@@ -112,6 +112,7 @@ final class CMS_Booking
 
         // Sitemap: öffentliche Anbieter-Buchungsseiten
         \CMS\Hooks::addFilter('cms_sitemap_entries',  [$this, 'sitemap_entries'],                  10);
+        \CMS\Hooks::addFilter('cms_link_is_reachable', [CMS_Booking_Frontend::class, 'link_reachable'], 10);
 
         // DSGVO
         \CMS\Hooks::addAction('dsgvo_export_data',    [$this, 'export_user_data'],                 10);

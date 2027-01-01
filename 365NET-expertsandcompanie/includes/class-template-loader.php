@@ -38,6 +38,11 @@ final class CMS_365NET_Experts_And_Companie_Template_Loader
             return;
         }
 
+        if (is_array($data['settings'] ?? null)) {
+            $data['settings'] = CMS_365NET_Experts_And_Companie_I18n::settings($data['settings']);
+        }
+        // Feste Texte der Vorlage in der Sprache der Seite, bereits maskiert.
+        $t = static fn (string $text): string => htmlspecialchars(CMS_365NET_Experts_And_Companie_I18n::text($text), ENT_QUOTES, 'UTF-8');
         extract($data, EXTR_SKIP);
         include $template;
     }

@@ -54,12 +54,15 @@ final class CMS_365NET_Events_Template_Loader
         $event = $context['event'] ?? null;
         $speakers = $context['speakers'] ?? [];
         $speaker = $context['speaker'] ?? null;
-        $settings = $context['settings'] ?? [];
+        $settings = CMS_365NET_Events_I18n::settings((array) ($context['settings'] ?? []));
         $filters = $context['filters'] ?? [];
         $pagination = $context['pagination'] ?? [];
         $relatedEvents = $context['relatedEvents'] ?? [];
         $linkedCompany = $context['linkedCompany'] ?? null;
         $linkedExpert = $context['linkedExpert'] ?? null;
+
+        // Feste Texte der Vorlage in der Sprache der Seite, bereits maskiert.
+        $t = static fn (string $text): string => htmlspecialchars(CMS_365NET_Events_I18n::text($text), ENT_QUOTES, 'UTF-8');
 
         include $file;
     }

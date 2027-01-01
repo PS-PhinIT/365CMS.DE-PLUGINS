@@ -1,5 +1,15 @@
 # Changelog – CMS Projects
 
+## 4.1.7 - 2027-01-01
+
+Geprüft mit 365CMS 4.5.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.5.1-PRUEFUNG-2027-01-01.md` im Plugin-Repository.
+
+- Neu: Die Link-Prüfung von 365CMS 4.5.1 erkennt fehlende Ziele dieses Plugins (öffentliche Projekte) und nennt den Grund.
+- Neu: Projektseiten melden Suchmaschinen ihre deutsche und englische Fassung (`hreflang`, ab 365CMS 4.4.0).
+- Fix: Englische Projektseiten zeigen die mitgelieferte Überschrift auf Englisch. Eigene Überschriften bleiben unverändert.
+- Barrierefreiheit: Die Projektseite im Mitgliederbereich hat nur noch eine Hauptüberschrift.
+- Fix: Listen im Adminbereich verbreitern auf dem Smartphone nicht mehr die ganze Seite.
+
 ## 4.1.6 - 2026-12-28
 
 - Autor ist jetzt PHINIT.DE, Autoren- und Projektadressen verweisen auf phinit.de und 365cms.de. Keine Änderung an Funktionen.

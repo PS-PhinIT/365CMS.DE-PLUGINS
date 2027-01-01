@@ -19,13 +19,13 @@ if ($expert === null) {
 }
 $settings = is_array($settings ?? null) ? $settings : [];
 
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Experts_And_Companie_I18n::baseUrl();
 $e = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $mediaUrl = static fn(mixed $value): string => class_exists('CMS_365NET_Experts_And_Companie') ? CMS_365NET_Experts_And_Companie::normalizeMediaUrl((string) $value) : trim((string) $value);
 
 $setting = static function (string $key, string $default) use ($settings): string {
     $value = trim((string) ($settings[$key] ?? ''));
-    return $value !== '' ? $value : $default;
+    return $value !== '' ? $value : CMS_365NET_Experts_And_Companie_I18n::text($default);
 };
 
 $renderEditor = static function (mixed $json, mixed $fallback): string {
@@ -91,7 +91,7 @@ if ($skillsSoft !== '') {
     $detailRows[] = ['label' => 'Soft Skills', 'value' => $skillsSoft];
 }
 if ((int) ($expert->experience_years ?? 0) > 0) {
-    $detailRows[] = ['label' => 'Erfahrung', 'value' => (int) $expert->experience_years . ((int) $expert->experience_years === 1 ? ' Jahr' : ' Jahre')];
+    $detailRows[] = ['label' => 'Erfahrung', 'value' => (int) $expert->experience_years . ((int) $expert->experience_years === 1 ? ' ' . CMS_365NET_Experts_And_Companie_I18n::text('Jahr') : ' ' . CMS_365NET_Experts_And_Companie_I18n::text('Jahre'))];
 }
 if (trim((string) ($expert->certifications ?? '')) !== '') {
     $detailRows[] = ['label' => 'Zertifizierungen', 'value' => trim((string) $expert->certifications)];
@@ -124,7 +124,7 @@ $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
             <header class="cms-excomp-detail-header cms-excomp-detail-header--expert">
                 <div class="cms-excomp-detail-header__content">
                     <div class="cms-excomp-detail-header__intro">
-                        <div class="cms-excomp-detail-badge" aria-label="Expertprofil">
+                        <div class="cms-excomp-detail-badge" aria-label="<?= $t('Expertprofil') ?>">
                             <?php if ($profileImageUrl !== ''): ?>
                                 <img src="<?= $e($profileImageUrl) ?>" alt="<?= $e($profileImageAlt) ?>" loading="eager">
                             <?php else: ?>
@@ -154,8 +154,8 @@ $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
                             <dl class="cms-excomp-sidecard__meta">
                                 <?php foreach ($detailRows as $detailRow): ?>
                                     <div class="cms-excomp-sidecard__meta-row">
-                                        <dt><?= $e((string) ($detailRow['label'] ?? '')) ?></dt>
-                                        <dd><?= $e((string) ($detailRow['value'] ?? '')) ?></dd>
+                                        <dt><?= $t((string) ($detailRow['label'] ?? '')) ?></dt>
+                                        <dd><?= $e(CMS_365NET_Experts_And_Companie_I18n::value((string) ($detailRow['value'] ?? ''))) ?></dd>
                                     </div>
                                 <?php endforeach; ?>
                             </dl>
@@ -165,13 +165,13 @@ $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
                             <div class="cms-excomp-sidecard cms-excomp-sidecard--links">
                                 <div class="cms-excomp-side-actions cms-excomp-side-actions--primary-row">
                                     <?php if ($sidebarContactLink !== ''): ?>
-                                        <a class="cms-excomp-side-action cms-excomp-side-action--primary" href="<?= $e($sidebarContactLink) ?>" aria-label="Kontakt" title="Kontakt">
+                                        <a class="cms-excomp-side-action cms-excomp-side-action--primary" href="<?= $e($sidebarContactLink) ?>" aria-label="<?= $t('Kontakt') ?>" title="<?= $t('Kontakt') ?>">
                                             <span class="cms-excomp-side-action__icon"><?= $e($sidebarContactIcon) ?></span>
-                                            <span class="cms-excomp-side-action__label">Kontakt</span>
+                                            <span class="cms-excomp-side-action__label"><?= $t('Kontakt') ?></span>
                                         </a>
                                     <?php endif; ?>
                                     <?php if ($website !== ''): ?>
-                                        <a class="cms-excomp-side-action cms-excomp-side-action--primary" href="<?= $e($website) ?>" target="_blank" rel="noopener noreferrer" aria-label="Zur Website" title="Zur Website">
+                                        <a class="cms-excomp-side-action cms-excomp-side-action--primary" href="<?= $e($website) ?>" target="_blank" rel="noopener noreferrer" aria-label="<?= $t('Zur Website') ?>" title="<?= $t('Zur Website') ?>">
                                             <span class="cms-excomp-side-action__icon">🌐</span>
                                             <span class="cms-excomp-side-action__label"><?= $e($setting('website_button_label', 'Website')) ?></span>
                                         </a>
@@ -183,7 +183,7 @@ $hasSidebarPrimaryActions = $sidebarContactLink !== '' || $website !== '';
 
                     <?php if ($linkedCompany !== null || $linkedSpeaker !== null): ?>
                         <div class="cms-excomp-sidecard">
-                            <h2>365CMS-Verknüpfung</h2>
+                            <h2><?= $t('365CMS-Verknüpfung') ?></h2>
                             <div class="cms-excomp-linked">
                                 <?php if ($linkedCompany !== null): ?>
                                     <?php

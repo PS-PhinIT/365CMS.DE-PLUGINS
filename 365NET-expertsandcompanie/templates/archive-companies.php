@@ -26,7 +26,7 @@ $pagination = is_array($pagination ?? null)
     ? $pagination
     : ['current' => 1, 'total' => count($companies), 'per_page' => 15, 'total_pages' => 1];
 
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Experts_And_Companie_I18n::baseUrl();
 $baseUrl = $base . '/companies';
 $e = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $mediaUrl = static fn(mixed $value): string => class_exists('CMS_365NET_Experts_And_Companie') ? CMS_365NET_Experts_And_Companie::normalizeMediaUrl((string) $value) : trim((string) $value);
@@ -50,7 +50,7 @@ $paginationUrl = static function (int $page) use ($baseUrl, $q, $city): string {
 
 $setting = static function (string $key, string $default) use ($settings): string {
     $value = trim((string) ($settings[$key] ?? ''));
-    return $value !== '' ? $value : $default;
+    return $value !== '' ? $value : CMS_365NET_Experts_And_Companie_I18n::text($default);
 };
 
 $companiesHeaderTextEnabled = $setting('companies_header_text_enabled', '1') !== '0';
@@ -123,7 +123,7 @@ $partnerLabel = static function (object $company): string {
                 <?php if ($companiesHeaderDescriptionEnabled): ?><p class="cms-excomp-hero__description"><?= $e($setting('companies_archive_description', 'Partner, Organisationen und Unternehmen mit direkten Verknüpfungen zu Experts und Speakern.')) ?></p><?php endif; ?>
             <?php endif; ?>
             <?php if ($companiesHeaderButtons !== []): ?>
-                <div class="cms-excomp-hero__actions" aria-label="Header-Aktionen">
+                <div class="cms-excomp-hero__actions" aria-label="<?= $t('Header-Aktionen') ?>">
                     <?php foreach ($companiesHeaderButtons as $button): ?>
                         <a class="cms-excomp-hero__action" href="<?= $e((string) $button['url']) ?>"><?= $e((string) $button['text']) ?></a>
                     <?php endforeach; ?>
@@ -131,12 +131,12 @@ $partnerLabel = static function (object $company): string {
             <?php endif; ?>
         </section>
 
-        <form method="GET" action="<?= $e($baseUrl) ?>" class="cms-excomp-search cms-excomp-search--header-card" role="search" aria-label="Companies Suche">
+        <form method="GET" action="<?= $e($baseUrl) ?>" class="cms-excomp-search cms-excomp-search--header-card" role="search" aria-label="<?= $t('Companies Suche') ?>">
             <div class="cms-excomp-search__field">
-                <input type="search" name="q" value="<?= $e($q) ?>" placeholder="<?= $companiesSearchPlaceholderEnabled ? $e($setting('companies_search_placeholder', 'Name, Branche, Beschreibung …')) : '' ?>" aria-label="Companies suchen">
+                <input type="search" name="q" value="<?= $e($q) ?>" placeholder="<?= $companiesSearchPlaceholderEnabled ? $e($setting('companies_search_placeholder', 'Name, Branche, Beschreibung …')) : '' ?>" aria-label="<?= $t('Companies suchen') ?>">
             </div>
             <div class="cms-excomp-search__field">
-                <input type="text" name="city" value="<?= $e($city) ?>" placeholder="Stadt …" aria-label="Stadt">
+                <input type="text" name="city" value="<?= $e($city) ?>" placeholder="<?= $t('Stadt …') ?>" aria-label="<?= $t('Stadt') ?>">
             </div>
             <div class="cms-excomp-search__actions">
                 <button type="submit"><?= $e($setting('search_button_label', 'Suchen')) ?></button>
@@ -145,7 +145,7 @@ $partnerLabel = static function (object $company): string {
         </form>
 
         <?php if ($companies === []): ?>
-            <div class="cms-excomp-empty">Keine Companies für den aktuellen Filter gefunden.</div>
+            <div class="cms-excomp-empty"><?= $t('Keine Companies für den aktuellen Filter gefunden.') ?></div>
         <?php else: ?>
             <div class="cms-excomp-grid">
                 <?php foreach ($companies as $company): ?>
@@ -179,8 +179,8 @@ $partnerLabel = static function (object $company): string {
                     ?>
                     <article class="cms-excomp-card cms-excomp-card--company<?= $topPartnerCardClass ?>">
                         <?php if ($hasPartnerCornerBadge): ?>
-                            <span class="cms-excomp-card__corner-badge cms-excomp-card__corner-badge--company <?= $e($partnerCornerClass) ?>" title="<?= $e($partnerStatus) ?>">
-                                <?= $e($partnerStatus) ?>
+                            <span class="cms-excomp-card__corner-badge cms-excomp-card__corner-badge--company <?= $e($partnerCornerClass) ?>" title="<?= $t($partnerStatus) ?>">
+                                <?= $t($partnerStatus) ?>
                             </span>
                         <?php endif; ?>
 
@@ -200,7 +200,7 @@ $partnerLabel = static function (object $company): string {
                         <?php if ($hasMetaRow): ?>
                             <div class="cms-excomp-card__meta">
                                 <?php if ($location !== ''): ?><span><?= $e($location) ?></span><?php endif; ?>
-                                <?php if ($relationsCount > 0): ?><span><?= $relationsCount ?> Verknüpfungen</span><?php endif; ?>
+                                <?php if ($relationsCount > 0): ?><span><?= $relationsCount ?> <?= $t('Verknüpfungen') ?></span><?php endif; ?>
                             </div>
                         <?php endif; ?>
 
@@ -244,15 +244,15 @@ $partnerLabel = static function (object $company): string {
 
                         <footer class="cms-excomp-card__footer">
                             <span class="cms-excomp-card__badge"><?= $industry !== '' ? $e($industry) : 'Company' ?></span>
-                            <a class="cms-excomp-card__more" href="<?= $e($detailUrl) ?>">Mehr Infos …</a>
+                            <a class="cms-excomp-card__more" href="<?= $e($detailUrl) ?>"><?= $t('Mehr Infos …') ?></a>
                         </footer>
                     </article>
                 <?php endforeach; ?>
             </div>
 
             <?php if ($totalPages > 1): ?>
-                <nav class="cms-excomp-pagination" aria-label="Companies-Seiten">
-                    <a class="cms-excomp-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(max(1, $currentPage - 1))) ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>">Zurück</a>
+                <nav class="cms-excomp-pagination" aria-label="<?= $t('Companies-Seiten') ?>">
+                    <a class="cms-excomp-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(max(1, $currentPage - 1))) ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>"><?= $t('Zurück') ?></a>
                     <div class="cms-excomp-pagination__pages">
                         <?php for ($i = 1; $i <= $totalPages; $i++): ?>
                             <?php if ($i === 1 || $i === $totalPages || abs($i - $currentPage) <= 2): ?>
@@ -262,7 +262,7 @@ $partnerLabel = static function (object $company): string {
                             <?php endif; ?>
                         <?php endfor; ?>
                     </div>
-                    <a class="cms-excomp-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(min($totalPages, $currentPage + 1))) ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>">Weiter</a>
+                    <a class="cms-excomp-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(min($totalPages, $currentPage + 1))) ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>"><?= $t('Weiter') ?></a>
                 </nav>
             <?php endif; ?>
         <?php endif; ?>

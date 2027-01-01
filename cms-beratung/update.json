@@ -1,13 +1,14 @@
 {
   "slug": "cms-beratung",
   "name": "CMS Beratung",
-  "version": "3.2.6",
+  "version": "3.2.7",
   "requires": "4.0.0",
-  "tested": "4.3.8",
+  "tested": "4.5.1",
   "author": "PHINIT.DE",
   "description": "Spezialisierter 365CMS Landingpage Builder für Microsoft 365, Copilot, KI, Security, Compliance und IT Consulting Beratungsleistungen.",
   "download_url": "",
   "changelog": {
+    "3.2.7": "Getestet mit 365CMS 4.5.1, weiterhin lauffähig ab 4.0.0. Neu: Die Link-Prüfung von 365CMS 4.5.1 erkennt fehlende Ziele dieses Plugins (Landingpages) und nennt den Grund. Alle Felder der globalen Einstellungen sind deutsch beschriftet. Bisher standen dort technische Namen wie „Primary Color“. Fix: Farbfelder der Einstellungen sind wieder als Farbfläche sichtbar, nicht nur als schmaler Strich. Fix: Die Häkchen im Landingpage-Editor und in den Einstellungen nutzen die volle Breite, ihre Texte werden nicht mehr gequetscht. Fix: „Alte Anfragen löschen“ ist wieder lesbar (bisher rote Schrift auf blauem Grund). Fix: Vorlagenkarten brechen rechtzeitig um, lange Wörter ragen nicht mehr hinaus. Barrierefreiheit: Jede Adminseite hat genau eine Hauptüberschrift. Fix: Listen im Adminbereich verbreitern auf dem Smartphone nicht mehr die ganze Seite.",
     "3.2.6": "Autor ist jetzt PHINIT.DE, Autoren- und Projektadressen verweisen auf phinit.de und 365cms.de. Keine Änderung an Funktionen.",
     "3.2.5": "Autorenangabe vereinheitlicht. Keine Änderung an Funktionen.",
     "3.2.4": "Getestet mit 365CMS 4.3.8, weiterhin lauffähig ab 4.0.0. Fix: Die Seitensuche durchsucht nur noch sichtbare Texte aktiver Bereiche. Bisher fand sie auch interne Bezeichnungen, Texte ausgeschalteter Bereiche und technische Feldnamen; die Groß- und Kleinschreibung zählte mit. Spamschutz: Die Mindestzeit des Core-Antispam wirkt jetzt auch im Anfrageformular.",
@@ -121,5 +122,5 @@
   "requires_cms": "4.0.0",
   "min_php": "8.4.1",
   "requires_php": "8.4.1",
-  "last_updated": "2026-12-28"
+  "last_updated": "2027-01-01"
 }

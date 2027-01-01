@@ -26,7 +26,7 @@ $pagination = is_array($pagination ?? null)
     ? $pagination
     : ['current' => 1, 'total' => count($experts), 'per_page' => 15, 'total_pages' => 1];
 
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Experts_And_Companie_I18n::baseUrl();
 $baseUrl = $base . '/experts';
 $e = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $mediaUrl = static fn(mixed $value): string => class_exists('CMS_365NET_Experts_And_Companie') ? CMS_365NET_Experts_And_Companie::normalizeMediaUrl((string) $value) : trim((string) $value);
@@ -50,7 +50,7 @@ $paginationUrl = static function (int $page) use ($baseUrl, $q, $city): string {
 
 $setting = static function (string $key, string $default) use ($settings): string {
     $value = trim((string) ($settings[$key] ?? ''));
-    return $value !== '' ? $value : $default;
+    return $value !== '' ? $value : CMS_365NET_Experts_And_Companie_I18n::text($default);
 };
 
 $expertsHeaderTextEnabled = $setting('experts_header_text_enabled', '1') !== '0';
@@ -118,7 +118,7 @@ $expertCardExcerpt = static function (object $expert): string {
                 <?php if ($expertsHeaderDescriptionEnabled): ?><p class="cms-excomp-hero__description"><?= $e($setting('experts_archive_description', 'Echte Profile mit Skills, Verfügbarkeit und direkten Verknüpfungen zu Company & Speaker.')) ?></p><?php endif; ?>
             <?php endif; ?>
             <?php if ($expertsHeaderButtons !== []): ?>
-                <div class="cms-excomp-hero__actions" aria-label="Header-Aktionen">
+                <div class="cms-excomp-hero__actions" aria-label="<?= $t('Header-Aktionen') ?>">
                     <?php foreach ($expertsHeaderButtons as $button): ?>
                         <a class="cms-excomp-hero__action" href="<?= $e((string) $button['url']) ?>"><?= $e((string) $button['text']) ?></a>
                     <?php endforeach; ?>
@@ -126,12 +126,12 @@ $expertCardExcerpt = static function (object $expert): string {
             <?php endif; ?>
         </section>
 
-        <form method="GET" action="<?= $e($baseUrl) ?>" class="cms-excomp-search cms-excomp-search--header-card" role="search" aria-label="Experts Suche">
+        <form method="GET" action="<?= $e($baseUrl) ?>" class="cms-excomp-search cms-excomp-search--header-card" role="search" aria-label="<?= $t('Experts Suche') ?>">
             <div class="cms-excomp-search__field">
-                <input type="search" name="q" value="<?= $e($q) ?>" placeholder="<?= $expertsSearchPlaceholderEnabled ? $e($setting('experts_search_placeholder', 'Name, Firma, Position, Skills …')) : '' ?>" aria-label="Experts suchen">
+                <input type="search" name="q" value="<?= $e($q) ?>" placeholder="<?= $expertsSearchPlaceholderEnabled ? $e($setting('experts_search_placeholder', 'Name, Firma, Position, Skills …')) : '' ?>" aria-label="<?= $t('Experts suchen') ?>">
             </div>
             <div class="cms-excomp-search__field">
-                <input type="text" name="city" value="<?= $e($city) ?>" placeholder="Stadt …" aria-label="Stadt">
+                <input type="text" name="city" value="<?= $e($city) ?>" placeholder="<?= $t('Stadt …') ?>" aria-label="<?= $t('Stadt') ?>">
             </div>
             <div class="cms-excomp-search__actions">
                 <button type="submit"><?= $e($setting('search_button_label', 'Suchen')) ?></button>
@@ -140,7 +140,7 @@ $expertCardExcerpt = static function (object $expert): string {
         </form>
 
         <?php if ($experts === []): ?>
-            <div class="cms-excomp-empty">Keine Experts für den aktuellen Filter gefunden.</div>
+            <div class="cms-excomp-empty"><?= $t('Keine Experts für den aktuellen Filter gefunden.') ?></div>
         <?php else: ?>
             <div class="cms-excomp-grid">
                 <?php foreach ($experts as $expert): ?>
@@ -166,7 +166,7 @@ $expertCardExcerpt = static function (object $expert): string {
                     <article class="cms-excomp-card cms-excomp-card--expert">
                         <?php if ($hasAwardBadge): ?>
                             <span class="cms-excomp-card__corner-badge <?= $isMvp ? 'is-mvp' : 'is-award' ?>" title="<?= $e($awards) ?>">
-                                <?= $e($isMvp ? 'MVP' : 'Auszeichnung') ?>
+                                <?= $isMvp ? 'MVP' : $t('Auszeichnung') ?>
                             </span>
                         <?php endif; ?>
 
@@ -214,16 +214,16 @@ $expertCardExcerpt = static function (object $expert): string {
                         <?php if ($bio !== ''): ?><p class="cms-excomp-card__excerpt"><?= $e($bio) ?></p><?php endif; ?>
 
                         <footer class="cms-excomp-card__footer">
-                            <span class="cms-excomp-card__badge"><?= $company !== '' ? $e($company) : 'Firma nicht hinterlegt' ?></span>
-                            <a class="cms-excomp-card__more" href="<?= $e($detailUrl) ?>">Mehr Infos …</a>
+                            <span class="cms-excomp-card__badge"><?= $company !== '' ? $e($company) : $t('Firma nicht hinterlegt') ?></span>
+                            <a class="cms-excomp-card__more" href="<?= $e($detailUrl) ?>"><?= $t('Mehr Infos …') ?></a>
                         </footer>
                     </article>
                 <?php endforeach; ?>
             </div>
 
             <?php if ($totalPages > 1): ?>
-                <nav class="cms-excomp-pagination" aria-label="Experts-Seiten">
-                    <a class="cms-excomp-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(max(1, $currentPage - 1))) ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>">Zurück</a>
+                <nav class="cms-excomp-pagination" aria-label="<?= $t('Experts-Seiten') ?>">
+                    <a class="cms-excomp-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(max(1, $currentPage - 1))) ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>"><?= $t('Zurück') ?></a>
                     <div class="cms-excomp-pagination__pages">
                         <?php for ($i = 1; $i <= $totalPages; $i++): ?>
                             <?php if ($i === 1 || $i === $totalPages || abs($i - $currentPage) <= 2): ?>
@@ -233,7 +233,7 @@ $expertCardExcerpt = static function (object $expert): string {
                             <?php endif; ?>
                         <?php endfor; ?>
                     </div>
-                    <a class="cms-excomp-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(min($totalPages, $currentPage + 1))) ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>">Weiter</a>
+                    <a class="cms-excomp-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= $e($paginationUrl(min($totalPages, $currentPage + 1))) ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>"><?= $t('Weiter') ?></a>
                 </nav>
             <?php endif; ?>
         <?php endif; ?>

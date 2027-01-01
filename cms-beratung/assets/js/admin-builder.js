@@ -456,12 +456,12 @@
     const editor = $('.beratung-editor');
     if (!editor || editor.dataset.collapsibleReady === '1') return;
     editor.dataset.collapsibleReady = '1';
-    const sections = $$('.beratung-card', editor).filter((section) => section.querySelector(':scope > h1'));
+    const sections = $$('.beratung-card', editor).filter((section) => section.querySelector(':scope > h2'));
     sections.forEach((section, index) => {
       if (section.dataset.collapsibleReady === '1') return;
       section.dataset.collapsibleReady = '1';
       section.classList.add('beratung-editor-section');
-      const title = section.querySelector(':scope > h1');
+      const title = section.querySelector(':scope > h2');
       if (!title) return;
       const content = document.createElement('div');
       content.className = 'beratung-editor-section__body';
