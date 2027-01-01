@@ -3,7 +3,7 @@
  * Plugin Name: 365CMS | Events & Speaker
  * Plugin URI: https://365cms.de
  * Description: Modulares Event- und Speaker-Verzeichnis für 365CMS mit Seed-Daten, Admin-CRUD und Public-Views.
- * Version: 4.2.8
+ * Version: 4.3.0
  * Author: PHINIT.DE
  * Author URI: https://phinit.de
  * Requires CMS: 4.0.0
@@ -22,7 +22,7 @@ if (!defined('ABSPATH')) {
 $pluginDirPath = str_replace('\\', '/', dirname(__FILE__));
 $pluginFolderName = basename($pluginDirPath);
 
-defined('CMS_365NET_EVENTS_VERSION') || define('CMS_365NET_EVENTS_VERSION', '4.2.8');
+defined('CMS_365NET_EVENTS_VERSION') || define('CMS_365NET_EVENTS_VERSION', '4.3.0');
 defined('CMS_365NET_EVENTS_PLUGIN_DIR') || define('CMS_365NET_EVENTS_PLUGIN_DIR', rtrim($pluginDirPath, '/') . '/');
 defined('CMS_365NET_EVENTS_PLUGIN_URL') || define('CMS_365NET_EVENTS_PLUGIN_URL', '/plugins/' . $pluginFolderName . '/');
 defined('CMS_365NET_EVENTS_TEXT_DOMAIN') || define('CMS_365NET_EVENTS_TEXT_DOMAIN', 'cms-365neteventsandspeaker');
@@ -78,6 +78,7 @@ if (!class_exists('CMS_365NET_Events', false)) {
 
             foreach ([
                 'class-database.php',
+                'class-i18n.php',
                 'class-media-usage.php',
                 'class-template-loader.php',
                 'class-admin.php',

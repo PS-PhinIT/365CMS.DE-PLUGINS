@@ -3,7 +3,7 @@
  * Plugin Name: CMS Projects
  * Plugin URI: https://365cms.de
  * Description: Projektmanagement mit Projekt-Dashboards, Boards, Tickets und Widgets für Member- und Public-Bereiche.
- * Version: 4.1.6
+ * Version: 4.1.7
  * Author: PHINIT.DE
  * Author URI: https://phinit.de
  * Requires CMS: 4.0.0
@@ -24,7 +24,7 @@ if (defined('CMS_PROJECTS_BOOTSTRAPPED')) {
 }
 
 define('CMS_PROJECTS_BOOTSTRAPPED', true);
-defined('CMS_PROJECTS_VERSION') || define('CMS_PROJECTS_VERSION', '4.1.6');
+defined('CMS_PROJECTS_VERSION') || define('CMS_PROJECTS_VERSION', '4.1.7');
 defined('CMS_PROJECTS_PLUGIN_DIR') || define('CMS_PROJECTS_PLUGIN_DIR', __DIR__ . DIRECTORY_SEPARATOR);
 defined('CMS_PROJECTS_PLUGIN_URL') || define('CMS_PROJECTS_PLUGIN_URL', '/plugins/cms-projects/');
 
@@ -73,6 +73,7 @@ final class CMS_Projects
         \CMS\Hooks::addAction('cms_admin_menu', [$this->admin, 'registerPages'], 20);
         \CMS\Hooks::addAction('head', [$this, 'enqueuePublicStyles'], 10);
         \CMS\Hooks::addFilter('cms_sitemap_entries', [$this, 'sitemapEntries'], 10);
+        \CMS\Hooks::addFilter('cms_link_is_reachable', [$this->public, 'linkReachable'], 10);
         \CMS\Hooks::addFilter('search_results', [$this, 'searchResults'], 10);
         \CMS\Hooks::addFilter('cms_member_export_data', [$this->service, 'memberExport'], 20);
     }

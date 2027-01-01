@@ -84,7 +84,7 @@ final class CMS_365NET_Events_Post_Type
         $label = trim((string) ($settings['nav_label'] ?? 'Events')) ?: 'Events';
         $path = CMS_365NET_Events::instance()->requestPath();
         $active = $path === '/events' || str_starts_with($path, '/events/') ? 'active' : '';
-        echo '<a href="' . htmlspecialchars(rtrim((string) SITE_URL, '/') . '/events', ENT_QUOTES, 'UTF-8') . '" class="nav-link ' . htmlspecialchars($active, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
+        echo '<a href="' . htmlspecialchars(CMS_365NET_Events_I18n::baseUrl() . '/events', ENT_QUOTES, 'UTF-8') . '" class="nav-link ' . htmlspecialchars($active, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
     }
 
     public function archiveEvents(): void
@@ -142,8 +142,8 @@ final class CMS_365NET_Events_Post_Type
         }
 
         $this->setSeoMeta([
-            'title' => (string) ($settings['archive_title'] ?? 'Events'),
-            'description' => $this->plainText((string) ($settings['archive_description'] ?? ''), 300),
+            'title' => CMS_365NET_Events_I18n::text((string) ($settings['archive_title'] ?? 'Events')),
+            'description' => $this->plainText(CMS_365NET_Events_I18n::text((string) ($settings['archive_description'] ?? '')), 300),
             'canonical_url' => rtrim((string) SITE_URL, '/') . '/events' . ($showPast ? '?past=1' : ''),
             'robots_index' => $search === '' && $page === 1,
             'robots_follow' => true,
@@ -215,8 +215,8 @@ final class CMS_365NET_Events_Post_Type
         $settings = $db->getSettings();
 
         $this->setSeoMeta([
-            'title' => (string) ($settings['speaker_archive_title'] ?? 'Speaker'),
-            'description' => $this->plainText((string) ($settings['speaker_archive_description'] ?? ''), 300),
+            'title' => CMS_365NET_Events_I18n::text((string) ($settings['speaker_archive_title'] ?? 'Speaker')),
+            'description' => $this->plainText(CMS_365NET_Events_I18n::text((string) ($settings['speaker_archive_description'] ?? '')), 300),
             'canonical_url' => rtrim((string) SITE_URL, '/') . '/speakers',
             'robots_index' => $search === '' && $page === 1,
             'robots_follow' => true,
@@ -642,7 +642,7 @@ final class CMS_365NET_Events_Post_Type
         http_response_code(404);
         $theme = CMS\ThemeManager::instance();
         $theme->getHeader();
-        echo '<div class="cms-events-public"><div class="cms-events-container"><h1>404</h1><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p><a class="cms-events-btn" href="' . htmlspecialchars(rtrim((string) SITE_URL, '/') . $backUrl, ENT_QUOTES, 'UTF-8') . '">Zurück</a></div></div>';
+        echo '<div class="cms-events-public"><div class="cms-events-container"><h1>404</h1><p>' . htmlspecialchars(CMS_365NET_Events_I18n::text($message), ENT_QUOTES, 'UTF-8') . '</p><a class="cms-events-btn" href="' . htmlspecialchars(CMS_365NET_Events_I18n::baseUrl() . $backUrl, ENT_QUOTES, 'UTF-8') . '">' . CMS_365NET_Events_I18n::text('Zurück') . '</a></div></div>';
         $theme->getFooter();
     }
 

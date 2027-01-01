@@ -1,7 +1,7 @@
 {
   "name": "365CMS | Experts & Companies",
   "slug": "cms-365netexpertsandcompanie",
-  "version": "2.2.7",
+  "version": "2.3.0",
   "description": "Experts und Companies mit gemeinsamem Public Hub (/experts-companie), Verzeichnissen /experts und /companies, Detailseiten, CSV-Import/-Export und Admin-Zentrale.",
   "author": "PHINIT.DE",
   "homepage": "https://365cms.de",
@@ -9,7 +9,7 @@
   "min_cms_version": "4.0.0",
   "requires_php": "8.4.1",
   "min_php": "8.4.1",
-  "tested": "4.3.11",
+  "tested": "4.5.1",
   "admin_menu_title": "365CMS | Experts & Companies",
   "admin_url": "/admin/plugins/experts-companie",
   "bootstrap": "cms-365netexpertsandcompanie.php",
@@ -29,5 +29,5 @@
   ],
   "schema_version": "2.2.0",
   "license": "proprietary",
-  "last_updated": "2026-12-29"
+  "last_updated": "2027-01-01"
 }

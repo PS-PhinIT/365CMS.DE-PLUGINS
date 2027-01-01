@@ -1,6 +1,6 @@
 # 365CMS | Events & Speaker
 
-Version: 4.2.8 (getestet mit 365CMS 4.3.11)
+Version: 4.3.0 (getestet mit 365CMS 4.5.1)
 
 Manuelle Installation: Ordner als `cms-365neteventsandspeaker` nach `CMS/plugins/` kopieren, nicht unter dem Repository-Namen `365NET-eventsandspeaker`. Der Core leitet Aktivierung und Deinstallation aus dem Ordnernamen ab.
 
@@ -8,7 +8,7 @@ Modulares 365CMS-Plugin für Events, Messen und verknüpfte Speaker.
 
 ## Anforderungen
 
-- 365CMS 4.0.0 oder neuer (getestet mit 4.3.11)
+- 365CMS 4.0.0 oder neuer (getestet mit 4.5.1)
 - PHP 8.4.1 oder neuer
 - Optional: „365NET Experts & Companies“ (Verknüpfung von Events/Speakern mit Firmen und Experten)
 - Optional: Google Programmable Search (API-Key + Suchmaschinen-ID) für den Speaker-Backfill

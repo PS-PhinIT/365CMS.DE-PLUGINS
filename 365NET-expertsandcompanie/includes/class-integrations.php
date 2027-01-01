@@ -38,6 +38,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
 
         CMS\Hooks::addFilter('cms_sitemap_entries', [self::class, 'sitemapEntries'], 20);
         CMS\Hooks::addFilter('search_results', [self::class, 'searchResults'], 20);
+        CMS\Hooks::addFilter('cms_link_is_reachable', [self::class, 'linkReachable'], 20);
         CMS\Hooks::addAction('dsgvo_export_data', [self::class, 'privacyExport'], 20);
         CMS\Hooks::addAction('dsgvo_delete_data', [self::class, 'privacyDelete'], 20);
         CMS\Hooks::addFilter('cms_member_export_data', [self::class, 'memberExport'], 20);
@@ -45,6 +46,18 @@ final class CMS_365NET_Experts_And_Companie_Integrations
         CMS\Hooks::addAction('cms_cron_daily', [self::class, 'prunePrivacyExports'], 60);
         CMS\Hooks::addAction('cms_init', [self::class, 'registerNoticeCheck'], 20);
         CMS\Hooks::addAction('cms_365net_excomp_changed', [self::class, 'invalidateSitemap'], 90);
+    }
+
+    public static function linkReachable(mixed $answer, mixed $path = ''): mixed
+    {
+        // Link-Prüfung des Cores (ab 4.5.1): Gibt es dieses Profil? Ein Text nennt den Grund, warum nicht.
+        if ($answer !== false || preg_match('#^/(?:[a-z]{2}/)?(experts|companies)/(\d+)/?$#', (string) $path, $match) !== 1) {
+            return $answer;
+        }
+        $db = CMS_365NET_Experts_And_Companie_Database::instance();
+        $row = $match[1] === 'experts' ? $db->getExpertPublicById((int) $match[2]) : $db->getCompanyPublicById((int) $match[2]);
+
+        return $row !== null ? true : ($match[1] === 'experts' ? 'Expert' : 'Firma') . ' nicht gefunden oder nicht veröffentlicht';
     }
 
     /** Gespeicherte Sitemap verwerfen, einmal je Aufruf und erst nach der letzten Änderung. */
@@ -177,7 +190,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
 
         return [
             'title' => $name !== '' ? $name : 'Expert',
-            'url' => 'experts/' . (int) ($row->id ?? 0),
+            'url' => CMS_365NET_Experts_And_Companie_I18n::pathPrefix() . 'experts/' . (int) ($row->id ?? 0),
             'excerpt' => self::excerpt(($meta !== '' ? $meta . ' – ' : '') . (string) ($row->biography ?? '')),
             '_type' => 'experts',
             '_type_label' => 'Experts',
@@ -192,7 +205,7 @@ final class CMS_365NET_Experts_And_Companie_Integrations
 
         return [
             'title' => trim((string) ($row->name ?? '')) ?: 'Company',
-            'url' => 'companies/' . (int) ($row->id ?? 0),
+            'url' => CMS_365NET_Experts_And_Companie_I18n::pathPrefix() . 'companies/' . (int) ($row->id ?? 0),
             'excerpt' => self::excerpt(($meta !== '' ? $meta . ' – ' : '') . (string) ($row->description ?? '')),
             '_type' => 'companies',
             '_type_label' => 'Companies',

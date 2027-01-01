@@ -2,6 +2,19 @@
 
 Ältere Versionen (bis 2.9.794) sind in `update.json` dokumentiert.
 
+## 3.2.7 - 2027-01-01
+
+Geprüft mit 365CMS 4.5.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.5.1-PRUEFUNG-2027-01-01.md` im Plugin-Repository.
+
+- Neu: Die Link-Prüfung von 365CMS 4.5.1 erkennt fehlende Ziele dieses Plugins (Landingpages) und nennt den Grund.
+- Alle Felder der globalen Einstellungen sind deutsch beschriftet. Bisher standen dort technische Namen wie „Primary Color“.
+- Fix: Farbfelder der Einstellungen sind wieder als Farbfläche sichtbar, nicht nur als schmaler Strich.
+- Fix: Die Häkchen im Landingpage-Editor und in den Einstellungen nutzen die volle Breite, ihre Texte werden nicht mehr gequetscht.
+- Fix: „Alte Anfragen löschen“ ist wieder lesbar (bisher rote Schrift auf blauem Grund).
+- Fix: Vorlagenkarten brechen rechtzeitig um, lange Wörter ragen nicht mehr hinaus.
+- Barrierefreiheit: Jede Adminseite hat genau eine Hauptüberschrift.
+- Fix: Listen im Adminbereich verbreitern auf dem Smartphone nicht mehr die ganze Seite.
+
 ## 3.2.6 - 2026-12-28
 
 - Autor ist jetzt PHINIT.DE, Autoren- und Projektadressen verweisen auf phinit.de und 365cms.de. Keine Änderung an Funktionen.

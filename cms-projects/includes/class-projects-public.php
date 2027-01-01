@@ -58,6 +58,17 @@ final class CMS_Projects_Public
         $this->renderTemplate([], $project, $dashboard, 'single', $projectCount);
     }
 
+    /** Link-Prüfung des Cores (ab 4.5.1): Gibt es dieses öffentliche Projekt? Ein Text nennt den Grund, warum nicht. */
+    public function linkReachable(mixed $answer, mixed $path = ''): mixed
+    {
+        if ($answer !== false || preg_match('#^/(?:[a-z]{2}/)?projects/([^/]+)/?$#', (string) $path, $match) !== 1) {
+            return $answer;
+        }
+        $project = $this->service->findProjectBySlug(rawurldecode($match[1]), 'public');
+
+        return $project !== null && ($project['visibility'] ?? '') === 'public' ? true : 'Projekt nicht gefunden oder nicht öffentlich';
+    }
+
     private function renderTemplate(array $projects, ?array $currentProject, ?array $dashboard, string $view, int $projectCount): void
     {
         self::$renderingPublicProjectsPage = true;
@@ -95,13 +106,16 @@ final class CMS_Projects_Public
             $path .= '/' . rawurlencode((string) ($project['slug'] ?? ''));
         }
 
+        $base = rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/');
         try {
             \CMS\Services\SEOService::getInstance()->setRequestMeta([
                 'title' => $title,
                 'description' => mb_substr((string) preg_replace('/\s+/u', ' ', $description), 0, 160),
-                'canonical_url' => rtrim((string) (defined('SITE_URL') ? SITE_URL : ''), '/') . ($lang === 'en' ? '/en/' : '/') . $path,
+                'canonical_url' => $base . ($lang === 'en' ? '/en/' : '/') . $path,
                 'robots_index' => true,
                 'robots_follow' => true,
+                // Ab 365CMS 4.4.0: hreflang beider Sprachfassungen; ältere Versionen übergehen den Schlüssel.
+                'alternates' => ['de' => $base . '/' . $path, 'en' => $base . '/en/' . $path],
             ]);
         } catch (\Throwable $e) {
             error_log('[cms-projects] SEO-Angaben nicht gesetzt: ' . $e->getMessage());

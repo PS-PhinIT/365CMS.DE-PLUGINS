@@ -34,20 +34,20 @@ if (!in_array($type, ['all', 'experts', 'companies'], true)) {
 $showExperts = in_array($type, ['all', 'experts'], true);
 $showCompanies = in_array($type, ['all', 'companies'], true);
 
-$hubUrl = rtrim((string) SITE_URL, '/') . '/experts-companie';
+$hubUrl = CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/experts-companie';
 
 // Der Hub zeigt nur die ersten Karten je Bereich; vollständig (mit Seiten) sind die Verzeichnisse.
 $expertsTotal = max(count($experts), (int) ($totals['experts'] ?? 0));
 $companiesTotal = max(count($companies), (int) ($totals['companies'] ?? 0));
 $listQuery = http_build_query(array_filter(['q' => $q, 'city' => $city], static fn(string $value): bool => $value !== ''));
-$listUrl = static fn(string $path): string => rtrim((string) SITE_URL, '/') . $path . ($listQuery !== '' ? '?' . $listQuery : '');
+$listUrl = static fn(string $path): string => CMS_365NET_Experts_And_Companie_I18n::baseUrl() . $path . ($listQuery !== '' ? '?' . $listQuery : '');
 
 $e = static fn(mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 $mediaUrl = static fn(mixed $value): string => class_exists('CMS_365NET_Experts_And_Companie') ? CMS_365NET_Experts_And_Companie::normalizeMediaUrl((string) $value) : trim((string) $value);
 
 $setting = static function (string $key, string $default) use ($settings): string {
     $value = trim((string) ($settings[$key] ?? ''));
-    return $value !== '' ? $value : $default;
+    return $value !== '' ? $value : CMS_365NET_Experts_And_Companie_I18n::text($default);
 };
 
 $hubHeaderTextEnabled = $setting('hub_header_text_enabled', '1') !== '0';
@@ -112,7 +112,7 @@ $companyPartnerLabel = static function (object $company): string {
                 <p class="cms-excomp-hero__description"><?= $e($setting('hub_archive_description', 'Gemeinsame Übersicht im Event-&-Speaker-Stil: Experten in Orange, Firmen in Grün. Datenquelle ist vollständig die integrierte Plugin-Datenbank.')) ?></p>
             <?php endif; ?>
             <?php if ($hubHeaderButtons !== []): ?>
-                <div class="cms-excomp-hero__actions" aria-label="Header-Aktionen">
+                <div class="cms-excomp-hero__actions" aria-label="<?= $t('Header-Aktionen') ?>">
                     <?php foreach ($hubHeaderButtons as $button): ?>
                         <a class="cms-excomp-hero__action" href="<?= $e((string) $button['url']) ?>"><?= $e((string) $button['text']) ?></a>
                     <?php endforeach; ?>
@@ -120,13 +120,13 @@ $companyPartnerLabel = static function (object $company): string {
             <?php endif; ?>
         </section>
 
-        <form method="GET" action="<?= $e($hubUrl) ?>" class="cms-excomp-search" role="search" aria-label="Experts and Companies Suche">
-            <input type="search" name="q" value="<?= $e($q) ?>" placeholder="Name, Firma, Branche, Position …" aria-label="Suche nach Name, Firma, Branche oder Position">
-            <input type="text" name="city" value="<?= $e($city) ?>" placeholder="Stadt …" aria-label="Stadt">
-            <select name="type" aria-label="Typ wählen">
-                <option value="all"<?= $type === 'all' ? ' selected' : '' ?>>Alle</option>
-                <option value="experts"<?= $type === 'experts' ? ' selected' : '' ?>>Nur Experts</option>
-                <option value="companies"<?= $type === 'companies' ? ' selected' : '' ?>>Nur Companies</option>
+        <form method="GET" action="<?= $e($hubUrl) ?>" class="cms-excomp-search" role="search" aria-label="<?= $t('Experts and Companies Suche') ?>">
+            <input type="search" name="q" value="<?= $e($q) ?>" placeholder="<?= $t('Name, Firma, Branche, Position …') ?>" aria-label="<?= $t('Suche nach Name, Firma, Branche oder Position') ?>">
+            <input type="text" name="city" value="<?= $e($city) ?>" placeholder="<?= $t('Stadt …') ?>" aria-label="<?= $t('Stadt') ?>">
+            <select name="type" aria-label="<?= $t('Typ wählen') ?>">
+                <option value="all"<?= $type === 'all' ? ' selected' : '' ?>><?= $t('Alle') ?></option>
+                <option value="experts"<?= $type === 'experts' ? ' selected' : '' ?>><?= $t('Nur Experts') ?></option>
+                <option value="companies"<?= $type === 'companies' ? ' selected' : '' ?>><?= $t('Nur Companies') ?></option>
             </select>
             <button type="submit"><?= $e($setting('search_button_label', 'Suchen')) ?></button>
             <?php if ($q !== '' || $city !== '' || $type !== 'all'): ?>
@@ -140,12 +140,12 @@ $companyPartnerLabel = static function (object $company): string {
             <section class="cms-excomp-section cms-excomp-section--experts" aria-label="Experts">
                 <header class="cms-excomp-section-head">
                     <h2>Experts</h2>
-                    <span><?= $expertsTotal ?> Treffer<?php if ($expertsTotal > count($experts)): ?> · <a href="<?= $e($listUrl('/experts')) ?>">Alle Experts anzeigen</a><?php endif; ?></span>
+                    <span><?= $expertsTotal ?> <?= $t('Treffer') ?><?php if ($expertsTotal > count($experts)): ?> · <a href="<?= $e($listUrl('/experts')) ?>"><?= $t('Alle Experts anzeigen') ?></a><?php endif; ?></span>
                 </header>
 
                 <?php if (empty($experts)): ?>
                     <div class="cms-excomp-empty">
-                        <p>Keine Experts für den aktuellen Filter gefunden.</p>
+                        <p><?= $t('Keine Experts für den aktuellen Filter gefunden.') ?></p>
                     </div>
                 <?php else: ?>
                     <div class="cms-excomp-grid">
@@ -180,25 +180,25 @@ $companyPartnerLabel = static function (object $company): string {
                                 <div class="cms-excomp-card-meta">
                                     <?php if ($company !== ''): ?><span><?= $e($company) ?></span><?php endif; ?>
                                     <?php if ($location !== ''): ?><span><?= $e($location) ?></span><?php endif; ?>
-                                    <?php if ($availability !== ''): ?><span class="cms-excomp-badge"><?= $e($availability) ?></span><?php endif; ?>
+                                    <?php if ($availability !== ''): ?><span class="cms-excomp-badge"><?= $e(CMS_365NET_Experts_And_Companie_I18n::value($availability)) ?></span><?php endif; ?>
                                 </div>
 
                                 <?php if ($linkedSpeaker !== null || $linkedCompany !== null): ?>
                                     <div class="cms-excomp-linked">
                                         <?php if ($linkedSpeaker !== null): ?>
-                                            <a class="cms-excomp-linked-item" href="<?= $e($speakerSlug !== '' ? (rtrim((string) SITE_URL, '/') . '/speakers/' . rawurlencode($speakerSlug)) : (rtrim((string) SITE_URL, '/') . '/speakers')) ?>">🎤 <?= $e($speakerName !== '' ? $speakerName : 'Speaker') ?></a>
+                                            <a class="cms-excomp-linked-item" href="<?= $e($speakerSlug !== '' ? (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/speakers/' . rawurlencode($speakerSlug)) : (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/speakers')) ?>">🎤 <?= $e($speakerName !== '' ? $speakerName : 'Speaker') ?></a>
                                         <?php endif; ?>
                                         <?php if ($linkedCompany !== null): ?>
                                             <?php $linkedCompanyId = (int) ($linkedCompany->id ?? 0); ?>
-                                            <a class="cms-excomp-linked-item" href="<?= $e($linkedCompanyId > 0 ? (rtrim((string) SITE_URL, '/') . '/companies/' . $linkedCompanyId) : (rtrim((string) SITE_URL, '/') . '/companies')) ?>">🏢 <?= $e($linkedCompanyName !== '' ? $linkedCompanyName : 'Company') ?></a>
+                                            <a class="cms-excomp-linked-item" href="<?= $e($linkedCompanyId > 0 ? (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/companies/' . $linkedCompanyId) : (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/companies')) ?>">🏢 <?= $e($linkedCompanyName !== '' ? $linkedCompanyName : 'Company') ?></a>
                                         <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
 
                                 <?php if ($detailUrl !== ''): ?>
-                                    <a class="cms-excomp-card-link" href="<?= $e($detailUrl) ?>">Profil öffnen</a>
+                                    <a class="cms-excomp-card-link" href="<?= $e($detailUrl) ?>"><?= $t('Profil öffnen') ?></a>
                                 <?php else: ?>
-                                    <span class="cms-excomp-card-link is-disabled">Kein Profil verfügbar</span>
+                                    <span class="cms-excomp-card-link is-disabled"><?= $t('Kein Profil verfügbar') ?></span>
                                 <?php endif; ?>
 
                             </article>
@@ -211,13 +211,13 @@ $companyPartnerLabel = static function (object $company): string {
         <?php if ($showCompanies): ?>
             <section class="cms-excomp-section cms-excomp-section--companies" aria-label="Companies">
                 <header class="cms-excomp-section-head">
-                    <h2>Firmen</h2>
-                    <span><?= $companiesTotal ?> Treffer<?php if ($companiesTotal > count($companies)): ?> · <a href="<?= $e($listUrl('/companies')) ?>">Alle Firmen anzeigen</a><?php endif; ?></span>
+                    <h2><?= $t('Firmen') ?></h2>
+                    <span><?= $companiesTotal ?> <?= $t('Treffer') ?><?php if ($companiesTotal > count($companies)): ?> · <a href="<?= $e($listUrl('/companies')) ?>"><?= $t('Alle Firmen anzeigen') ?></a><?php endif; ?></span>
                 </header>
 
                 <?php if (empty($companies)): ?>
                     <div class="cms-excomp-empty">
-                        <p>Keine Firmen für den aktuellen Filter gefunden.</p>
+                        <p><?= $t('Keine Firmen für den aktuellen Filter gefunden.') ?></p>
                     </div>
                 <?php else: ?>
                     <div class="cms-excomp-grid">
@@ -247,7 +247,7 @@ $companyPartnerLabel = static function (object $company): string {
                                 </div>
 
                                 <div class="cms-excomp-card-meta">
-                                    <span><?= $e($companyPartnerLabel($company)) ?></span>
+                                    <span><?= $t($companyPartnerLabel($company)) ?></span>
                                     <?php if ($location !== ''): ?><span><?= $e($location) ?></span><?php endif; ?>
                                     <?php if ($website !== ''): ?><span><?= $e(parse_url($website, PHP_URL_HOST) ?: $website) ?></span><?php endif; ?>
                                 </div>
@@ -265,7 +265,7 @@ $companyPartnerLabel = static function (object $company): string {
                                             }
                                             $linkedExpertId = (int) ($linkedExpert->id ?? 0);
                                             ?>
-                                            <a class="cms-excomp-linked-item" href="<?= $e($linkedExpertId > 0 ? (rtrim((string) SITE_URL, '/') . '/experts/' . $linkedExpertId) : (rtrim((string) SITE_URL, '/') . '/experts')) ?>">👤 <?= $e($linkedExpertName) ?></a>
+                                            <a class="cms-excomp-linked-item" href="<?= $e($linkedExpertId > 0 ? (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/experts/' . $linkedExpertId) : (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/experts')) ?>">👤 <?= $e($linkedExpertName) ?></a>
                                         <?php endforeach; ?>
 
                                         <?php foreach (array_slice($linkedSpeakers, 0, 2) as $linkedSpeaker): ?>
@@ -279,8 +279,8 @@ $companyPartnerLabel = static function (object $company): string {
                                             }
                                             $linkedSpeakerSlug = trim((string) ($linkedSpeaker->slug ?? ''));
                                             $linkedSpeakerUrl = $linkedSpeakerSlug !== ''
-                                                ? (rtrim((string) SITE_URL, '/') . '/speakers/' . rawurlencode($linkedSpeakerSlug))
-                                                : (rtrim((string) SITE_URL, '/') . '/speakers');
+                                                ? (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/speakers/' . rawurlencode($linkedSpeakerSlug))
+                                                : (CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/speakers');
                                             ?>
                                             <a class="cms-excomp-linked-item" href="<?= $e($linkedSpeakerUrl) ?>">🎤 <?= $e($linkedSpeakerName) ?></a>
                                         <?php endforeach; ?>
@@ -288,9 +288,9 @@ $companyPartnerLabel = static function (object $company): string {
                                 <?php endif; ?>
 
                                 <?php if ($detailUrl !== ''): ?>
-                                    <a class="cms-excomp-card-link" href="<?= $e($detailUrl) ?>">Company öffnen</a>
+                                    <a class="cms-excomp-card-link" href="<?= $e($detailUrl) ?>"><?= $t('Company öffnen') ?></a>
                                 <?php else: ?>
-                                    <span class="cms-excomp-card-link is-disabled">Kein Profil verfügbar</span>
+                                    <span class="cms-excomp-card-link is-disabled"><?= $t('Kein Profil verfügbar') ?></span>
                                 <?php endif; ?>
 
                             </article>

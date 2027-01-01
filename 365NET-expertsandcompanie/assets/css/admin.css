@@ -433,3 +433,8 @@
         flex: 1 1 auto;
     }
 }
+
+/* Unsichtbare Beschriftungen in breiten Tabellen bleiben im scrollbaren Rahmen und verbreitern die Seite nicht. */
+.cms-plugin-admin-content :is(.users-table-container, .table-responsive) {
+    position: relative;
+}

@@ -532,7 +532,7 @@ final class CMS_Beratung_Admin_Pages
             $config = $storage->m365_faq_config();
             $items = is_array($config['items'] ?? null) ? $config['items'] : [];
             self::render_notice($notice, $error);
-            echo '<form method="post" class="beratung-card beratung-faq-admin"><input type="hidden" name="csrf_token" value="' . self::esc(self::nonce('beratung_m365_faqs')) . '"><input type="hidden" name="beratung_admin_action" value="save_m365_faqs"><div class="beratung-template-library__head"><div><h1>M365 FAQs</h1><p>Diese zentralen FAQs werden auf den Public Landingpages ausgegeben. In einzelnen Landingpages werden FAQ-Inhalte nicht mehr bearbeitet.</p></div><span>' . count($items) . ' Fragen</span></div>';
+            echo '<form method="post" class="beratung-card beratung-faq-admin"><input type="hidden" name="csrf_token" value="' . self::esc(self::nonce('beratung_m365_faqs')) . '"><input type="hidden" name="beratung_admin_action" value="save_m365_faqs"><div class="beratung-template-library__head"><div><h2>M365 FAQs</h2><p>Diese zentralen FAQs werden auf den Public Landingpages ausgegeben. In einzelnen Landingpages werden FAQ-Inhalte nicht mehr bearbeitet.</p></div><span>' . count($items) . ' Fragen</span></div>';
             echo '<div class="beratung-grid-2"><section><h2>Anzeige</h2>';
             self::checkbox('FAQ Bereich auf Landingpages anzeigen', 'enabled', !empty($config['enabled']));
             self::field('Eyebrow', 'eyebrow', (string) ($config['eyebrow'] ?? 'FAQ'));
@@ -891,10 +891,10 @@ final class CMS_Beratung_Admin_Pages
             }
             self::render_notice($notice, $error);
             $pages = CMS_Beratung_Storage::instance()->all_landingpages();
-            echo '<div class="beratung-grid-2"><form method="post" enctype="multipart/form-data" class="beratung-card"><input type="hidden" name="csrf_token" value="' . self::esc(self::nonce('beratung_import_json')) . '"><input type="hidden" name="beratung_admin_action" value="import_json"><h1>Import</h1><p>JSON-Datei hochladen oder JSON einfügen. Importierte Seiten werden standardmäßig als Entwurf gespeichert.</p><label class="beratung-field"><span>JSON Datei</span><input type="file" name="import_file" accept="application/json,.json"></label><label class="beratung-field"><span>Oder JSON einfügen</span><textarea name="import_json" rows="12" class="beratung-code"></textarea></label><label class="beratung-field"><span>Import Modus</span><select name="import_mode"><option value="new">Als neue Landingpage importieren</option><option value="overwrite">Bestehende Landingpage überschreiben</option></select></label><label class="beratung-field"><span>Bestehende Landingpage für Überschreiben</span><select name="overwrite_id"><option value="0">Bitte wählen</option>';
+            echo '<div class="beratung-grid-2"><form method="post" enctype="multipart/form-data" class="beratung-card"><input type="hidden" name="csrf_token" value="' . self::esc(self::nonce('beratung_import_json')) . '"><input type="hidden" name="beratung_admin_action" value="import_json"><h2>Import</h2><p>JSON-Datei hochladen oder JSON einfügen. Importierte Seiten werden standardmäßig als Entwurf gespeichert.</p><label class="beratung-field"><span>JSON Datei</span><input type="file" name="import_file" accept="application/json,.json"></label><label class="beratung-field"><span>Oder JSON einfügen</span><textarea name="import_json" rows="12" class="beratung-code"></textarea></label><label class="beratung-field"><span>Import Modus</span><select name="import_mode"><option value="new">Als neue Landingpage importieren</option><option value="overwrite">Bestehende Landingpage überschreiben</option></select></label><label class="beratung-field"><span>Bestehende Landingpage für Überschreiben</span><select name="overwrite_id"><option value="0">Bitte wählen</option>';
             foreach ($pages as $existing) { echo '<option value="' . (int) ($existing['id'] ?? 0) . '">' . self::esc((string) ($existing['public_title'] ?? $existing['internal_title'] ?? 'Landingpage')) . '</option>'; }
             echo '</select></label><label class="beratung-check"><input type="checkbox" name="skip_images" value="1"> <span>Bilder beim Import überspringen, wenn Pfade nicht sicher übernommen werden sollen</span></label><button class="beratung-btn" type="submit">JSON importieren</button></form>';
-            echo '<div class="beratung-card"><h1>Export</h1><p>Landingpage als JSON-Datei herunterladen oder den Inhalt kopieren.</p><ul class="beratung-export-list">';
+            echo '<div class="beratung-card"><h2>Export</h2><p>Landingpage als JSON-Datei herunterladen oder den Inhalt kopieren.</p><ul class="beratung-export-list">';
             foreach ($pages as $existing) {
                 $eid = (int) ($existing['id'] ?? 0);
                 echo '<li><span>' . self::esc((string) ($existing['internal_title'] ?? 'Landingpage')) . '</span><span class="beratung-row-actions"><a class="btn btn-sm btn-outline-secondary" href="' . self::esc(self::admin_url('cms-beratung-import-export', ['export' => $eid])) . '">Anzeigen</a><a class="btn btn-sm btn-outline-primary" href="' . self::esc(self::export_url('landingpage_json', ['id' => $eid])) . '"><i class="ti ti-download" aria-hidden="true"></i> JSON</a></span></li>';
@@ -919,7 +919,7 @@ final class CMS_Beratung_Admin_Pages
     public static function render_help(): void
     {
         self::render_with_layout('cms-beratung-help', function (): void {
-            echo '<div class="beratung-card"><h1>Hilfe und Dokumentation</h1><ul class="beratung-doc-list"><li><strong>Routing:</strong> Veröffentlichte Seiten sind unter <code>/beratung/{slug}</code> erreichbar (auch <code>/en/…</code>); Standalone-Varianten unter ihrem eigenen Slug. Entwürfe zeigt die Vorschau <code>/beratung-vorschau/{id}</code> nur Administratoren.</li><li><strong>Integration:</strong> Veröffentlichte, indexierbare Seiten stehen in der Sitemap (<code>plugins.xml</code>) und der Seitensuche; Formular-Anfragen unterliegen der Löschfrist unter System › Datenaufbewahrung.</li><li><strong>Bereiche:</strong> Jeder Bereich kann aktiviert, dupliziert, gelöscht und verschoben werden. Cards unterstützen 1 bis 4 Desktop-Spalten.</li><li><strong>Responsivität:</strong> Desktop bis 4 Spalten, Tablet 2 Spalten, Mobil 1 Spalte.</li><li><strong>SEO:</strong> Meta, Open Graph, Twitter Card, Canonical, Noindex/Nofollow und Schema sind vorbereitet.</li><li><strong>Sicherheit:</strong> Admin-Aktionen verwenden Rechteprüfung und CSRF-Token; Frontend-Formulare nutzen Honeypot und Token.</li><li><strong>Mandantenfähigkeit:</strong> Tabellen enthalten <code>tenant_id</code> und sind für spätere Rollen-/Tenant-Filter vorbereitet.</li></ul></div>';
+            echo '<div class="beratung-card"><h2>Hilfe und Dokumentation</h2><ul class="beratung-doc-list"><li><strong>Routing:</strong> Veröffentlichte Seiten sind unter <code>/beratung/{slug}</code> erreichbar (auch <code>/en/…</code>); Standalone-Varianten unter ihrem eigenen Slug. Entwürfe zeigt die Vorschau <code>/beratung-vorschau/{id}</code> nur Administratoren.</li><li><strong>Integration:</strong> Veröffentlichte, indexierbare Seiten stehen in der Sitemap (<code>plugins.xml</code>) und der Seitensuche; Formular-Anfragen unterliegen der Löschfrist unter System › Datenaufbewahrung.</li><li><strong>Bereiche:</strong> Jeder Bereich kann aktiviert, dupliziert, gelöscht und verschoben werden. Cards unterstützen 1 bis 4 Desktop-Spalten.</li><li><strong>Responsivität:</strong> Desktop bis 4 Spalten, Tablet 2 Spalten, Mobil 1 Spalte.</li><li><strong>SEO:</strong> Meta, Open Graph, Twitter Card, Canonical, Noindex/Nofollow und Schema sind vorbereitet.</li><li><strong>Sicherheit:</strong> Admin-Aktionen verwenden Rechteprüfung und CSRF-Token; Frontend-Formulare nutzen Honeypot und Token.</li><li><strong>Mandantenfähigkeit:</strong> Tabellen enthalten <code>tenant_id</code> und sind für spätere Rollen-/Tenant-Filter vorbereitet.</li></ul></div>';
         });
     }
 
@@ -938,7 +938,7 @@ final class CMS_Beratung_Admin_Pages
         self::render_media_config();
         self::render_expert_options_config();
         echo '<form method="post" class="beratung-editor"><input type="hidden" name="csrf_token" value="' . self::esc(self::nonce('beratung_save_landingpage')) . '"><input type="hidden" name="beratung_admin_action" value="save_landingpage"><input type="hidden" name="id" value="' . (int) ($page['id'] ?? 0) . '">';
-        echo '<section class="beratung-card beratung-general-settings" data-always-open="1"><h1>Allgemeine Einstellungen</h1>';
+        echo '<section class="beratung-card beratung-general-settings" data-always-open="1"><h2>Allgemeine Einstellungen</h2>';
         self::field('Interner Titel', 'internal_title', (string) ($page['internal_title'] ?? ''));
         self::field('Öffentlicher Titel / Website-Titel', 'public_title', (string) ($page['public_title'] ?? ''), 'text', 'Dieser Titel wird für die Public-Landingpage verwendet: Website-Titel, Breadcrumb, Header-Fallback und öffentliche Listenansicht.');
         self::field('URL Slug', 'slug', (string) ($page['slug'] ?? ''));
@@ -961,7 +961,7 @@ final class CMS_Beratung_Admin_Pages
             }
             echo '</p>';
         }
-        echo '</section><section class="beratung-card beratung-publicsite-card"><h1>Publicsite Anzeige</h1><p>Hier steuerst du pro Landingpage die normale Publicsite mit Theme-Rahmen und optional eine zusätzliche Standalone-Publicsite ohne Theme Header und Footer.</p><div class="beratung-grid-2"><div><h2>Aktivierung</h2>';
+        echo '</section><section class="beratung-card beratung-publicsite-card"><h2>Publicsite Anzeige</h2><p>Hier steuerst du pro Landingpage die normale Publicsite mit Theme-Rahmen und optional eine zusätzliche Standalone-Publicsite ohne Theme Header und Footer.</p><div class="beratung-grid-2"><div><h2>Aktivierung</h2>';
         self::select('Publicsite Status', 'status', (string) ($page['status'] ?? 'draft'), $statuses);
         echo '<p class="description">Nur veröffentlichte Publicsites sind unter <code>/beratung/{slug}</code> erreichbar. Entwürfe bleiben im Admin und in der Vorschau.</p></div><div><h2>Standard Publicsite</h2><input type="hidden" name="show_header" value="1"><input type="hidden" name="show_footer" value="1">';
         $standaloneSlug = (string) ($heroSettings['standalone_header_slug'] ?? '');
@@ -984,20 +984,20 @@ final class CMS_Beratung_Admin_Pages
         echo '</div><div><h2>Suchmaschinen</h2>';
         self::checkbox('Noindex aktivieren', 'noindex', !empty($page['noindex']));
         self::checkbox('Nofollow aktivieren', 'nofollow', !empty($page['nofollow']));
-        echo '</div></div></section><section class="beratung-card"><h1>Design und System Optionen</h1>';
+        echo '</div></div></section><section class="beratung-card"><h2>Design und System Optionen</h2>';
         foreach (['custom_design_enabled' => 'Individuelles Design aktivieren', 'use_global_settings' => 'Globale Plugin Einstellungen verwenden', 'use_global_design' => 'Globales Design Modul verwenden'] as $name => $label) {
             self::checkbox($label, $name, !empty($page[$name]));
         }
         echo '</section>';
-        echo '<section class="beratung-card"><h1>Hero / Content Header</h1><p>Bild links oder rechts, nahtloser Bildrand, Badge, Titel, Text, bis zu 3 Buttons und Trust-Hinweis.</p><div id="beratung-hero-builder" data-target="hero_json"></div><textarea id="hero_json" name="hero_json" rows="12" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($heroJson) . '</textarea></section>';
-        echo '<section class="beratung-card"><h1>Anker Navigation / Navigation</h1><p>Die Navigation zwischen Content Header und den Inhaltsbereichen ist hier direkt einstellbar.</p>';
+        echo '<section class="beratung-card"><h2>Hero / Content Header</h2><p>Bild links oder rechts, nahtloser Bildrand, Badge, Titel, Text, bis zu 3 Buttons und Trust-Hinweis.</p><div id="beratung-hero-builder" data-target="hero_json"></div><textarea id="hero_json" name="hero_json" rows="12" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($heroJson) . '</textarea></section>';
+        echo '<section class="beratung-card"><h2>Anker Navigation / Navigation</h2><p>Die Navigation zwischen Content Header und den Inhaltsbereichen ist hier direkt einstellbar.</p>';
         self::checkbox('Anker Navigation unter dem Content Header anzeigen', 'show_anchor_nav', !empty($page['show_anchor_nav']));
         echo '<div id="beratung-anchor-nav-builder" data-target="hero_json"></div></section>';
-        echo '<section class="beratung-card"><h1>Kontaktbereich</h1><p>Der Anfragebereich am Ende der Landingpage kann hier direkt gepflegt werden: Texte, Bild, Farben, Buttons, Datenschutz und Captcha.</p>';
+        echo '<section class="beratung-card"><h2>Kontaktbereich</h2><p>Der Anfragebereich am Ende der Landingpage kann hier direkt gepflegt werden: Texte, Bild, Farben, Buttons, Datenschutz und Captcha.</p>';
         self::checkbox('Kontaktbereich anzeigen', 'contact_enabled', ($page['contact']['enabled'] ?? true) !== false);
         echo '<div id="beratung-contact-builder" data-target="contact_json"></div><textarea id="contact_json" name="contact_json" rows="10" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($contactJson) . '</textarea></section>';
-        echo '<section class="beratung-card beratung-root-builder-intro"><h1>Landingpage Bereiche nach Content Header</h1><p>Jeder Bereich nach dem Content Header erscheint darunter als eigener, auf-/zuklappbarer Root-Abschnitt. Es gibt keinen großen Sammelbereich mehr: Partnerband, Belegbare Grundlagen, Terminbuchung, Zusammenarbeit, Cards, CTA, Trenner und weitere Inhaltsbereiche stehen jeweils eigenständig auf Root-Ebene.</p></section><div id="beratung-builder" data-target="sections_json" data-seed="' . ($isFreshPage ? '1' : '0') . '"></div><textarea id="sections_json" name="sections_json" rows="16" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($sectionsJson) . '</textarea>';
-        echo '<section class="beratung-card"><h1>Design Preset und individuelles Design</h1><p>Preset wählen und Farben direkt über die Felder anpassen.</p><label class="beratung-field"><span>Design Preset anwenden</span><select id="beratung-design-preset"><option value="">Bitte wählen</option>';
+        echo '<section class="beratung-card beratung-root-builder-intro"><h2>Landingpage Bereiche nach Content Header</h2><p>Jeder Bereich nach dem Content Header erscheint darunter als eigener, auf-/zuklappbarer Root-Abschnitt. Es gibt keinen großen Sammelbereich mehr: Partnerband, Belegbare Grundlagen, Terminbuchung, Zusammenarbeit, Cards, CTA, Trenner und weitere Inhaltsbereiche stehen jeweils eigenständig auf Root-Ebene.</p></section><div id="beratung-builder" data-target="sections_json" data-seed="' . ($isFreshPage ? '1' : '0') . '"></div><textarea id="sections_json" name="sections_json" rows="16" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($sectionsJson) . '</textarea>';
+        echo '<section class="beratung-card"><h2>Design Preset und individuelles Design</h2><p>Preset wählen und Farben direkt über die Felder anpassen.</p><label class="beratung-field"><span>Design Preset anwenden</span><select id="beratung-design-preset"><option value="">Bitte wählen</option>';
         foreach ($presets as $preset) { echo '<option value="' . self::esc((string) ($preset['slug'] ?? '')) . '" data-design="' . self::esc((string) ($preset['design_json'] ?? '{}')) . '">' . self::esc((string) ($preset['name'] ?? 'Preset')) . '</option>'; }
         echo '</select></label><div id="beratung-design-builder" data-target="design_json"></div><textarea id="design_json" name="design_json" rows="8" class="beratung-code is-technical-json" aria-hidden="true" tabindex="-1">' . self::esc($designJson) . '</textarea></section>';
         echo '<p><button type="submit" class="beratung-btn">Landingpage speichern</button> <a class="beratung-link" href="' . self::esc(self::admin_url('cms-beratung-landingpages')) . '">Zur Übersicht</a></p></form>';
@@ -1013,12 +1013,56 @@ final class CMS_Beratung_Admin_Pages
             'SEO Einstellungen' => ['seo_meta_title_enabled', 'seo_meta_description_enabled', 'seo_open_graph_enabled', 'seo_twitter_card_enabled', 'seo_faq_schema_enabled', 'seo_service_schema_enabled', 'seo_breadcrumb_schema_enabled', 'seo_canonical_enabled', 'seo_noindex_per_page_enabled', 'seo_nofollow_per_page_enabled'],
         ];
         $fieldLabels = [
+            'primary_color' => 'Primärfarbe',
+            'secondary_color' => 'Sekundärfarbe',
+            'accent_color' => 'Akzentfarbe',
+            'background_color' => 'Hintergrund',
+            'text_color' => 'Text',
+            'heading_color' => 'Überschriften',
+            'button_color' => 'Button',
+            'button_text_color' => 'Button-Text',
+            'card_background_color' => 'Card-Hintergrund',
+            'card_border_color' => 'Card-Rahmen',
+            'card_shadow_enabled' => 'Card-Schatten anzeigen',
+            'border_radius' => 'Eckenradius (px)',
+            'spacing' => 'Grundabstand (px)',
+            'font_size_base' => 'Schriftgröße Fließtext (px)',
+            'font_size_hero' => 'Schriftgröße Hero-Titel (px)',
+            'font_size_section_title' => 'Schriftgröße Abschnittstitel (px)',
+            'font_size_card_title' => 'Schriftgröße Card-Titel (px)',
+            'header_spacing' => 'Abstand oben (px)',
+            'footer_spacing' => 'Abstand unten (px)',
+            'card_spacing' => 'Abstand zwischen Cards (px)',
+            'section_content_spacing' => 'Abstand im Abschnitt (px)',
+            'contact_recipient_email' => 'Empfänger der Anfragen (E-Mail)',
+            'contact_subject_prefix' => 'Betreff-Präfix',
+            'privacy_text' => 'Datenschutz-Zustimmung',
+            'success_message' => 'Erfolgsmeldung',
+            'error_message' => 'Fehlermeldung',
+            'form_storage_enabled' => 'Anfragen speichern',
+            'notification_enabled' => 'Benachrichtigung an den Empfänger senden',
+            'sender_copy_enabled' => 'Kopie an Absender senden',
+            'honeypot_enabled' => 'Spam-Schutz (Honeypot)',
+            'store_ip_enabled' => 'IP-Adresse speichern',
+            'store_user_agent_enabled' => 'Browserkennung speichern',
+            'auto_delete_submissions_enabled' => 'Anfragen automatisch löschen',
+            'retention_days' => 'Aufbewahrung (Tage)',
+            'seo_meta_title_enabled' => 'Meta-Titel ausgeben',
+            'seo_meta_description_enabled' => 'Meta-Beschreibung ausgeben',
+            'seo_open_graph_enabled' => 'Open Graph ausgeben',
+            'seo_twitter_card_enabled' => 'Twitter-Card ausgeben',
+            'seo_faq_schema_enabled' => 'FAQ-Schema ausgeben',
+            'seo_service_schema_enabled' => 'Service-Schema ausgeben',
+            'seo_breadcrumb_schema_enabled' => 'Breadcrumb-Schema ausgeben',
+            'seo_canonical_enabled' => 'Canonical-URL ausgeben',
+            'seo_noindex_per_page_enabled' => 'noindex je Landingpage erlauben',
+            'seo_nofollow_per_page_enabled' => 'nofollow je Landingpage erlauben',
             'content_width' => 'Inhaltsbreite (px, 0 = Breite des Themes)',
             'content_width_fallback' => 'Fallback-Inhaltsbreite (px, wenn das Theme keine Breite liefert)',
         ];
         echo '<form method="post"><input type="hidden" name="csrf_token" value="' . self::esc(self::nonce('beratung_settings')) . '"><input type="hidden" name="beratung_admin_action" value="save_settings"><div class="beratung-settings-grid">';
         foreach ($groups as $title => $keys) {
-            echo '<section class="beratung-card"><h1>' . self::esc($title) . '</h1>';
+            echo '<section class="beratung-card"><h2>' . self::esc($title) . '</h2>';
             foreach ($keys as $key) {
                 $label = $fieldLabels[$key] ?? ucwords(str_replace('_', ' ', $key));
                 if (str_ends_with($key, '_enabled') || str_starts_with($key, 'seo_')) {
@@ -1033,7 +1077,7 @@ final class CMS_Beratung_Admin_Pages
             }
             echo '</section>';
         }
-        echo '</div><p class="beratung-muted">„Auto Delete Submissions Enabled“ aktiviert die Regel „Beratung: Formular-Anfragen“ unter System › Datenaufbewahrung; Anfragen werden nach „Retention Days“ Tagen gelöscht.</p><p><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> Einstellungen speichern</button></p></form>';
+        echo '</div><p class="beratung-muted">„Anfragen automatisch löschen“ aktiviert die Regel „Beratung: Formular-Anfragen“ unter System › Datenaufbewahrung; Anfragen werden nach der unter „Aufbewahrung (Tage)“ eingestellten Zeit gelöscht.</p><p><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> Einstellungen speichern</button></p></form>';
     }
 
     private static function handle_landingpage_actions(): void
@@ -1072,7 +1116,7 @@ final class CMS_Beratung_Admin_Pages
 
     private static function render_landingpage_proposals(string $active): void
     {
-        echo '<section class="beratung-card beratung-template-library"><div class="beratung-template-library__head"><div><h1>Landingpage Vorschläge</h1><p>Wähle eine Vorlage aus. Die komplette Platzhalterseite wird direkt in den Editor geladen und kann anschließend als Entwurf gespeichert werden.</p></div><span>5 Vorlagen</span></div><div class="beratung-template-grid">';
+        echo '<section class="beratung-card beratung-template-library"><div class="beratung-template-library__head"><div><h2>Landingpage Vorschläge</h2><p>Wähle eine Vorlage aus. Die komplette Platzhalterseite wird direkt in den Editor geladen und kann anschließend als Entwurf gespeichert werden.</p></div><span>5 Vorlagen</span></div><div class="beratung-template-grid">';
         foreach (self::landingpage_proposals() as $slug => $proposal) {
             $isActive = $slug === $active;
             echo '<a class="beratung-template-card ' . ($isActive ? 'is-active' : '') . '" href="' . self::esc(self::admin_url('cms-beratung-new', ['proposal' => $slug])) . '">';

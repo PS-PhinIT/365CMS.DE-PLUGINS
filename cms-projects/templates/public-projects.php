@@ -113,6 +113,12 @@ $renderBoardBlock = static function (array $board) use ($t, $publicLang): void {
     echo '</article>';
 };
 
+// Die mitgelieferte Überschrift folgt der Sprache der Seite, eigene Überschriften bleiben unverändert.
+$currentHeadline = trim((string) ($currentProject['public_headline'] ?? ''));
+if ($currentHeadline === 'Öffentliche Projektübersicht') {
+    $currentHeadline = $t('hero_title_archive', $currentHeadline);
+}
+
 $renderWidgetBlock = static function (array $widget) use ($publicLang): void {
     $payload = (array) ($widget['payload_data'] ?? []);
     $type = (string) ($widget['widget_type'] ?? 'text');
@@ -154,7 +160,7 @@ $renderWidgetBlock = static function (array $widget) use ($publicLang): void {
     <section class="cp-public-hero">
         <div class="cp-hero-copy">
             <span class="cp-kicker">365CMS Projects</span>
-            <h1><?php echo $view === 'single' && $currentProject !== null ? htmlspecialchars((string) (($currentProject['public_headline'] ?? '') !== '' ? ($currentProject['public_headline'] ?? '') : ($currentProject['name'] ?? '')), ENT_QUOTES, 'UTF-8') : htmlspecialchars($t('hero_title_archive', 'Public project overview'), ENT_QUOTES, 'UTF-8'); ?></h1>
+            <h1><?php echo $view === 'single' && $currentProject !== null ? htmlspecialchars((string) ($currentHeadline !== '' ? $currentHeadline : ($currentProject['name'] ?? '')), ENT_QUOTES, 'UTF-8') : htmlspecialchars($t('hero_title_archive', 'Public project overview'), ENT_QUOTES, 'UTF-8'); ?></h1>
             <p><?php echo $view === 'single' && $currentProject !== null ? htmlspecialchars((string) ($currentProject['summary'] ?? ''), ENT_QUOTES, 'UTF-8') : htmlspecialchars($t('hero_desc_archive', ''), ENT_QUOTES, 'UTF-8'); ?></p>
         </div>
         <div class="cp-hero-meta">

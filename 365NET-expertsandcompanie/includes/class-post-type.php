@@ -144,7 +144,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             || str_starts_with($path, '/experts-and-companie')
             || str_starts_with($path, '/experts-companies');
 
-        echo '<a href="' . htmlspecialchars(rtrim((string) SITE_URL, '/') . '/experts', ENT_QUOTES, 'UTF-8') . '" class="nav-link ' . ($isActive ? 'active' : '') . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
+        echo '<a href="' . htmlspecialchars(CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/experts', ENT_QUOTES, 'UTF-8') . '" class="nav-link ' . ($isActive ? 'active' : '') . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
     }
 
     public function expertsPage(): void
@@ -388,7 +388,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
 
             foreach ($experts as $expert) {
                 $expertId = (int) ($expert->id ?? 0);
-                $expert->detail_url = rtrim((string) SITE_URL, '/') . '/experts/' . $expertId;
+                $expert->detail_url = CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/experts/' . $expertId;
                 $expert->linked_company = $companiesById[(int) ($expert->linked_company_id ?? 0)] ?? null;
                 $expert->linked_speaker = $speakersById[(int) ($expert->linked_speaker_id ?? 0)] ?? ($speakersByExpert[$expertId] ?? null);
             }
@@ -433,7 +433,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             foreach ($companies as $company) {
                 $companyId = (int) ($company->id ?? 0);
                 $linkedExpertId = (int) ($company->linked_expert_id ?? 0);
-                $company->detail_url = rtrim((string) SITE_URL, '/') . '/companies/' . $companyId;
+                $company->detail_url = CMS_365NET_Experts_And_Companie_I18n::baseUrl() . '/companies/' . $companyId;
                 $company->linked_expert = $expertsById[$linkedExpertId] ?? null;
                 $company->linked_speaker = $speakersById[(int) ($company->linked_speaker_id ?? 0)] ?? ($speakersByExpert[$linkedExpertId] ?? null);
                 $company->linked_experts = self::prependUnique($expertsByCompany[$companyId] ?? [], $company->linked_expert);
@@ -638,7 +638,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
             default => ['/experts-companie', 'hub_archive_title', 'hub_archive_description', 'Experts & Companies'],
         };
         $title = trim((string) ($settings[$titleKey] ?? '')) ?: $fallback;
-        $this->setMeta($title, (string) ($settings[$descKey] ?? ''), $path, !$filtered);
+        $this->setMeta($title, CMS_365NET_Experts_And_Companie_I18n::text(trim((string) ($settings[$descKey] ?? ''))), $path, !$filtered);
     }
 
     /**
@@ -686,7 +686,7 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         }
         try {
             $meta = [
-                'title' => $title,
+                'title' => CMS_365NET_Experts_And_Companie_I18n::text($title),
                 'description' => class_exists('CMS_365NET_Experts_And_Companie_Integrations', false) ? CMS_365NET_Experts_And_Companie_Integrations::excerpt($description, 160) : $description,
                 'canonical_url' => rtrim((string) SITE_URL, '/') . $path,
                 'robots_index' => $index,
@@ -705,13 +705,13 @@ final class CMS_365NET_Experts_And_Companie_Post_Type
         }
         if (class_exists('CMS\\Services\\SEOService')) {
             try {
-                CMS\Services\SEOService::getInstance()->setRequestMeta(['title' => $title, 'robots_index' => false, 'robots_follow' => false]);
+                CMS\Services\SEOService::getInstance()->setRequestMeta(['title' => CMS_365NET_Experts_And_Companie_I18n::text($title), 'robots_index' => false, 'robots_follow' => false]);
             } catch (\Throwable) {
             }
         }
         $theme = CMS\ThemeManager::instance();
         $theme->getHeader();
-        echo '<div class="cms-excomp-public"><div class="cms-excomp-container"><div class="cms-excomp-empty"><h2>Hinweis</h2><p>' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</p></div></div></div>';
+        echo '<div class="cms-excomp-public"><div class="cms-excomp-container"><div class="cms-excomp-empty"><h2>' . CMS_365NET_Experts_And_Companie_I18n::text('Hinweis') . '</h2><p>' . htmlspecialchars(CMS_365NET_Experts_And_Companie_I18n::text($message), ENT_QUOTES, 'UTF-8') . '</p></div></div></div>';
         $theme->getFooter();
     }
 

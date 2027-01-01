@@ -5,14 +5,14 @@
 /** @var array{current:int,total:int,per_page:int,total_pages:int} $pagination */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-$base = rtrim((string) SITE_URL, '/');
+$base = CMS_365NET_Events_I18n::baseUrl();
 $q = htmlspecialchars((string) ($filters['q'] ?? ''), ENT_QUOTES, 'UTF-8');
 $showPast = (string) ($filters['past'] ?? '0') === '1';
 $toggleUrl = $base . '/events' . ($showPast ? '' : '?past=1');
 $futureButton = trim((string) ($settings['archive_current_button'] ?? ''));
-$futureButton = ($futureButton === '' || $futureButton === 'Zurück zum aktuellen Monat') ? 'Zurück zu zukünftigen Events' : $futureButton;
+$futureButton = ($futureButton === '' || $futureButton === 'Zurück zum aktuellen Monat') ? CMS_365NET_Events_I18n::text('Zurück zu zukünftigen Events') : $futureButton;
 $futureEmpty = trim((string) ($settings['archive_empty_current'] ?? ''));
-$futureEmpty = ($futureEmpty === '' || $futureEmpty === 'Für den aktuellen Monat wurden keine Events gefunden.') ? 'Es wurden keine zukünftigen Events gefunden.' : $futureEmpty;
+$futureEmpty = ($futureEmpty === '' || $futureEmpty === 'Für den aktuellen Monat wurden keine Events gefunden.') ? CMS_365NET_Events_I18n::text('Es wurden keine zukünftigen Events gefunden.') : $futureEmpty;
 $pagination = is_array($pagination ?? null) ? $pagination : ['current' => 1, 'total' => count($events), 'per_page' => 15, 'total_pages' => 1];
 $currentPage = max(1, (int) ($pagination['current'] ?? 1));
 $totalPages = max(1, (int) ($pagination['total_pages'] ?? 1));
@@ -88,7 +88,7 @@ $eventCardExcerpt = static function (object $event): string {
                 <?php if ($eventsHeaderDescriptionEnabled): ?><p class="cms-events-hero__description"><?= htmlspecialchars((string) ($settings['archive_description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
             <?php endif; ?>
             <?php if ($eventsHeaderButtons !== []): ?>
-                <div class="cms-events-hero__actions" aria-label="Header-Aktionen">
+                <div class="cms-events-hero__actions" aria-label="<?= $t('Header-Aktionen') ?>">
                     <?php foreach ($eventsHeaderButtons as $button): ?>
                         <a class="cms-events-hero__action" href="<?= htmlspecialchars((string) $button['url'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $button['text'], ENT_QUOTES, 'UTF-8') ?></a>
                     <?php endforeach; ?>
@@ -99,7 +99,7 @@ $eventCardExcerpt = static function (object $event): string {
         <form method="GET" class="cms-events-search cms-events-search--header-card" role="search">
             <?php if ($showPast): ?><input type="hidden" name="past" value="1"><?php endif; ?>
             <div class="cms-events-search__field">
-                <input type="search" name="q" value="<?= $q ?>" placeholder="<?= $eventsSearchPlaceholderEnabled ? htmlspecialchars((string) ($settings['archive_search_placeholder'] ?? 'Event, Ort, Thema oder Veranstalter suchen …'), ENT_QUOTES, 'UTF-8') : '' ?>" aria-label="Events suchen">
+                <input type="search" name="q" value="<?= $q ?>" placeholder="<?= $eventsSearchPlaceholderEnabled ? htmlspecialchars((string) ($settings['archive_search_placeholder'] ?? 'Event, Ort, Thema oder Veranstalter suchen …'), ENT_QUOTES, 'UTF-8') : '' ?>" aria-label="<?= $t('Events suchen') ?>">
             </div>
             <div class="cms-events-search__actions">
                 <button type="submit"><?= htmlspecialchars((string) ($settings['archive_search_button'] ?? 'Suchen'), ENT_QUOTES, 'UTF-8') ?></button>
@@ -129,7 +129,7 @@ $eventCardExcerpt = static function (object $event): string {
                     <article class="cms-events-card<?= $isTopPartnerEvent ? ' cms-events-card--top-partner' : '' ?>">
                         <h2>
                             <a class="cms-events-card__title-link" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $event->title, ENT_QUOTES, 'UTF-8') ?></a>
-                            <?php if (!empty($event->image_url)): ?><a class="cms-events-card__title-image-link" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= htmlspecialchars('Event öffnen: ' . (string) ($event->title ?? ''), ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-card__title-image"<?= $cardImageStyle ?>><img src="<?= htmlspecialchars((string) $event->image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) (($event->image_alt ?? '') ?: ($event->title ?? '')), ENT_QUOTES, 'UTF-8') ?>" loading="lazy"></span></a><?php endif; ?>
+                            <?php if (!empty($event->image_url)): ?><a class="cms-events-card__title-image-link" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>" aria-label="<?= $t('Event öffnen: ') . htmlspecialchars((string) ($event->title ?? ''), ENT_QUOTES, 'UTF-8') ?>"><span class="cms-events-card__title-image"<?= $cardImageStyle ?>><img src="<?= htmlspecialchars((string) $event->image_url, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string) (($event->image_alt ?? '') ?: ($event->title ?? '')), ENT_QUOTES, 'UTF-8') ?>" loading="lazy"></span></a><?php endif; ?>
                         </h2>
                         <div class="cms-events-card__meta">
                             <?php if (!empty($event->organizer)): ?><span><?= htmlspecialchars((string) $event->organizer, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
@@ -138,16 +138,16 @@ $eventCardExcerpt = static function (object $event): string {
                         </div>
                         <?php if ($cardExcerpt !== ''): ?><p class="cms-events-card__excerpt"><?= htmlspecialchars($cardExcerpt, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
                         <footer>
-                            <span class="cms-events-card__date-badge"><?= htmlspecialchars(CMS_365NET_Events_Database::eventDateLabel($event) ?: 'Termin offen', ENT_QUOTES, 'UTF-8') ?></span>
-                            <a class="cms-events-card__more" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>">Mehr Infos …</a>
+                            <span class="cms-events-card__date-badge"><?= htmlspecialchars(CMS_365NET_Events_Database::eventDateLabel($event) ?: CMS_365NET_Events_I18n::text('Termin offen'), ENT_QUOTES, 'UTF-8') ?></span>
+                            <a class="cms-events-card__more" href="<?= htmlspecialchars($eventUrl, ENT_QUOTES, 'UTF-8') ?>"><?= $t('Mehr Infos …') ?></a>
                         </footer>
                     </article>
                 <?php endforeach; ?>
             </div>
         <?php endif; ?>
         <?php if ($totalPages > 1): ?>
-            <nav class="cms-events-pagination" aria-label="Event-Seiten">
-                <a class="cms-events-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(max(1, $currentPage - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>">Zurück</a>
+            <nav class="cms-events-pagination" aria-label="<?= $t('Event-Seiten') ?>">
+                <a class="cms-events-pagination__link<?= $currentPage <= 1 ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(max(1, $currentPage - 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage <= 1 ? 'true' : 'false' ?>"><?= $t('Zurück') ?></a>
                 <div class="cms-events-pagination__pages">
                     <?php for ($i = 1; $i <= $totalPages; $i++): ?>
                         <?php if ($i === 1 || $i === $totalPages || abs($i - $currentPage) <= 2): ?>
@@ -157,7 +157,7 @@ $eventCardExcerpt = static function (object $event): string {
                         <?php endif; ?>
                     <?php endfor; ?>
                 </div>
-                <a class="cms-events-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(min($totalPages, $currentPage + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>">Weiter</a>
+                <a class="cms-events-pagination__link<?= $currentPage >= $totalPages ? ' is-disabled' : '' ?>" href="<?= htmlspecialchars($paginationUrl(min($totalPages, $currentPage + 1)), ENT_QUOTES, 'UTF-8') ?>" aria-disabled="<?= $currentPage >= $totalPages ? 'true' : 'false' ?>"><?= $t('Weiter') ?></a>
             </nav>
         <?php endif; ?>
     </div>

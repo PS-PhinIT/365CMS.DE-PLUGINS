@@ -1,5 +1,16 @@
 # Changelog – 365CMS | Experts & Companies
 
+## 2.3.0 - 2027-01-01
+
+Geprüft mit 365CMS 4.5.1 (weiterhin lauffähig ab 4.0.0), Protokoll: `DOC/audit/PLUGINS-V4.5.1-PRUEFUNG-2027-01-01.md` im Plugin-Repository.
+
+- Neu: Englische Oberfläche. Unter `/en/experts`, `/en/companies` und `/en/experts-companie` sind Beschriftungen, Filter, Hinweise, Seitentitel und mitgelieferte Standardtexte englisch. Selbst gepflegte Inhalte und eigene Texte bleiben unverändert.
+- Links, Suchtreffer und Navigation bleiben in der Sprache der Seite.
+- Verfügbarkeit und Firmengröße erscheinen als Text statt als interner Code.
+- Fix: Die Suchfelder der gemeinsamen Übersicht sind wie die übrigen Filter gestaltet.
+- Neu: Die Link-Prüfung von 365CMS 4.5.1 erkennt fehlende Ziele dieses Plugins (Experts und Companies) und nennt den Grund.
+- Fix: Listen im Adminbereich verbreitern auf dem Smartphone nicht mehr die ganze Seite.
+
 ## 2.2.7 - 2026-12-29
 
 - Adminbereich nutzt die Plugin-Navigation 3.2.0. Damit verschwindet die Protokollwarnung „PhinIT_Plugin_Admin_Nav 3.0.0 geladen …“, die die übrigen Plugins bei jedem Seitenaufruf schrieben.
